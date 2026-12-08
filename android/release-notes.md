@@ -1,6 +1,6 @@
-Kemas kini v1.0.3.
+Kemas kini v1.0.4.
 
-- Pembaikan app keluar sendiri selepas splash pada MIUI/HyperOS.
-- TwaActivity dilancarkan dalam task baharu untuk mengelakkan dua instance serentak.
-- Kekalkan pilihan Chrome sebagai penyedia TWA dan fallback buka dalam pelayar.
-- Tiada perubahan pada sistem web; kandungan web dikemas kini secara automatik.
+- Alamat web ditukar ke Cloudflare Worker: https://sptb-hq-v1.pkk-sptb.workers.dev
+- Cloudflare Access menyemak e-mel @kuskop.gov.my sebelum akses dibenarkan.
+- Pengesahan TWA melalui Digital Asset Links di host Worker.
+- Pengguna versi 1.0.3 (GitHub Pages) tidak terjejas.

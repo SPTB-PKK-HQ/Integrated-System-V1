@@ -5,6 +5,11 @@ on:
     tags:
       - "android-v*"
   workflow_dispatch:
+    inputs:
+      publish_latest:
+        description: "Kemas kini android-latest (pengguna sedia ada akan diminta update)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -181,6 +186,9 @@ jobs:
           fi
 
       - name: Update android-latest release
+        # Hanya kemas kini android-latest jika dipicu oleh tag atau if publish_latest=true.
+        # Ini membolehkan APK ujian dibina tanpa mengganggu pengguna sedia ada.
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_latest == true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
