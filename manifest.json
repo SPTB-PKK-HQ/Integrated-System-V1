@@ -1,10 +1,10 @@
 {
-  "id": "/Integrated-System-V1/",
+  "id": "./",
   "name": "Sistem Bersepadu SPTB (HQ)",
   "short_name": "SPTB HQ",
   "description": "Sistem Bersepadu SPTB (HQ) - Pusat Khidmat Kontraktor, KUSKOP",
-  "start_url": "/Integrated-System-V1/",
-  "scope": "/Integrated-System-V1/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#FFFFFF",

@@ -14,3 +14,6 @@ android/keystore.properties
 .idea/
 *.iml
 captures/
+
+# Output build laman statik
+_site/

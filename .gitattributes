@@ -5,3 +5,10 @@
 android/gradlew text eol=lf
 android/gradlew.bat text eol=crlf
 android/gradle/wrapper/gradle-wrapper.jar binary
+
+# Skrip shell (mesti LF)
+*.sh text eol=lf
+
+# Fail konfigurasi host (mesti LF)
+_headers text eol=lf
+robots.txt text eol=lf
