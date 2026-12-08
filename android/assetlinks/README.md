@@ -1,25 +1,46 @@
 # Digital Asset Links untuk TWA
 
-Fail `assetlinks.json` mesti diterbitkan di root domain:
+Fail `assetlinks.json` mesti diterbitkan di **root domain** hos yang dibuka oleh aplikasi.
 
+## Hos baharu — Cloudflare Pages (`https://sptb-hq.pages.dev`)
+
+Tiada langkah manual. `scripts/build-site.sh` menyalin fail ini ke:
+
+```text
+_site/.well-known/assetlinks.json
 ```
-https://sptb-pkk-hq.github.io/.well-known/assetlinks.json
+
+supaya ia tersedia di:
+
+```text
+https://sptb-hq.pages.dev/.well-known/assetlinks.json
 ```
 
-Bukan di bawah `/Integrated-System-V1/`.
+**Penting:** Dalam Cloudflare Access, path `/.well-known/assetlinks.json` mesti dikecualikan
+(Access application berasingan dengan policy **Bypass → Everyone**). Jika tidak, pengesahan TWA
+gagal dan address bar Chrome akan muncul.
 
-## Langkah
+Sahkan dengan Google Digital Asset Links API:
+
+```text
+https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://sptb-hq.pages.dev&relation=delegate_permission/common.handle_all_urls
+```
+
+## Hos lama — GitHub Pages (`https://sptb-pkk-hq.github.io`)
+
+GitHub Pages tidak menyediakan fail bermula dengan titik (`.well-known`) daripada artifact projek,
+jadi ia perlu dihoskan di repo root domain yang berasingan:
 
 1. Cipta repo awam `SPTB-PKK-HQ/sptb-pkk-hq.github.io`.
 2. Salin `assetlinks.json` ke `.well-known/assetlinks.json`.
-3. Tambah fail kosong `.nojekyll` di root repo (supaya GitHub Pages tidak mengabaikan folder `.well-known`).
+3. Tambah fail kosong `.nojekyll` di root repo.
 4. Aktifkan GitHub Pages untuk branch `main`, folder `/ (root)`.
-5. Sahkan dengan Google Digital Asset Links API:
 
-```
-https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://sptb-pkk-hq.github.io&relation=delegate_permission/common.handle_all_urls
+```text
+https://sptb-pkk-hq.github.io/.well-known/assetlinks.json
 ```
 
 ## Jika keystore bertukar
 
-Tukar nilai `sha256_cert_fingerprints` kepada fingerprint keystore baharu. Jika keystore bertukar tanpa mengemas kini fail ini, TWA akan menunjukkan address bar.
+Tukar nilai `sha256_cert_fingerprints` kepada fingerprint keystore baharu. Jika keystore bertukar
+tanpa mengemas kini fail ini, TWA akan menunjukkan address bar.
