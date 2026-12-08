@@ -1,6 +1,11 @@
 name = "sptb-hq-v1"
 compatibility_date = "2026-12-08"
 
+# Bina _site sebelum deploy. Ini berjalan walaupun Build command
+# dalam dashboard Cloudflare dibiarkan kosong.
+[build]
+command = "bash scripts/build-site.sh"
+
 # Hanya fail frontend hasil scripts/build-site.sh dihantar ke Cloudflare.
 # Kod backend (code.gs), dokumen dan fail Android tidak disertakan.
 [assets]
