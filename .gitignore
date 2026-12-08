@@ -17,3 +17,7 @@ captures/
 
 # Output build laman statik
 _site/
+
+# Wrangler / Workers
+.wrangler/
+node_modules/

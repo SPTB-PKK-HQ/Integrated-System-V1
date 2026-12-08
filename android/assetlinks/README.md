@@ -2,7 +2,7 @@
 
 Fail `assetlinks.json` mesti diterbitkan di **root domain** hos yang dibuka oleh aplikasi.
 
-## Hos baharu — Cloudflare Pages (`https://sptb-hq.pages.dev`)
+## Hos baharu — Cloudflare Worker (`https://sptb-hq-v1.pkk-sptb.workers.dev`)
 
 Tiada langkah manual. `scripts/build-site.sh` menyalin fail ini ke:
 
@@ -10,10 +10,10 @@ Tiada langkah manual. `scripts/build-site.sh` menyalin fail ini ke:
 _site/.well-known/assetlinks.json
 ```
 
-supaya ia tersedia di:
+`wrangler.toml` menetapkan `[assets] directory = "./_site"`, jadi fail tersedia di:
 
 ```text
-https://sptb-hq.pages.dev/.well-known/assetlinks.json
+https://sptb-hq-v1.pkk-sptb.workers.dev/.well-known/assetlinks.json
 ```
 
 **Penting:** Dalam Cloudflare Access, path `/.well-known/assetlinks.json` mesti dikecualikan
@@ -23,7 +23,7 @@ gagal dan address bar Chrome akan muncul.
 Sahkan dengan Google Digital Asset Links API:
 
 ```text
-https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://sptb-hq.pages.dev&relation=delegate_permission/common.handle_all_urls
+https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://sptb-hq-v1.pkk-sptb.workers.dev&relation=delegate_permission/common.handle_all_urls
 ```
 
 ## Hos lama — GitHub Pages (`https://sptb-pkk-hq.github.io`)

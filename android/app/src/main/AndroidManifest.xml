@@ -39,7 +39,7 @@
             android:theme="@style/Theme.Sptb.Twa">
             <meta-data
                 android:name="android.support.customtabs.trusted.DEFAULT_URL"
-                android:value="https://sptb-hq.pages.dev/" />
+                android:value="https://sptb-hq-v1.pkk-sptb.workers.dev/" />
             <meta-data
                 android:name="android.support.customtabs.trusted.FALLBACK_STRATEGY"
                 android:value="customtabs" />

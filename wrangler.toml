@@ -1,0 +1,8 @@
+name = "sptb-hq-v1"
+compatibility_date = "2026-12-08"
+
+# Hanya fail frontend hasil scripts/build-site.sh dihantar ke Cloudflare.
+# Kod backend (code.gs), dokumen dan fail Android tidak disertakan.
+[assets]
+directory = "./_site"
+not_found_handling = "none"

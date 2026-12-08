@@ -28,7 +28,7 @@ android {
         buildConfigField(
             "String",
             "WEB_APP_URL",
-            "\"https://sptb-hq.pages.dev/\""
+            "\"https://sptb-hq-v1.pkk-sptb.workers.dev/\""
         )
         buildConfigField(
             "String",
