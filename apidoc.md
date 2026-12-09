@@ -278,7 +278,7 @@ Content-Type: text/plain;charset=utf-8
 #### B1. `getData` — Ambil permohonan (tetingkap semasa atau sejarah)
 
 * **Kaedah & Path:** `GET /exec?action=getData&role=<ROLE>&userName=<NAMA>&v=<VERSION>&w=<WINDOW>&months=<N>&refresh=<true|1>&from=<YYYY-MM>&to=<YYYY-MM>&slim=<0|1>&t=<timestamp>`
-* **Deskripsi:** Endpoint bacaan utama. Lalai memulangkan tetingkap 3 bulan terkini dari sisi pelayan. Jika `v` sama dengan versi pelayan dan `w` sama dengan `windowStart`, memulangkan `cached:true`. Jika `from` dan `to` dibekalkan, mod sejarah diaktifkan (bacaan terus hamparan, tiada cache tetingkap).
+* **Deskripsi:** Endpoint bacaan utama. Lalai memulangkan tetingkap 3 bulan terkini dari sisi pelayan. Jika `v` sama dengan versi pelayan dan `w` sama dengan `windowStart`, memulangkan `cached:true`. Jika `from` dan `to` dibekalkan, mod sejarah diaktifkan (bacaan terus hamparan, tiada cache tetingkap). Sejak V7.10.0, bulan permohonan dikira dari `tarikh_masuk_sheet` (AE) dengan fallback `start_date` (H); mod sejarah membaca tab aktif **dan** semua tab tahun (`2026`, `2027`, ...) dalam julat.
 * **Parameter:** `role` (cth `PENGESYOR`), `userName` (nama paparan penuh), `v` (versi klien), `w` (windowStart klien `YYYY-MM-DD`), `months` (lalai `3`), `refresh` (paksa baca hamparan), `from`/`to` (`YYYY-MM`), `slim` (`1` = mod sejarah memulangkan `borang_json` ringan untuk widget dashboard sahaja; medan dokumen/personel dipilih, signature/cop/gambar base64 dibuang).
 * **Response Success — data baharu:**
 
@@ -295,6 +295,9 @@ Content-Type: text/plain;charset=utf-8
       "pengesyor": "ALI BIN ABU",
       "syor_status": "SOKONG",
       "start_date": "2026-08-12",
+      "tarikh_masuk_sheet": "2026-08-12",
+      "sheet": "AKTIF",
+      "archived": false,
       "kelulusan": "",
       "pelulus": ""
     }
@@ -336,7 +339,7 @@ Content-Type: text/plain;charset=utf-8
 #### B2. `getRow` — Ambil satu baris
 
 * **Kaedah & Path:** `GET /exec?action=getRow&row=<nomborBaris>`
-* **Deskripsi:** Memulangkan 32 lajur yang dipetakan kepada kunci bernama bagi satu rekod.
+* **Deskripsi:** Memulangkan 32 lajur yang dipetakan kepada kunci bernama bagi satu rekod dalam tab aktif. Sejak V7.10.0, respons turut mengandungi `tarikh_masuk_sheet` (AE), `sheet` (nama tab sumber) dan `archived` (sentiasa `false` kerana endpoint ini membaca tab aktif sahaja).
 * **Response Success:**
 
 ```json
@@ -350,6 +353,9 @@ Content-Type: text/plain;charset=utf-8
     "jenis": "BARU",
     "negeri": "SELANGOR",
     "start_date": "2026-08-12",
+    "tarikh_masuk_sheet": "2026-08-12",
+    "sheet": "AKTIF",
+    "archived": false,
     "syor_lawatan": "YA",
     "date_submit": "2026-08-15",
     "pengesyor": "ALI BIN ABU",
@@ -371,7 +377,7 @@ Content-Type: text/plain;charset=utf-8
 #### B3. `getDashboardStats` — Agregat papan pemuka
 
 * **Kaedah & Path:** `GET /exec?action=getDashboardStats&role=<ROLE>&userName=<NAMA>`
-* **Deskripsi:** Agregat ringan (<50KB) mengikut bulan/tahun: jumlah, lulus, tolak, menunggu, sokong, tidak sokong, metrik PKA, taburan jenis dan alasan, statistik pengesyor/pelulus (pandangan admin). Cache 1 jam berkunci versi data.
+* **Deskripsi:** Agregat ringan (<50KB) mengikut bulan/tahun: jumlah, lulus, tolak, menunggu, sokong, tidak sokong, metrik PKA, taburan jenis dan alasan, statistik pengesyor/pelulus (pandangan admin). Cache 1 jam berkunci versi data. Sejak V7.10.0, agregat membaca **tab aktif + semua tab tahun** (`2026`, `2027`, ...) supaya jumlah tahunan penuh termasuk rekod yang telah diarkib; bulan setiap rekod dikira dari `tarikh_masuk_sheet` (AE) dengan fallback `start_date` (H). Kolum `borang_json` (AC) tidak dibaca demi kelajuan.
 * **Response Success:**
 
 ```json
@@ -1648,20 +1654,97 @@ Semua endpoint kumpulan ini memerlukan peranan `ADMIN`. Medan `email` ialah emel
 { "status": "success", "message": "Pengguna berjaya dipadam" }
 ```
 
-#### H4. `archiveYearSheet` — Arkib helaian tahunan
+#### H4. `archiveYearSheet` — Arkib helaian tahunan (legasi)
 
 * **Kaedah & Path:** `POST /exec`
-* **Deskripsi:** Mengarkibkan data tahun semasa ke helaian arkib bagi pengurusan volum.
+* **Deskripsi:** Nama action lama dikekalkan untuk keserasian UI/API. Sejak V7.10.0 ia hanyalah **wrapper legasi** kepada `archiveCompletedRecords`; ia tidak lagi menamakan semula seluruh tab aktif. Ia memindahkan rekod **selesai** sahaja ke tab tahun mengikut tahun `tarikh_masuk_sheet` (AE), dengan tempoh simpan lalai 3 bulan.
 * **Request Body:**
 
 ```json
 { "action": "archiveYearSheet", "email": "admin@[DOMAIN_KERAJAAN]", "year": "2025" }
 ```
 
+* **Response Success:** Sama seperti H4A (`archiveCompletedRecords`). Medan `year` tidak lagi digunakan.
+
+#### H4A. `archiveCompletedRecords` — Arkib rekod selesai ke tab tahun
+
+* **Kaedah & Path:** `POST /exec`
+* **Deskripsi:** Memindahkan rekod yang sudah selesai (`tarikh_lulus` Y diisi) dan melepasi tempoh simpan dari tab aktif ke tab tahun (`2026`, `2027`, ... mengikut tahun AE). Proses: salin A:AF → sahkan A/B/AE/Y → kosongkan baris sumber. Kunci identiti `syarikat|CIDB|tarikh masuk|tarikh lulus` menjadikan proses idempotent; pendua sedia ada dalam tab tahun hanya dikosongkan dari tab aktif. Selepas arkib, tab bulanan maya dan `RINGKASAN` dijana semula. Rekod belum selesai (Y kosong) tidak pernah dipindahkan. Admin sahaja.
+* **Request Body:**
+
+```json
+{
+  "action": "archiveCompletedRecords",
+  "email": "admin@[DOMAIN_KERAJAAN]",
+  "retentionMonths": 3,
+  "dryRun": false
+}
+```
+
+* **Parameter:** `retentionMonths` (pilihan; lalai `3`; `0` untuk cutover yang memindahkan semua rekod selesai), `dryRun` (`true` = pratonton tanpa salin/kosongkan).
 * **Response Success:**
 
 ```json
-{ "status": "success", "message": "Helaian tahun 2025 berjaya diarkibkan" }
+{
+  "status": "success",
+  "retentionMonths": 3,
+  "dryRun": false,
+  "totalCopied": 120,
+  "totalDuplicates": 2,
+  "skippedPending": 45,
+  "skippedRecent": 30,
+  "skippedNoDate": 0,
+  "years": { "2026": { "copied": 100, "duplicates": 1 }, "2027": { "copied": 20, "duplicates": 1 } },
+  "createdTabs": ["2026"],
+  "message": "Arkib selesai: 120 rekod dipindahkan ke tab 2026, 2027; 2 pendua dikosongkan."
+}
+```
+
+* **Nota:** `skippedPending` = Y kosong, `skippedRecent` = Y dalam tempoh simpan, `skippedNoDate` = tiada AE/H yang sah. Jika pengesahan gagal, salinan baharu dibuang dan **tiada** baris sumber dikosongkan.
+
+#### H4B. `setup2027Storage` — Sediakan storan 2027
+
+* **Kaedah & Path:** `POST /exec`
+* **Deskripsi:** Menyediakan storan 2027: mencipta tab tahun `2027` (jika tiada), 12 tab bulanan maya (`Jan27` … `Dis27`), tab `RINGKASAN`, mengisi `tarikh_masuk_sheet` (AE) untuk rekod lama dari `start_date` (H), dan memasang trigger arkib bulanan (`archiveCompletedRecords`, 1 haribulan 01:00 timezone projek). Admin sahaja. Selamat dijalankan berulang.
+* **Request Body:**
+
+```json
+{ "action": "setup2027Storage", "email": "admin@[DOMAIN_KERAJAAN]" }
+```
+
+* **Response Success:**
+
+```json
+{
+  "status": "success",
+  "message": "Storan 2027 sedia: tab bulanan Jan27–Dis27, RINGKASAN, dan trigger arkib bulanan. Tarikh masuk diisi: 0 rekod.",
+  "activeSheet": "AKTIF",
+  "backfilledActive": 0,
+  "backfilledYears": 0,
+  "createdYearTab": true,
+  "monthlyTabs": ["Jan27", "Feb27", "Mac27", "Apr27", "Mei27", "Jun27", "Jul27", "Ogo27", "Sep27", "Okt27", "Nov27", "Dis27"]
+}
+```
+
+#### H4C. `backfillTarikhMasuk` — Isi tarikh masuk sheet (AE)
+
+* **Kaedah & Path:** `POST /exec`
+* **Deskripsi:** Mengisi lajur AE (`tarikh_masuk_sheet`) pada tab aktif dan semua tab tahun. Nilai AE bukan tarikh (cth teks legasi `INBOX`) ditimpa; jika tiada tarikh sah, `start_date` (H) digunakan. Admin sahaja.
+* **Request Body:**
+
+```json
+{ "action": "backfillTarikhMasuk", "email": "admin@[DOMAIN_KERAJAAN]" }
+```
+
+* **Response Success:**
+
+```json
+{
+  "status": "success",
+  "message": "Tarikh masuk diisi: 15 rekod (10 tab aktif, 5 tab tahun).",
+  "filledActive": 10,
+  "filledYears": 5
+}
 ```
 
 #### H5. `cleanupFirebaseCodes` — Pembersihan kod Firebase

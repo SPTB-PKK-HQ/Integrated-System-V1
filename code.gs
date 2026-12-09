@@ -1,5 +1,8 @@
 // Tentukan nama Tab Sheet anda
+// V7.10.0: Tab aktif boleh dinamakan "AKTIF" semasa cutover 2027.
+// "Sheet1" dikekalkan sebagai fallback supaya deployment lama tidak terputus.
 const SHEET_NAME = "Sheet1";
+const ACTIVE_SHEET_NAME = "AKTIF";
 const USERS_SHEET_NAME = "Users";
 const LOGS_SHEET_NAME = "Logs";
 
@@ -674,6 +677,12 @@ const APP_DATA_REBUILD_TTL = 90;
 // V6.10.0: Window bulan semasa - hanya data N bulan terkini dimuat secara lalai.
 // Data bulan lama dimuat atas permintaan (butang "Muat Data Bulan Lama").
 const DEFAULT_MONTHS_WINDOW = 3;
+
+// V7.10.0: Storan 2027
+// AE (31) = tarikh_masuk_sheet. Bulan permohonan dikira dari tarikh rekod
+// masuk ke sheet, bukan start_date. Rekod lama tanpa AE fallback start_date.
+const TARIKH_MASUK_COLUMN = 31; // AE
+const ARCHIVE_RETENTION_MONTHS = 3; // kes selesai kekal di tab aktif untuk undo
 
 // Email recipients for SPI notifications - disimpan di Script Properties
 // Key: EMAIL_TO_SPI, EMAIL_CC_SPTB
@@ -1487,6 +1496,43 @@ function doPost(e) {
       data.adminName = accessCheck.userProfile.name;
       return handleArchiveYearSheet(data);
     }
+
+    // V7.10.0: Arkib rekod selesai ke tab tahun (Admin sahaja)
+    if (data.action === 'archiveCompletedRecords') {
+      if (!data.email) {
+        return createJSONOutput({ status: "error", message: "Email diperlukan." });
+      }
+      const accessCheck = verifyUserAccess(data.email, [ROLE_ADMIN]);
+      if (!accessCheck.isAuthorized) {
+        return createJSONOutput({ status: "error", message: accessCheck.error });
+      }
+      data.adminName = accessCheck.userProfile.name;
+      return handleArchiveCompletedRecords(data);
+    }
+
+    // V7.10.0: Sediakan tab bulanan 2027 + RINGKASAN + trigger arkib
+    if (data.action === 'setup2027Storage') {
+      if (!data.email) {
+        return createJSONOutput({ status: "error", message: "Email diperlukan." });
+      }
+      const accessCheck = verifyUserAccess(data.email, [ROLE_ADMIN]);
+      if (!accessCheck.isAuthorized) {
+        return createJSONOutput({ status: "error", message: accessCheck.error });
+      }
+      return handleSetup2027Storage(data);
+    }
+
+    // V7.10.0: Isi tarikh masuk sheet (AE) untuk rekod lama
+    if (data.action === 'backfillTarikhMasuk') {
+      if (!data.email) {
+        return createJSONOutput({ status: "error", message: "Email diperlukan." });
+      }
+      const accessCheck = verifyUserAccess(data.email, [ROLE_ADMIN]);
+      if (!accessCheck.isAuthorized) {
+        return createJSONOutput({ status: "error", message: accessCheck.error });
+      }
+      return handleBackfillTarikhMasuk(data);
+    }
     
     // V6.8.0: Handler untuk cleanupFirebaseCodes (Admin sahaja)
     if (data.action === 'cleanupFirebaseCodes') {
@@ -2163,7 +2209,11 @@ function handleUpdateRecord(data, sheet, actorProfile) {
 function handleInsertNewRecord(data, sheet, shouldCreateFolder) {
   try {
     const userName = data.pengesyor || data.pelulus || data.user || "System";
-    
+
+    // V7.10.0: Pastikan grid 32 lajur dan header AE wujud sebelum menulis
+    // tarikh masuk sheet pada rekod baharu (selamat untuk deployment lama).
+    ensureActiveSchema_(sheet);
+
     const cache = CacheService.getScriptCache();
     let targetRow = cache.get("firstEmptyRow_" + SHEET_NAME);
 
@@ -2200,7 +2250,9 @@ function handleInsertNewRecord(data, sheet, shouldCreateFolder) {
       }
     }
     
-    // Susunan kolum: A-O (1-15) | P-Q (16-17) | R-X (18-24) | Y-AB (25-28) | AC (29) BORANG JSON | AD (30) WHATSAPP | AE (31) INBOX
+    // Susunan kolum: A-O (1-15) | P-Q (16-17) | R-X (18-24) | Y-AB (25-28) |
+    // AC (29) BORANG JSON | AD (30) legasi | AE (31) TARIKH MASUK SHEET | AF (32) ULASAN SPI
+    // V7.10.0: AE ialah sumber rasmi bulan permohonan (bukan start_date).
     const newRow = [
       // A-O (Kolum 1-15)
       data.syarikat||"", data.cidb||"", data.gred||"", data.jenis||"", 
@@ -2228,6 +2280,10 @@ function handleInsertNewRecord(data, sheet, shouldCreateFolder) {
       // AC (Kolum 29)
       data.borang_json||"",
       // AD (Kolum 30) - legasi (jadual WhatsApp dibuang; slot dikekalkan supaya lajur AE/AF tidak bergeser)
+      "",
+      // AE (Kolum 31) - TARIKH MASUK SHEET (sumber bulan permohonan)
+      getTodayLocalDate_(),
+      // AF (Kolum 32) - ulasan SPI
       ""
     ];
 
@@ -2363,7 +2419,8 @@ function handleDeleteRecord(data, sheet) {
       }
       
       // KOD BARU: Simpan snapshot data sebelum padam
-      const columnLabels = ['syarikat','cidb','gred','jenis','negeri','tarikh_surat_terdahulu','tatatertib','start_date','syor_lawatan','date_submit','pautan','justifikasi','pengesyor','syor_status','tarikh_syor','status_hantar_spi','tarikh_hantar_spi','lawatan_tarikh','lawatan_submit_sptb','lawatan_syor','alamat_perniagaan','jenis_konsultansi','alasan','kelulusan','tarikh_lulus','pelulus','ubah_maklumat','ubah_gred','borang_json','whatsapp_schedule','inbox','ulasan_spi'];
+      // V7.10.0: AE (31) kini tarikh_masuk_sheet (bukan "inbox" legasi).
+      const columnLabels = ['syarikat','cidb','gred','jenis','negeri','tarikh_surat_terdahulu','tatatertib','start_date','syor_lawatan','date_submit','pautan','justifikasi','pengesyor','syor_status','tarikh_syor','status_hantar_spi','tarikh_hantar_spi','lawatan_tarikh','lawatan_submit_sptb','lawatan_syor','alamat_perniagaan','jenis_konsultansi','alasan','kelulusan','tarikh_lulus','pelulus','ubah_maklumat','ubah_gred','borang_json','whatsapp_schedule','tarikh_masuk_sheet','ulasan_spi'];
       const snapshot = {};
       for (let i = 0; i < existingData.length && i < columnLabels.length; i++) {
         snapshot[columnLabels[i]] = existingData[i] ? existingData[i].toString() : '';
@@ -2443,13 +2500,20 @@ function handleRestoreRecord(data, sheet) {
       }
     }
     
-    const columnLabels = ['syarikat','cidb','gred','jenis','negeri','tarikh_surat_terdahulu','tatatertib','start_date','syor_lawatan','date_submit','pautan','justifikasi','pengesyor','syor_status','tarikh_syor','status_hantar_spi','tarikh_hantar_spi','lawatan_tarikh','lawatan_submit_sptb','lawatan_syor','alamat_perniagaan','jenis_konsultansi','alasan','kelulusan','tarikh_lulus','pelulus','ubah_maklumat','ubah_gred','borang_json','whatsapp_schedule','inbox','ulasan_spi'];
+    // V7.10.0: AE (31) = tarikh_masuk_sheet. Snapshot lama menyimpan nilai ini
+    // di bawah kunci "inbox"; jika tiada tarikh sah, isi dari start_date (H).
+    const columnLabels = ['syarikat','cidb','gred','jenis','negeri','tarikh_surat_terdahulu','tatatertib','start_date','syor_lawatan','date_submit','pautan','justifikasi','pengesyor','syor_status','tarikh_syor','status_hantar_spi','tarikh_hantar_spi','lawatan_tarikh','lawatan_submit_sptb','lawatan_syor','alamat_perniagaan','jenis_konsultansi','alasan','kelulusan','tarikh_lulus','pelulus','ubah_maklumat','ubah_gred','borang_json','whatsapp_schedule','tarikh_masuk_sheet','ulasan_spi'];
     const newRow = [];
     for (let i = 0; i < columnLabels.length; i++) {
       const val = snapshot[columnLabels[i]];
       newRow.push(val !== undefined ? val : '');
     }
-    
+    const restoredMasuk = parseSheetDate_(
+      newRow[TARIKH_MASUK_COLUMN - 1] || snapshot.inbox || ''
+    );
+    const fallbackMasuk = parseSheetDate_(newRow[7]);
+    newRow[TARIKH_MASUK_COLUMN - 1] = restoredMasuk || fallbackMasuk || '';
+    ensureActiveSchema_(sheet);
     sheet.getRange(targetRow, 1, 1, newRow.length).setValues([newRow]);
     logActivity(userName, 'RESTORE_RECORD', `Rekod dipulihkan ke baris ${targetRow}: ${namaSyarikat}`, '');
     invalidateDataCache();
@@ -2702,8 +2766,7 @@ function handleDeleteUser(data) {
 // dan tiada date_submit/tarikh_hantar_spi (bug Pelulus tekan Batal pada PEMUTIHAN).
 function handleCleanupSpiStatus(data) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
     if (!sheet) return createJSONOutput({ status: "error", message: "Sheet utama tidak dijumpai" });
 
     const lastRow = sheet.getLastRow();
@@ -2859,70 +2922,887 @@ function handleCleanupFirebaseCodes(data) {
   }
 }
 
-/**
- * Fungsi untuk arkib data tahunan: rename Sheet1 ke tahun, cipta Sheet1 baru
- */
+// =========================================================================
+// V7.10.0: ENJIN ARKIB TAHUNAN
+// Rekod SELESAI (Y/tarikh_lulus diisi) yang melepasi tempoh simpan dipindah
+// dari tab aktif ke tab tahun mengikut tahun AE (tarikh masuk sheet).
+// Rekod belum selesai KEKAL di tab aktif sehingga selesai.
+// Aliran: salin A:AF -> sahkan identiti (A/B/AE/Y) -> kosongkan baris sumber.
+// Idempotent: kunci syarikat|CIDB|tarikh masuk|tarikh lulus.
+// =========================================================================
+
+const ARCHIVE_TRIGGER_FUNCTION = 'archiveCompletedRecords';
+const ARCHIVE_COPY_BLOCK_ROWS = 120;
+const ARCHIVE_CLEAR_CHUNK_ROWS = 200;
+// Had baris grid tab bulanan. 12 tab x 15k baris x 29 kolum ~ 5.2 juta sel,
+// selamat di bawah had 10 juta sel Google Sheets untuk ~7k rekod/tahun.
+const MONTHLY_TAB_MAX_ROWS = 15000;
+
+function normalizeArchiveKeyPart_(value) {
+  if (value === null || value === undefined) return '';
+  if (value instanceof Date) return formatDateKey_(value);
+  return String(value).trim().toUpperCase();
+}
+
+function makeArchiveIdentityKey_(syarikat, cidb, masukKey, lulusKey) {
+  return normalizeArchiveKeyPart_(syarikat) + '|' +
+    normalizeArchiveKeyPart_(cidb) + '|' +
+    (masukKey || '') + '|' + (lulusKey || '');
+}
+
+// Kira kunci identiti yang sudah ada dalam tab tahun (untuk elak salinan
+// berganda jika arkib terhenti separuh jalan sebelum baris sumber dikosongkan).
+function readArchiveIdentityCounts_(sheet) {
+  const counts = {};
+  if (!sheet) return counts;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return counts;
+  const n = lastRow - 1;
+  const ab = sheet.getRange(2, 1, n, 2).getValues();
+  const h = sheet.getRange(2, 8, n, 1).getValues();
+  const y = sheet.getRange(2, 25, n, 1).getValues();
+  const hasAe = sheet.getMaxColumns() >= TARIKH_MASUK_COLUMN;
+  const ae = hasAe ? sheet.getRange(2, TARIKH_MASUK_COLUMN, n, 1).getValues() : null;
+  for (let i = 0; i < n; i++) {
+    if (!normalizeArchiveKeyPart_(ab[i][0])) continue;
+    const lulusKey = formatDateKey_(y[i][0]);
+    if (!lulusKey) continue;
+    const masukKey = (hasAe ? formatDateKey_(ae[i][0]) : '') || formatDateKey_(h[i][0]);
+    const key = makeArchiveIdentityKey_(ab[i][0], ab[i][1], masukKey, lulusKey);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  return counts;
+}
+
+// Pastikan grid sheet cukup baris/kolum sebelum menulis (sheet baru hanya
+// 1000 baris x 26 kolum, sedangkan sistem perlukan 32 kolum).
+function ensureSheetGrid_(sheet, minRows, minCols) {
+  if (!sheet) return;
+  const rows = Math.max(1, parseInt(minRows, 10) || 1);
+  const cols = Math.max(1, parseInt(minCols, 10) || 1);
+  if (sheet.getMaxRows() < rows) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), rows - sheet.getMaxRows());
+  }
+  if (sheet.getMaxColumns() < cols) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), cols - sheet.getMaxColumns());
+  }
+}
+
+// Header tab tahun: salin header aktif, jangan tulis ganti header sedia ada.
+function ensureArchiveHeader_(sheet, headerValues) {
+  if (!sheet || !headerValues || !headerValues.length) return;
+  ensureSheetGrid_(sheet, Math.max(sheet.getLastRow(), 1), headerValues.length);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headerValues.length).setValues([headerValues]);
+  } else {
+    const current = sheet.getRange(1, 1, 1, headerValues.length).getValues()[0];
+    const merged = headerValues.map(function (h, i) { return current[i] || h; });
+    if (JSON.stringify(current) !== JSON.stringify(merged)) {
+      sheet.getRange(1, 1, 1, headerValues.length).setValues([merged]);
+    }
+  }
+  sheet.setFrozenRows(1);
+}
+
 function handleArchiveYearSheet(data) {
+  // Nama action lama dikekalkan untuk keserasian UI/API. Arkib sekarang
+  // hanya memindahkan rekod SELESAI; bukan rename seluruh tab aktif.
+  return handleArchiveCompletedRecords(data);
+}
+
+function handleArchiveCompletedRecords(data) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet) return createJSONOutput({ status: "error", message: "Sheet1 tidak dijumpai" });
-    
-    const currentYear = new Date().getFullYear().toString();
-    
-    // Semak jika sheet tahun sudah wujud
-    const existingYearSheet = ss.getSheetByName(currentYear);
-    if (existingYearSheet) {
-      return createJSONOutput({ status: "error", message: "Data tahun " + currentYear + " sudah diarkibkan" });
+    const payload = data || {};
+    let retention = ARCHIVE_RETENTION_MONTHS;
+    if (payload.retentionMonths !== undefined && payload.retentionMonths !== null &&
+        String(payload.retentionMonths).trim() !== '') {
+      const n = Number(payload.retentionMonths);
+      if (isFinite(n) && n >= 0) retention = Math.floor(n);
     }
-    
-    // Backup headers
-    const lastColumn = sheet.getLastColumn();
-    const headers = lastColumn > 0 ? sheet.getRange(1, 1, 1, lastColumn).getDisplayValues()[0] : [];
-    
-    // Semak jika ada data
-    const lastRow = sheet.getLastRow();
-    if (lastRow < 2) {
-      return createJSONOutput({ status: "error", message: "Tiada data untuk diarkibkan" });
-    }
-    
-    // Rename Sheet1 ke tahun semasa
-    sheet.setName(currentYear);
-    
-    // Cipta Sheet1 baru
-    const newSheet = ss.insertSheet(SHEET_NAME);
-    
-    // Salin headers ke Sheet1 baru
-    if (headers.length > 0) {
-      newSheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    }
-    
-    // Gerakkan Sheet1 baru ke indeks pertama (paling kiri)
-    ss.setActiveSheet(newSheet);
-    ss.moveActiveSheet(0);
-    
-    logActivity(data.adminName || "System", 'ARCHIVE_YEAR', `Arkib data tahun ${currentYear}: ${lastRow - 1} rekod dipindahkan ke sheet "${currentYear}"`, '');
-    invalidateDataCache();
-    return createJSONOutput({ 
-      status: "success", 
-      message: `Data berjaya diarkibkan ke sheet "${currentYear}". Sheet1 baru telah disediakan.`,
-      archivedYear: currentYear,
-      totalRecords: lastRow - 1
-    });
-    
+    return createJSONOutput(runArchiveCompletedRecords_({
+      retentionMonths: retention,
+      dryRun: payload.dryRun === true || String(payload.dryRun).toLowerCase() === 'true',
+      adminName: payload.adminName || payload.user || 'System'
+    }));
   } catch (error) {
-    return createJSONOutput({ status: "error", message: error.toString() });
+    return createJSONOutput({ status: 'error', message: error.toString() });
+  }
+}
+
+// Entry point trigger masa: 1 haribulan, 01:00 (timezone projek).
+function archiveCompletedRecords() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    Logger.log('[ARKIB] Langkau: proses lain masih berjalan.');
+    return;
+  }
+  try {
+    const result = runArchiveCompletedRecords_({
+      retentionMonths: ARCHIVE_RETENTION_MONTHS,
+      dryRun: false,
+      adminName: 'Auto Arkib'
+    });
+    Logger.log('[ARKIB] ' + JSON.stringify(result));
+  } catch (error) {
+    Logger.log('[ARKIB] Ralat: ' + error.toString());
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function installArchiveTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === ARCHIVE_TRIGGER_FUNCTION) {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger(ARCHIVE_TRIGGER_FUNCTION)
+    .timeBased()
+    .onMonthDay(1)
+    .atHour(1)
+    .create();
+  Logger.log('[ARKIB] Trigger bulanan dipasang: 1 haribulan, 01:00.');
+}
+
+function clearRowsContent_(sheet, rowNumbers) {
+  if (!sheet || !rowNumbers || !rowNumbers.length) return 0;
+  let cleared = 0;
+  for (let i = 0; i < rowNumbers.length; i += ARCHIVE_CLEAR_CHUNK_ROWS) {
+    const chunk = rowNumbers.slice(i, i + ARCHIVE_CLEAR_CHUNK_ROWS);
+    const notations = chunk.map(function (r) { return 'A' + r + ':AF' + r; });
+    sheet.getRangeList(notations).clearContent();
+    cleared += chunk.length;
+  }
+  return cleared;
+}
+
+function runArchiveCompletedRecords_(options) {
+  const opts = options || {};
+  let retentionMonths = ARCHIVE_RETENTION_MONTHS;
+  if (opts.retentionMonths !== undefined) {
+    const n = Number(opts.retentionMonths);
+    if (isFinite(n) && n >= 0) retentionMonths = Math.floor(n);
+  }
+  const dryRun = opts.dryRun === true;
+  const adminName = opts.adminName || 'System';
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) return { status: 'error', message: 'Spreadsheet tidak dijumpai.' };
+  const active = getMainSheet();
+  if (!active) return { status: 'error', message: 'Tab aktif tidak dijumpai.' };
+
+  if (!dryRun) ensureActiveSchema_(active);
+  const lastRow = active.getLastRow();
+  const summary = {
+    status: 'success',
+    retentionMonths: retentionMonths,
+    dryRun: dryRun,
+    totalCopied: 0,
+    totalDuplicates: 0,
+    skippedPending: 0,
+    skippedRecent: 0,
+    skippedNoDate: 0,
+    years: {},
+    createdTabs: []
+  };
+  if (lastRow < 2) {
+    summary.message = 'Tiada rekod dalam tab aktif.';
+    return summary;
+  }
+
+  const n = lastRow - 1;
+  const ab = active.getRange(2, 1, n, 2).getValues();
+  const h = active.getRange(2, 8, n, 1).getValues();
+  const y = active.getRange(2, 25, n, 1).getValues();
+  const ae = active.getRange(2, TARIKH_MASUK_COLUMN, n, 1).getValues();
+
+  const today = getTodayLocalDate_();
+  const cutoff = new Date(today.getFullYear(), today.getMonth() - retentionMonths, today.getDate());
+  const cutoffKey = formatYYYYMMDD(cutoff);
+
+  const plans = {};
+  for (let i = 0; i < n; i++) {
+    if (!ab[i][0] || String(ab[i][0]).trim() === '') continue;
+    const lulusKey = formatDateKey_(y[i][0]);
+    const masukKey = formatDateKey_(ae[i][0]) || formatDateKey_(h[i][0]);
+    if (!lulusKey) {
+      if (masukKey) summary.skippedPending++;
+      continue;
+    }
+    if (!masukKey) { summary.skippedNoDate++; continue; }
+    if (lulusKey > cutoffKey) { summary.skippedRecent++; continue; }
+    const year = parseInt(masukKey.substring(0, 4), 10);
+    if (isNaN(year) || year < 2000) { summary.skippedNoDate++; continue; }
+    const yearKey = String(year);
+    if (!plans[yearKey]) plans[yearKey] = [];
+    plans[yearKey].push({
+      row: i + 2,
+      key: makeArchiveIdentityKey_(ab[i][0], ab[i][1], masukKey, lulusKey),
+      masukKey: masukKey,
+      lulusKey: lulusKey
+    });
+  }
+
+  const yearKeys = Object.keys(plans).sort();
+  if (yearKeys.length === 0) {
+    summary.message = 'Tiada rekod selesai yang melepasi tempoh simpan.';
+    return summary;
+  }
+
+  const headerValues = active.getRange(1, 1, 1, TOTAL_COLUMNS).getValues()[0];
+  const rowsToClear = [];
+
+  for (let yi = 0; yi < yearKeys.length; yi++) {
+    const yearKey = yearKeys[yi];
+    const plan = plans[yearKey];
+    const yearSummary = { copied: 0, duplicates: 0 };
+    summary.years[yearKey] = yearSummary;
+
+    let target = ss.getSheetByName(yearKey);
+    const existingCounts = readArchiveIdentityCounts_(target);
+    const copyItems = [];
+    for (let i = 0; i < plan.length; i++) {
+      const key = plan[i].key;
+      if (existingCounts[key] && existingCounts[key] > 0) {
+        existingCounts[key]--;
+        yearSummary.duplicates++;
+        summary.totalDuplicates++;
+        rowsToClear.push(plan[i].row);
+      } else {
+        copyItems.push(plan[i]);
+      }
+    }
+    if (copyItems.length === 0) continue;
+
+    yearSummary.copied = copyItems.length;
+    if (dryRun) {
+      summary.totalCopied += copyItems.length;
+      continue;
+    }
+
+    if (!target) {
+      target = getArchiveSheetForYear_(yearKey, headerValues);
+      summary.createdTabs.push(yearKey);
+    } else {
+      ensureActiveSchema_(target);
+      if (target.getLastRow() >= 2) backfillTarikhMasuk_(target);
+    }
+    ensureArchiveHeader_(target, headerValues);
+    // Tab tahun baru hanya ada 1000 baris - pastikan cukup sebelum salin.
+    ensureSheetGrid_(target, Math.max(target.getLastRow() + copyItems.length + 10, 1000), TOTAL_COLUMNS);
+
+    const destFirst = Math.max(target.getLastRow() + 1, 2);
+    const expected = [];
+    let i = 0;
+    while (i < copyItems.length) {
+      const block = copyItems.slice(i, i + ARCHIVE_COPY_BLOCK_ROWS);
+      const firstSourceRow = block[0].row;
+      const lastSourceRow = block[block.length - 1].row;
+      const blockValues = active.getRange(firstSourceRow, 1, lastSourceRow - firstSourceRow + 1, TOTAL_COLUMNS).getValues();
+      const out = [];
+      for (let b = 0; b < block.length; b++) {
+        const item = block[b];
+        const source = blockValues[item.row - firstSourceRow];
+        const rowToWrite = source.slice();
+        // Rekod lama tanpa AE: isi dari start_date semasa menyalin supaya
+        // tab bulanan (yang membaca AE) terus lengkap.
+        if (!formatDateKey_(rowToWrite[TARIKH_MASUK_COLUMN - 1])) {
+          const fallbackDate = parseSheetDate_(rowToWrite[7]);
+          if (fallbackDate) rowToWrite[TARIKH_MASUK_COLUMN - 1] = fallbackDate;
+        }
+        out.push(rowToWrite);
+        expected.push({
+          syarikat: normalizeArchiveKeyPart_(source[0]),
+          cidb: normalizeArchiveKeyPart_(source[1]),
+          masukKey: item.masukKey,
+          lulusKey: item.lulusKey
+        });
+        rowsToClear.push(item.row);
+      }
+      target.getRange(destFirst + expected.length - out.length, 1, out.length, TOTAL_COLUMNS).setValues(out);
+      i += block.length;
+    }
+
+    // SAHKAN: baca semula A:B + AE + Y untuk semua baris yang baru disalin.
+    const verifyAb = target.getRange(destFirst, 1, expected.length, 2).getValues();
+    const verifyAe = target.getRange(destFirst, TARIKH_MASUK_COLUMN, expected.length, 1).getValues();
+    const verifyY = target.getRange(destFirst, 25, expected.length, 1).getValues();
+    let mismatch = -1;
+    for (let v = 0; v < expected.length; v++) {
+      if (normalizeArchiveKeyPart_(verifyAb[v][0]) !== expected[v].syarikat ||
+          normalizeArchiveKeyPart_(verifyAb[v][1]) !== expected[v].cidb ||
+          (formatDateKey_(verifyAe[v][0]) || '') !== (expected[v].masukKey || '') ||
+          (formatDateKey_(verifyY[v][0]) || '') !== (expected[v].lulusKey || '')) {
+        mismatch = v;
+        break;
+      }
+    }
+    if (mismatch !== -1) {
+      // Buang salinan yang gagal disahkan; JANGAN kosongkan baris sumber.
+      try { target.getRange(destFirst, 1, expected.length, TOTAL_COLUMNS).clearContent(); } catch (e) {}
+      throw new Error('Pengesahan arkib gagal untuk tab ' + yearKey + ' (baris ' + (destFirst + mismatch) + '). Tiada baris sumber dikosongkan.');
+    }
+    summary.totalCopied += expected.length;
+  }
+
+  if (dryRun) {
+    summary.message = 'Pratonton: ' + summary.totalCopied + ' rekod akan dipindahkan' +
+      (summary.totalDuplicates ? ', ' + summary.totalDuplicates + ' pendua akan dikosongkan' : '') + '.';
+    return summary;
+  }
+
+  if (rowsToClear.length > 0) clearRowsContent_(active, rowsToClear);
+
+  invalidateDataCache();
+  try {
+    const cache = CacheService.getScriptCache();
+    cache.remove(DASHBOARD_ADMIN_TIME_CACHE_KEY);
+    cache.remove(DASHBOARD_PKA_TIME_CACHE_KEY);
+    // Baris kosong selepas arkib boleh diisi semula oleh rekod baharu.
+    cache.remove("firstEmptyRow_" + SHEET_NAME);
+  } catch (e) {}
+
+  logActivity(adminName, 'ARCHIVE_COMPLETED',
+    'Arkib rekod selesai: ' + summary.totalCopied + ' dipindah, ' +
+    summary.totalDuplicates + ' pendua dikosongkan. Tahun: ' + yearKeys.join(', '), '');
+
+  // Kemas kini paparan maya selepas baris sumber dikosongkan:
+  // - tab bulanan: julat formula perlu meliputi tab aktif + tab tahun terkini
+  // - RINGKASAN: kiraan bulan/tahun dibina semula dari semua tab
+  try {
+    const activeName = active.getName();
+    const focusYear = getSummaryFocusYear_();
+    const rowLimit = computeVirtualTabRowLimit_(ss, activeName, String(focusYear));
+    refreshMonthlyTabs_(ss, focusYear, activeName, rowLimit);
+    if (ss.getSheetByName('RINGKASAN')) {
+      createRingkasanTab_(ss, focusYear, activeName, headerValues, rowLimit);
+    }
+  } catch (e) {
+    Logger.log('[ARKIB] Gagal refresh paparan maya: ' + e.toString());
+  }
+
+  const movedYears = yearKeys.filter(function (k) { return summary.years[k].copied > 0; }).join(', ');
+  summary.message = 'Arkib selesai: ' + summary.totalCopied + ' rekod dipindahkan' +
+    (movedYears ? ' ke tab ' + movedYears : '') +
+    (summary.totalDuplicates ? '; ' + summary.totalDuplicates + ' pendua dikosongkan' : '') + '.';
+  return summary;
+}
+
+// =========================================================================
+// V7.10.0: TAB BULANAN MAYA + RINGKASAN + SETUP 2027
+// =========================================================================
+
+function quoteSheetName_(name) {
+  return "'" + String(name || '').replace(/'/g, "''") + "'";
+}
+
+function computeVirtualTabRowLimit_(ss, activeName, yearName) {
+  const active = ss.getSheetByName(activeName);
+  let maxLast = active ? active.getLastRow() : 1;
+  // RINGKASAN merujuk semua tab tahun, jadi ambil maksimum semua tab.
+  getAllYearSheets_().forEach(function (s) {
+    maxLast = Math.max(maxLast, s.getLastRow());
+  });
+  if (yearName) {
+    const yearSheet = ss.getSheetByName(String(yearName));
+    if (yearSheet) maxLast = Math.max(maxLast, yearSheet.getLastRow());
+  }
+  return Math.min(Math.max(5000, maxLast + 1000), MONTHLY_TAB_MAX_ROWS);
+}
+
+// Cipta tab bulanan maya. Formula membaca tab tahun + tab aktif, jadi
+// rekod kekal kelihatan walaupun sudah berpindah ke arkib.
+function monthlyDisplayColumns_() {
+  const cols = [];
+  for (let c = 1; c <= 28; c++) cols.push(c);
+  cols.push(TARIKH_MASUK_COLUMN);
+  return cols;
+}
+
+// Formula tunggal: tapis ikut AE (fallback H untuk rekod lama tanpa AE).
+function buildMonthlyViewFormula_(year, monthIndex, activeName, rowLimit) {
+  const displayCols = monthlyDisplayColumns_();
+  const yearQ = quoteSheetName_(String(year));
+  const activeQ = quoteSheetName_(activeName);
+  const rangeRef = '$A$2:$AF$' + rowLimit;
+  const colList = displayCols.join(',');
+  const aeStack = 'VSTACK(CHOOSECOLS(' + yearQ + '!' + rangeRef + ',' + TARIKH_MASUK_COLUMN + '),CHOOSECOLS(' + activeQ + '!' + rangeRef + ',' + TARIKH_MASUK_COLUMN + '))';
+  const hStack = 'VSTACK(CHOOSECOLS(' + yearQ + '!' + rangeRef + ',8),CHOOSECOLS(' + activeQ + '!' + rangeRef + ',8))';
+  const dateStack = 'IF(' + aeStack + '="",' + hStack + ',' + aeStack + ')';
+  const dataStack = 'VSTACK(CHOOSECOLS(' + yearQ + '!' + rangeRef + ',' + colList + '),CHOOSECOLS(' + activeQ + '!' + rangeRef + ',' + colList + '))';
+  const startExpr = 'DATE(' + year + ',' + (monthIndex + 1) + ',1)';
+  const endExpr = 'DATE(' + year + ',' + (monthIndex + 2) + ',1)';
+  return '=IFERROR(FILTER(' + dataStack + ',' + dateStack + '>=' + startExpr + ',' + dateStack + '<' + endExpr + '),"Tiada rekod")';
+}
+
+function createMonthlyViewTab_(ss, year, monthIndex, activeName, headerValues, rowLimit) {
+  const labels = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+  const tabName = labels[monthIndex] + String(year).slice(-2);
+  let sheet = ss.getSheetByName(tabName);
+  if (!sheet) {
+    sheet = ss.insertSheet(tabName);
+  } else {
+    sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
+    sheet.clear();
+  }
+
+  const displayCols = monthlyDisplayColumns_();
+  ensureSheetGrid_(sheet, Math.max(rowLimit + 1, 2000), displayCols.length);
+  // Rujukan formula mesti sah pada kedua-dua tab sumber.
+  ensureSheetGrid_(ss.getSheetByName(String(year)), rowLimit, TOTAL_COLUMNS);
+  ensureSheetGrid_(ss.getSheetByName(activeName), rowLimit, TOTAL_COLUMNS);
+
+  const headers = displayCols.map(function (c) { return headerValues[c - 1] || ''; });
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sheet.getRange(1, 1, 1, headers.length)
+    .setFontWeight('bold')
+    .setBackground('#0ea5e9')
+    .setFontColor('#ffffff');
+
+  sheet.getRange(2, 1).setFormula(buildMonthlyViewFormula_(year, monthIndex, activeName, rowLimit));
+
+  try {
+    sheet.getRange(2, displayCols.length, Math.max(sheet.getMaxRows() - 1, 1), 1).setNumberFormat('yyyy-mm-dd');
+  } catch (e) {}
+  try { sheet.setColumnWidth(1, 220); } catch (e) {}
+  try { sheet.setColumnWidth(displayCols.length, 110); } catch (e) {}
+  sheet.setFrozenRows(1);
+  try { sheet.setTabColor('#38bdf8'); } catch (e) {}
+  sheet.protect().setWarningOnly(true)
+    .setDescription('Paparan bulanan maya (baca sahaja). Edit rekod dalam aplikasi.');
+  return tabName;
+}
+
+// Kemas kini julat formula tab bulanan sedia ada bila data bertambah.
+// Tidak clear tab - hanya formula A2 dan grid dikemas kini.
+function refreshMonthlyTabs_(ss, year, activeName, rowLimit) {
+  const labels = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+  const displayCols = monthlyDisplayColumns_();
+  let refreshed = 0;
+  for (let m = 0; m < 12; m++) {
+    const sheet = ss.getSheetByName(labels[m] + String(year).slice(-2));
+    if (!sheet) continue;
+    try {
+      ensureSheetGrid_(sheet, Math.max(rowLimit + 1, 2000), displayCols.length);
+      sheet.getRange(2, 1).setFormula(buildMonthlyViewFormula_(year, m, activeName, rowLimit));
+      refreshed++;
+    } catch (e) {
+      Logger.log('[ARKIB] Gagal refresh tab bulanan ' + labels[m] + year + ': ' + e.toString());
+    }
+  }
+  return refreshed;
+}
+
+// Bina jumlah COUNTIFS merentas tab aktif + tab tahun.
+function buildCountIfsSum_(sheetNames, rowLimit, startExpr, endExpr, extraCol, extraCriteria) {
+  const parts = [];
+  for (let i = 0; i < sheetNames.length; i++) {
+    const qn = quoteSheetName_(sheetNames[i]);
+    const range = qn + '!$AE$2:$AE$' + rowLimit;
+    let f = 'COUNTIFS(' + range + ',">="&' + startExpr + ',' + range + ',"<"&' + endExpr;
+    if (extraCol) {
+      f += ',' + qn + '!$' + extraCol + '$2:$' + extraCol + '$' + rowLimit + ',"' + extraCriteria + '"';
+    }
+    parts.push(f + ')');
+  }
+  return parts.join('+');
+}
+
+function getSummaryYears_(focusYear) {
+  const set = {};
+  set[focusYear] = true;
+  const nowY = new Date().getFullYear();
+  set[nowY] = true;
+  getAllYearSheets_().forEach(function (s) {
+    const y = parseInt(s.getName(), 10);
+    if (!isNaN(y)) set[y] = true;
+  });
+  return Object.keys(set).map(Number)
+    .filter(function (y) { return y >= 2000 && y <= nowY + 2; })
+    .sort(function (a, b) { return a - b; });
+}
+
+// Tahun fokus RINGKASAN: tahun semasa, atau tahun tab tahun terbaru
+// (contoh: Disember 2026 tetapi tab 2027 sudah disediakan -> fokus 2027).
+function getSummaryFocusYear_() {
+  let focus = new Date().getFullYear();
+  getAllYearSheets_().forEach(function (s) {
+    const y = parseInt(s.getName(), 10);
+    if (!isNaN(y) && y > focus) focus = y;
+  });
+  return focus;
+}
+
+function createRingkasanTab_(ss, year, activeName, headerValues, rowLimit) {
+  const tabName = 'RINGKASAN';
+  let sheet = ss.getSheetByName(tabName);
+  if (!sheet) {
+    sheet = ss.insertSheet(tabName);
+  } else {
+    sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
+    sheet.clear();
+  }
+  ensureSheetGrid_(sheet, 40, 7);
+
+  const sheetNames = [activeName];
+  getAllYearSheets_().forEach(function (s) {
+    if (s.getName() !== activeName && sheetNames.indexOf(s.getName()) === -1) {
+      sheetNames.push(s.getName());
+    }
+  });
+  // Pastikan julat formula wujud pada setiap tab yang dirujuk.
+  sheetNames.forEach(function (name) {
+    ensureSheetGrid_(ss.getSheetByName(name), rowLimit, TOTAL_COLUMNS);
+  });
+
+  const monthLabels = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun',
+    'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+
+  sheet.getRange(1, 1, 1, 7).merge()
+    .setValue('RINGKASAN PERMOHONAN SPTB-PKK ' + year)
+    .setFontWeight('bold').setFontSize(14)
+    .setBackground('#0f172a').setFontColor('#ffffff');
+  sheet.getRange(2, 1, 1, 7).merge()
+    .setValue('Bulan = tarikh rekod masuk sheet (lajur AE). Sumber: tab aktif + semua tab tahun. Dikemas kini: ' +
+      Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'dd/MM/yyyy HH:mm'))
+    .setFontSize(9).setFontColor('#475569');
+
+  const headers = ['Bulan', 'Jumlah', 'Selesai', 'Belum Selesai', 'Lulus', 'Tolak', '% Selesai'];
+  sheet.getRange(3, 1, 1, headers.length).setValues([headers])
+    .setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange(3, 1, 1, headers.length).setHorizontalAlignment('center');
+
+  for (let m = 0; m < 12; m++) {
+    const r = 4 + m;
+    const startExpr = 'DATE(' + year + ',' + (m + 1) + ',1)';
+    const endExpr = 'DATE(' + year + ',' + (m + 2) + ',1)';
+    sheet.getRange(r, 1).setValue(monthLabels[m] + ' ' + year);
+    sheet.getRange(r, 2).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, startExpr, endExpr, '', ''));
+    sheet.getRange(r, 3).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, startExpr, endExpr, 'Y', '<>'));
+    sheet.getRange(r, 4).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, startExpr, endExpr, 'Y', ''));
+    sheet.getRange(r, 5).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, startExpr, endExpr, 'X', '*LULUS*'));
+    sheet.getRange(r, 6).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, startExpr, endExpr, 'X', '*TOLAK*'));
+    sheet.getRange(r, 7).setFormula('=IF(B' + r + '=0,"",C' + r + '/B' + r + ')');
+  }
+  sheet.getRange(16, 1).setValue('JUMLAH ' + year);
+  sheet.getRange(16, 2).setFormula('=SUM(B4:B15)');
+  sheet.getRange(16, 3).setFormula('=SUM(C4:C15)');
+  sheet.getRange(16, 4).setFormula('=SUM(D4:D15)');
+  sheet.getRange(16, 5).setFormula('=SUM(E4:E15)');
+  sheet.getRange(16, 6).setFormula('=SUM(F4:F15)');
+  sheet.getRange(16, 7).setFormula('=IF(B16=0,"",C16/B16)');
+  sheet.getRange(16, 1, 1, 7).setFontWeight('bold').setBackground('#e2e8f0');
+
+  // Jadual tahunan
+  const years = getSummaryYears_(year);
+  const yearTitleRow = 18;
+  sheet.getRange(yearTitleRow, 1, 1, 6).merge()
+    .setValue('RINGKASAN TAHUNAN (TERMASUK ARKIB)')
+    .setFontWeight('bold').setFontSize(12).setBackground('#0f172a').setFontColor('#ffffff');
+  sheet.getRange(yearTitleRow + 1, 1, 1, 6)
+    .setValues([['Tahun', 'Jumlah', 'Selesai', 'Belum Selesai', 'Lulus', 'Tolak']])
+    .setFontWeight('bold').setBackground('#e2e8f0');
+  for (let y = 0; y < years.length; y++) {
+    const r = yearTitleRow + 2 + y;
+    const yr = years[y];
+    const s = 'DATE(' + yr + ',1,1)';
+    const e = 'DATE(' + (yr + 1) + ',1,1)';
+    sheet.getRange(r, 1).setValue(yr);
+    sheet.getRange(r, 2).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, s, e, '', ''));
+    sheet.getRange(r, 3).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, s, e, 'Y', '<>'));
+    sheet.getRange(r, 4).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, s, e, 'Y', ''));
+    sheet.getRange(r, 5).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, s, e, 'X', '*LULUS*'));
+    sheet.getRange(r, 6).setFormula('=' + buildCountIfsSum_(sheetNames, rowLimit, s, e, 'X', '*TOLAK*'));
+  }
+
+  sheet.getRange(4, 2, 13, 6).setHorizontalAlignment('center');
+  sheet.getRange(4, 7, 13, 1).setNumberFormat('0.0%');
+  sheet.getRange(yearTitleRow + 2, 2, years.length, 5).setHorizontalAlignment('center');
+  sheet.setFrozenRows(3);
+  sheet.setColumnWidth(1, 170);
+  for (let c = 2; c <= 7; c++) sheet.setColumnWidth(c, 110);
+  sheet.protect().setWarningOnly(true)
+    .setDescription('Ringkasan automatik (baca sahaja).');
+  return tabName;
+}
+
+// Isi AE untuk semua tab tahun (rekod lama yang belum ada tarikh masuk).
+function backfillAllYearSheets_() {
+  let total = 0;
+  getAllYearSheets_().forEach(function (s) {
+    ensureActiveSchema_(s);
+    total += backfillTarikhMasuk_(s);
+  });
+  return total;
+}
+
+function setup2027Storage() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Spreadsheet tidak dijumpai.');
+  const active = getMainSheet();
+  if (!active) throw new Error('Tab aktif (AKTIF/Sheet1) tidak dijumpai.');
+
+  ensureActiveSchema_(active);
+  const backfilledActive = backfillTarikhMasuk_(active);
+  const backfilledYears = backfillAllYearSheets_();
+  const activeName = active.getName();
+  const headerValues = active.getRange(1, 1, 1, TOTAL_COLUMNS).getValues()[0];
+
+  let yearSheet = ss.getSheetByName('2027');
+  let createdYearTab = false;
+  if (!yearSheet) {
+    yearSheet = getArchiveSheetForYear_(2027, headerValues);
+    createdYearTab = true;
+  } else {
+    ensureActiveSchema_(yearSheet);
+  }
+
+  const rowLimit = computeVirtualTabRowLimit_(ss, activeName, '2027');
+  ensureSheetGrid_(active, rowLimit, TOTAL_COLUMNS);
+  ensureSheetGrid_(yearSheet, rowLimit, TOTAL_COLUMNS);
+
+  const monthlyTabs = [];
+  for (let m = 0; m < 12; m++) {
+    monthlyTabs.push(createMonthlyViewTab_(ss, 2027, m, activeName, headerValues, rowLimit));
+  }
+  createRingkasanTab_(ss, 2027, activeName, headerValues, rowLimit);
+  installArchiveTrigger();
+  invalidateDataCache();
+
+  const message = 'Storan 2027 sedia: tab bulanan ' + monthlyTabs[0] + '–' + monthlyTabs[11] +
+    ', RINGKASAN, dan trigger arkib bulanan. Tarikh masuk diisi: ' +
+    (backfilledActive + backfilledYears) + ' rekod.';
+  logActivity('System', 'SETUP_2027', message, '');
+  return {
+    status: 'success',
+    message: message,
+    activeSheet: activeName,
+    backfilledActive: backfilledActive,
+    backfilledYears: backfilledYears,
+    createdYearTab: createdYearTab,
+    monthlyTabs: monthlyTabs
+  };
+}
+
+function handleSetup2027Storage(data) {
+  try {
+    return createJSONOutput(setup2027Storage());
+  } catch (error) {
+    return createJSONOutput({ status: 'error', message: error.toString() });
+  }
+}
+
+function handleBackfillTarikhMasuk(data) {
+  try {
+    const active = getMainSheet();
+    if (!active) return createJSONOutput({ status: 'error', message: 'Tab aktif tidak dijumpai.' });
+    ensureActiveSchema_(active);
+    const filledActive = backfillTarikhMasuk_(active);
+    const filledYears = backfillAllYearSheets_();
+    invalidateDataCache();
+    return createJSONOutput({
+      status: 'success',
+      message: 'Tarikh masuk diisi: ' + (filledActive + filledYears) + ' rekod (' +
+        filledActive + ' tab aktif, ' + filledYears + ' tab tahun).',
+      filledActive: filledActive,
+      filledYears: filledYears
+    });
+  } catch (error) {
+    return createJSONOutput({ status: 'error', message: error.toString() });
   }
 }
 
 // =========================================================================
 // V6.10.0: WINDOW BULAN SEMASA (SERVER-SIDE)
 // Only data N bulan terkini dimuat secara lalai; bulan lama atas permintaan.
-// Kolum tarikh utama: start_date (H / indeks 7, format YYYY-MM-DD).
+// V7.10.0: Tarikh utama = tarikh masuk sheet (AE), fallback start_date (H).
 // =========================================================================
 
 function formatYYYYMMDD(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+// =========================================================================
+// V7.10.0: STORAN 2027 - TARIKH MASUK SHEET (AE) + ARKIB TAHUNAN
+// =========================================================================
+
+// Tukar apa-apa nilai tarikh dari sheet kepada Date (local midnight).
+// Menyokong Date, serial number Google Sheets, YYYY-MM-DD dan DD/MM/YYYY.
+function parseSheetDate_(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date) {
+    return isNaN(value.getTime()) ? null : new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  }
+  if (typeof value === 'number' && isFinite(value)) {
+    // Serial date Google Sheets: 25569 hari selepas 1970-01-01 (UTC).
+    const ms = Math.round((value - 25569) * 86400 * 1000);
+    const d = new Date(ms);
+    return isNaN(d.getTime()) ? null : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+  const s = String(value).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (m) return new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (m) {
+    let day = parseInt(m[1], 10);
+    let month = parseInt(m[2], 10);
+    // Toleransi format US (MM/DD/YYYY) jika bulan > 12.
+    if (month > 12 && day <= 12) { const tmp = day; day = month; month = tmp; }
+    return new Date(parseInt(m[3], 10), month - 1, day);
+  }
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function formatDateKey_(value) {
+  const d = parseSheetDate_(value);
+  if (!d) return '';
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function getTodayLocalDate_() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+// Tarikh bulan untuk rekod: AE diutamakan, fallback start_date (H).
+function getRecordDateKey_(item) {
+  if (!item) return '';
+  return formatDateKey_(item.tarikh_masuk_sheet) || formatDateKey_(item.start_date);
+}
+
+// Baca satu kolum tarikh dan pulangkan array key YYYY-MM-DD ('' jika kosong).
+// Guna getValues (bukan getDisplayValues) supaya Date sebenar dapat dibaca.
+function readDateColumnKeys_(sheet, column, lastRow) {
+  const total = lastRow - 1;
+  if (total <= 0) return [];
+  // Tab lama mungkin belum ada lajur AE - pulangkan kosong supaya fallback H
+  // digunakan tanpa menyebabkan ralat "out of bounds".
+  if (!sheet || column > sheet.getMaxColumns()) {
+    return new Array(total).fill('');
+  }
+  const values = sheet.getRange(2, column, total, 1).getValues();
+  const out = [];
+  for (let i = 0; i < values.length; i++) {
+    out.push(formatDateKey_(values[i][0]));
+  }
+  return out;
+}
+
+function getActiveSheetName_() {
+  const sheet = getMainSheet();
+  return sheet ? sheet.getName() : SHEET_NAME;
+}
+
+// Semua tab arkib tahunan (nama tepat 4 digit, cth. "2026").
+function getAllYearSheets_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) return [];
+  return ss.getSheets().filter(function (s) { return /^\d{4}$/.test(s.getName()); });
+}
+
+// Tab aktif + tab tahun yang bertindih dengan julat tarikh.
+function getSheetsForDateRange_(fromDate, toDate) {
+  const sheets = [];
+  const active = getMainSheet();
+  if (active) sheets.push({ sheet: active, archived: false });
+  const fromYear = parseInt(String(fromDate || '').substring(0, 4), 10);
+  const toYear = parseInt(String(toDate || '').substring(0, 4), 10);
+  getAllYearSheets_().forEach(function (s) {
+    const y = parseInt(s.getName(), 10);
+    if (!isNaN(y) && !isNaN(fromYear) && !isNaN(toYear) && y >= fromYear && y <= toYear) {
+      sheets.push({ sheet: s, archived: true });
+    }
+  });
+  return sheets;
+}
+
+function ensureActiveSchema_(sheet) {
+  if (!sheet) return;
+  ensureSheetGrid_(sheet, Math.max(sheet.getLastRow(), 2), TOTAL_COLUMNS);
+  const header = sheet.getRange(1, TARIKH_MASUK_COLUMN).getValue();
+  if (String(header || '').trim().toLowerCase() !== 'tarikh_masuk_sheet') {
+    sheet.getRange(1, TARIKH_MASUK_COLUMN).setValue('tarikh_masuk_sheet');
+  }
+  try { sheet.getRange('AE:AE').setNumberFormat('yyyy-mm-dd'); } catch (e) {}
+}
+
+// Isi AE untuk rekod lama: guna start_date (H) sahaja.
+// Idempotent - baris yang sudah ada tarikh sah tidak disentuh. Nilai bukan
+// tarikh (contoh sisa "INBOX" daripada skema lama) akan ditimpa dengan H.
+// Pulangkan bilangan baris yang diisi/dinormalkan.
+function backfillTarikhMasuk_(sheet) {
+  if (!sheet) return 0;
+  ensureSheetGrid_(sheet, Math.max(sheet.getLastRow(), 2), TARIKH_MASUK_COLUMN);
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+  const startValues = sheet.getRange(2, 8, lastRow - 1, 1).getValues();
+  const aeValues = sheet.getRange(2, TARIKH_MASUK_COLUMN, lastRow - 1, 1).getValues();
+  const output = [];
+  let changed = 0;
+  for (let i = 0; i < startValues.length; i++) {
+    const existing = aeValues[i][0];
+    const existingDate = parseSheetDate_(existing);
+    if (existingDate) {
+      // Normalisasi teks tarikh kepada Date supaya perbandingan formula konsisten.
+      output.push([existingDate]);
+      if (!(existing instanceof Date)) changed++;
+      continue;
+    }
+    const d = parseSheetDate_(startValues[i][0]);
+    if (d) {
+      output.push([d]);
+      changed++;
+    } else {
+      output.push(['']);
+    }
+  }
+  if (changed > 0) {
+    sheet.getRange(2, TARIKH_MASUK_COLUMN, output.length, 1).setValues(output);
+  }
+  return changed;
+}
+
+// Cipta / ambil tab arkib tahun. Header disalin dari tab aktif jika tab baru.
+function getArchiveSheetForYear_(year, headerValues) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) return null;
+  const name = String(year);
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    ensureSheetGrid_(sheet, 1000, TOTAL_COLUMNS);
+    if (headerValues && headerValues.length) {
+      sheet.getRange(1, 1, 1, headerValues.length).setValues([headerValues]);
+    }
+    sheet.setFrozenRows(1);
+    try { sheet.setTabColor('#94a3b8'); } catch (e) {}
+  } else {
+    ensureSheetGrid_(sheet, Math.max(sheet.getLastRow(), 2), TOTAL_COLUMNS);
+  }
+  try { sheet.getRange('AE:AE').setNumberFormat('yyyy-mm-dd'); } catch (e) {}
+  return sheet;
+}
+
+// Baca baris dashboard secara ringan: A:Z (26 kolum) + AE sahaja.
+// Kolum AC (borang_json base64) TIDAK dibaca. row[7] ditimpa dengan tarikh
+// masuk (AE) supaya semua agregat bulanan ikut tarikh masuk.
+function readDashboardSheetRows_(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  const values = sheet.getRange(2, 1, lastRow - 1, 26).getDisplayValues();
+  const hasAe = sheet.getMaxColumns() >= TARIKH_MASUK_COLUMN;
+  const aeValues = hasAe ? sheet.getRange(2, TARIKH_MASUK_COLUMN, lastRow - 1, 1).getValues() : null;
+  const rows = [];
+  for (let i = 0; i < values.length; i++) {
+    const r = values[i];
+    if (!r[0] || String(r[0]).trim() === '') continue;
+    const aeKey = hasAe ? formatDateKey_(aeValues[i][0]) : '';
+    r[7] = aeKey || formatDateKey_(r[7]);
+    rows.push(r);
+  }
+  return rows;
 }
 
 // Hari pertama bulan semasa tolak (months-1) bulan. Contoh: Aug 2026, months=3 -> 2026-06-01.
@@ -2954,25 +3834,25 @@ function monthEndDate(monthKey) {
   return monthKey + '-' + String(last).padStart(2, '0');
 }
 
-// Filter window: start_date >= windowStart ATAU rekod belum selesai (tarikh_lulus kosong)
-// tanpa mengira bulan - supaya kerja tergantung/bakul lama tidak hilang dari pandangan.
+// Filter window: tarikh masuk (AE, fallback start_date) >= windowStart ATAU
+// rekod belum selesai (tarikh_lulus kosong) - supaya kerja tergantung tidak hilang.
 function filterRowsByWindow(rows, windowStart) {
   if (!windowStart) return rows;
   return rows.filter(r => {
     if (!r.tarikh_lulus || String(r.tarikh_lulus).trim() === '') return true;
-    const sd = r.start_date ? String(r.start_date).trim() : '';
+    const sd = getRecordDateKey_(r);
     return sd >= windowStart;
   });
 }
 
-// Filter julat bulan (mod sejarah): start_date dalam [from-01, to-last-day] sahaja.
-// Perbandingan string lexicographic selamat kerana format tetap YYYY-MM-DD.
+// Filter julat bulan (mod sejarah): tarikh masuk (AE, fallback start_date)
+// dalam [from-01, to-last-day]. Perbandingan string YYYY-MM-DD selamat.
 function filterRowsByMonthRange(rows, fromKey, toKey) {
   if (!fromKey || !toKey) return rows;
   const fromDate = monthStartDate(fromKey);
   const toDate = monthEndDate(toKey);
   return rows.filter(r => {
-    const sd = r.start_date ? String(r.start_date).trim() : '';
+    const sd = getRecordDateKey_(r);
     return sd >= fromDate && sd <= toDate;
   });
 }
@@ -2990,29 +3870,35 @@ function readSheetColumnValues_(sheet, column, lastRow) {
   return sheet.getRange(2, column, total, 1).getDisplayValues();
 }
 
-// Baris aktif untuk window semasa: start_date >= windowStart ATAU belum lulus.
+// Baris aktif untuk window semasa: tarikh masuk (AE, fallback H) >= windowStart
+// ATAU belum lulus. AE diutamakan; rekod lama tanpa AE guna start_date.
 function getWindowRowNumbers_(sheet, windowStart) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  const startDates = readSheetColumnValues_(sheet, 8, lastRow);   // H
+  const masukDates = readDateColumnKeys_(sheet, TARIKH_MASUK_COLUMN, lastRow); // AE
+  const startDates = readDateColumnKeys_(sheet, 8, lastRow);   // H (fallback)
   const tarikhLulus = readSheetColumnValues_(sheet, 25, lastRow); // Y
+  const syarikat = readSheetColumnValues_(sheet, 1, lastRow);     // A
   const rowNumbers = [];
   for (let i = 0; i < startDates.length; i++) {
-    const sd = String(startDates[i][0] || '').trim();
+    // Langkau baris kosong (sisa arkib) - elak baca ribuan baris kosong.
+    if (!String(syarikat[i][0] || '').trim()) continue;
+    const sd = masukDates[i] || startDates[i] || '';
     const tl = String(tarikhLulus[i][0] || '').trim();
     if (!windowStart || !tl || sd >= windowStart) rowNumbers.push(i + 2);
   }
   return rowNumbers;
 }
 
-// Baris untuk mod sejarah: start_date dalam julat bulan.
+// Baris untuk mod sejarah: tarikh masuk (AE, fallback H) dalam julat bulan.
 function getMonthRangeRowNumbers_(sheet, fromDate, toDate) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  const startDates = readSheetColumnValues_(sheet, 8, lastRow); // H
+  const masukDates = readDateColumnKeys_(sheet, TARIKH_MASUK_COLUMN, lastRow); // AE
+  const startDates = readDateColumnKeys_(sheet, 8, lastRow); // H (fallback)
   const rowNumbers = [];
   for (let i = 0; i < startDates.length; i++) {
-    const sd = String(startDates[i][0] || '').trim();
+    const sd = masukDates[i] || startDates[i] || '';
     if (sd >= fromDate && sd <= toDate) rowNumbers.push(i + 2);
   }
   return rowNumbers;
@@ -3111,16 +3997,16 @@ function readSheetRowsByNumbers_(sheet, rowNumbers, totalColumns) {
   return rows;
 }
 
-function readSheetRowsForWindow_(sheet, windowStart) {
+function readSheetRowsForWindow_(sheet, windowStart, archived) {
   const rowNumbers = getWindowRowNumbers_(sheet, windowStart);
   const rows = readSheetRowsByNumbers_(sheet, rowNumbers, TOTAL_COLUMNS);
-  return transformSheetRows(rows, rowNumbers);
+  return transformSheetRows(rows, rowNumbers, sheet.getName(), !!archived);
 }
 
-function readSheetRowsForMonthRange_(sheet, fromDate, toDate) {
+function readSheetRowsForMonthRange_(sheet, fromDate, toDate, archived) {
   const rowNumbers = getMonthRangeRowNumbers_(sheet, fromDate, toDate);
   const rows = readSheetRowsByNumbers_(sheet, rowNumbers, TOTAL_COLUMNS);
-  return transformSheetRows(rows, rowNumbers);
+  return transformSheetRows(rows, rowNumbers, sheet.getName(), !!archived);
 }
 
 // Baca sheet penuh dan transform ke objek rekod (V6.10.0).
@@ -3136,7 +4022,7 @@ function readSheetRows(sheet) {
 // Transform baris mentah (selepas header) ke objek rekod.
 // Diekstrak daripada getApplicationsData - logik sama seperti V6.9.3.
 // V6.14.0: rowNumbers (pilihan) membolehkan baca separa kekalkan nombor baris asal.
-function transformSheetRows(data, rowNumbers) {
+function transformSheetRows(data, rowNumbers, sheetName, archived) {
   const allRows = [];
   for (let i = 0; i < data.length; i++) {
     const row = data[i];
@@ -3166,7 +4052,10 @@ function transformSheetRows(data, rowNumbers) {
       alasan: row[22], kelulusan: row[23],
       tarikh_lulus: row[24], pelulus: row[25], ubah_maklumat: row[26], ubah_gred: row[27],
       borang_json: row[28] || "",
-      ulasan_spi: row[31] || ""
+      tarikh_masuk_sheet: row[30] || "",
+      ulasan_spi: row[31] || "",
+      sheet: sheetName || "",
+      archived: !!archived
     });
   }
   return allRows;
@@ -3271,10 +4160,16 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
   const fromKey = parseMonthParam(from);
   const toKey = parseMonthParam(to);
   if (fromKey && toKey) {
-    const sheet = getMainSheet();
-    if (!sheet) return createJSONOutput([]);
     const tRead = Date.now();
-    const rangeRows = readSheetRowsForMonthRange_(sheet, monthStartDate(fromKey.key), monthEndDate(toKey.key));
+    const fromDate = monthStartDate(fromKey.key);
+    const toDate = monthEndDate(toKey.key);
+    // V7.10.0: Mod sejarah membaca tab aktif + SEMUA tab tahun dalam julat.
+    // Ini memastikan rekod yang sudah diarkibkan masih muncul dalam sejarah.
+    const sheetEntries = getSheetsForDateRange_(fromDate, toDate);
+    let rangeRows = [];
+    sheetEntries.forEach(function (entry) {
+      rangeRows = rangeRows.concat(readSheetRowsForMonthRange_(entry.sheet, fromDate, toDate, entry.archived));
+    });
     const filtered = filterRowsByRole(rangeRows, role, userName);
     const output = slim ? filtered.map(slimApplicationForDashboard_) : filtered;
     Logger.log('[PERF] getData history rows=' + rangeRows.length + ' from=' + fromKey.key + ' to=' + toKey.key + ' slim=' + (!!slim) + ' ms=' + (Date.now() - tRead));
@@ -3332,8 +4227,7 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
   }
 
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
     if (!sheet) return createJSONOutput([]);
     
     const lastRow = sheet.getLastRow();
@@ -3377,8 +4271,8 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
 function getSingleRowData(rowNum) {
   if (!rowNum || rowNum < 2) return createJSONOutput({ status: 'error', message: 'Row tidak sah' });
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
+    if (!sheet) return createJSONOutput({ status: 'error', message: 'Sheet not found' });
     const lastRow = sheet.getLastRow();
     if (rowNum > lastRow) return createJSONOutput({ status: 'error', message: 'Row melebihi had' });
     const dataRange = sheet.getRange(rowNum, 1, 1, TOTAL_COLUMNS);
@@ -3397,7 +4291,10 @@ function getSingleRowData(rowNum) {
         alamat_perniagaan: row[20], jenis_konsultansi: row[21] || "", alasan: row[22],
         kelulusan: row[23], tarikh_lulus: row[24], pelulus: row[25],
         ubah_maklumat: row[26], ubah_gred: row[27], borang_json: row[28] || "",
-        ulasan_spi: row[31] || ""
+        tarikh_masuk_sheet: row[30] || "",
+        ulasan_spi: row[31] || "",
+        sheet: sheet.getName(),
+        archived: false
       }
     });
   } catch (e) {
@@ -3448,9 +4345,8 @@ function slimApplicationForDashboard_(item) {
 
 // =========================================================================
 // V6.10.0: GETDASHBOARDSTATS - Agregat kecil untuk dashboard
-// V6.14.0: Baca baris mengikut peranan (Pengesyor/Pelulus/PKA) atau semua
-// baris untuk ADMIN, bukan seluruh Sheet. Kira kiraan per bulan (start_date).
-// Output <50KB walaupun 20k rekod.
+// V7.10.0: Baca tab aktif + semua tab tahun. Kiraan bulan ikut tarikh masuk
+// sheet (AE), fallback start_date. Output <50KB walaupun 20k rekod.
 // Cache: ScriptCache (bawah 100KB) - bukan DocumentCache/Chunked.
 // Status: tiada tarikh_lulus = menunggu; tarikh_lulus + kelulusan LULUS = lulus;
 //         tarikh_lulus + TOLAK/SIASAT = tolak; tarikh_lulus tanpa kelulusan = menunggu.
@@ -3490,18 +4386,25 @@ function getDashboardStats(role, userName) {
       }
     }
 
-    const sheet = getMainSheet();
-    if (!sheet) return createJSONOutput({ error: "Sheet not found" });
-    const lastRow = sheet.getLastRow();
+    const activeSheet = getMainSheet();
+    if (!activeSheet) return createJSONOutput({ error: "Sheet not found" });
     const empty = { months: [], years: [], grand: { total: 0, lulus: 0, tolak: 0, menunggu: 0, sokong: 0, tidakSokong: 0, pkaSpi: 0, pkaSelesai: 0 }, pengesyorStats: {}, pelulusStats: {} };
-    if (lastRow < 2) return createJSONOutput(empty);
 
-    // V6.14.0: Baca hanya baris milik peranan/pengguna ini, bukan seluruh Sheet.
-    // ADMIN/KETUA SEKSYEN/PENGARAH masih perlukan semua baris (agregat penuh).
+    // V7.10.0: Dashboard = tab aktif + SEMUA tab tahun (arkib).
+    // Baca ringan A:Z + AE sahaja (tanpa borang_json AC) supaya agregat
+    // bertahun-tahun kekal laju. row[7] ditimpa dengan tarikh masuk (AE).
     const tRead = Date.now();
-    const rowNumbers = getRoleRowNumbers_(sheet, roleNorm, userName);
-    const data = readSheetRowsByNumbers_(sheet, rowNumbers, TOTAL_COLUMNS);
-    Logger.log('[PERF] dashboard role=' + roleNorm + ' user=' + userKey + ' rows=' + data.length + ' lastRow=' + lastRow + ' ms=' + (Date.now() - tRead));
+    const data = [];
+    const dashboardSheets = [activeSheet].concat(
+      getAllYearSheets_().filter(function (s) { return s.getSheetId() !== activeSheet.getSheetId(); })
+    );
+    dashboardSheets.forEach(function (sh) {
+      if (!sh || sh.getLastRow() < 2) return;
+      const rows = readDashboardSheetRows_(sh);
+      for (let r = 0; r < rows.length; r++) data.push(rows[r]);
+    });
+    if (data.length === 0) return createJSONOutput(empty);
+    Logger.log('[PERF] dashboard role=' + roleNorm + ' user=' + userKey + ' rows=' + data.length + ' sheets=' + dashboardSheets.length + ' ms=' + (Date.now() - tRead));
 
     // Indeks kolum (A=0): jenis 3, start_date 7, syor_lawatan 8, date_submit 9,
     // pengesyor 12, syor_status 13, alasan 22, kelulusan 23, tarikh_lulus 24, pelulus 25.
@@ -3974,13 +4877,17 @@ function createJSONOutput(data) {
 function getMainSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) return null;
-  return ss.getSheetByName(SHEET_NAME);
+  // V7.10.0: Utamakan tab "AKTIF" (selepas cutover 2027), fallback "Sheet1".
+  return ss.getSheetByName(ACTIVE_SHEET_NAME) || ss.getSheetByName(SHEET_NAME);
 }
 
 function invalidateDataCache() {
   const cache = CacheService.getScriptCache();
   cache.remove(APP_DATA_CACHE_KEY);
   cache.remove(LEGACY_DRIVE_ROOTS_CACHE_KEY);
+  // Dashboard admin/PKA guna cache masa 5 minit yang tidak ikut versi.
+  cache.remove(DASHBOARD_ADMIN_TIME_CACHE_KEY);
+  cache.remove(DASHBOARD_PKA_TIME_CACHE_KEY);
   // V6.10.0: Buang chunked cache versi/window lama (best effort)
   try {
     const docCache = CacheService.getDocumentCache();
@@ -4123,8 +5030,7 @@ function testUserFolder() {
 }
 
 function testDeleteRecord() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(SHEET_NAME);
+  const sheet = getMainSheet();
   const testData = { action: 'deleteRecord', row: 2, deleteType: 'padam_syor', user: 'Test User' };
   const result = handleDeleteRecord(testData, sheet);
   console.log(result.getContent());
@@ -4783,8 +5689,7 @@ function lihatSenaraiQueue() {
 // =========================================================================
 
 function updateSPIStatusInSheet(queueItems) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(SHEET_NAME);
+  const sheet = getMainSheet();
   if (!sheet || !queueItems || queueItems.length === 0) return;
 
   const timestamp = Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "dd/MM/yyyy HH:mm:ss");
@@ -5539,8 +6444,8 @@ function createSpiCalendarEvent(rowNum, syarikat, cidb, jenis, pengesyor, dateSu
     ].join('\n');
     const event = cal.createAllDayEvent(title, startDate, endDate, { description: desc });
     const eventId = event.getId();
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
+    if (!sheet) return eventId;
     const existingJSON = sheet.getRange(rowNum, 29).getValue() || '{}';
     let parsed = {};
     try { parsed = JSON.parse(existingJSON); } catch (e) { parsed = {}; }
@@ -5557,8 +6462,8 @@ function createSpiCalendarEvent(rowNum, syarikat, cidb, jenis, pengesyor, dateSu
 function updateSpiCalendarEvent(rowNum, lawatanSyor) {
   try {
     if (!lawatanSyor) return;
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
+    if (!sheet) return;
     const existingJSON = sheet.getRange(rowNum, 29).getValue() || '{}';
     let parsed = {};
     try { parsed = JSON.parse(existingJSON); } catch (e) { parsed = {}; }
@@ -5603,8 +6508,8 @@ function getSpiQueueData(email) {
     if (cachedRaw) {
       result = JSON.parse(cachedRaw);
     } else {
-      const ss = SpreadsheetApp.getActiveSpreadsheet();
-      const sheet = ss.getSheetByName(SHEET_NAME);
+      const sheet = getMainSheet();
+      if (!sheet) return createJSONOutput({ success: false, error: "Sheet utama tidak dijumpai" });
       const rows = sheet.getDataRange().getDisplayValues();
       result = [];
       for (let i = 1; i < rows.length; i++) {
@@ -5685,8 +6590,8 @@ function getSpiQueueData(email) {
 function checkOverdueSPI() {
   try {
     const today = new Date();
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
+    if (!sheet) return createJSONOutput({ success: false, error: "Sheet utama tidak dijumpai" });
     const rows = sheet.getDataRange().getDisplayValues();
     let count = 0;
     for (let i = 1; i < rows.length; i++) {
@@ -5733,8 +6638,8 @@ function sendSpiDeadlineReminder() {
       return createJSONOutput({ success: true, count: 0, skipped: true });
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
+    if (!sheet) return createJSONOutput({ success: false, error: "Sheet utama tidak dijumpai" });
     const rows = sheet.getDataRange().getDisplayValues();
     const reminders = [];
 
@@ -5919,8 +6824,8 @@ function testSpiBacklogReminder() {
 
 function testSpiDeadlineReminder() {
   const todayStr = Utilities.formatDate(new Date(), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd');
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(SHEET_NAME);
+  const sheet = getMainSheet();
+  if (!sheet) return;
   const rows = sheet.getDataRange().getDisplayValues();
   const items = [];
   for (let i = 1; i < rows.length; i++) {
@@ -5991,8 +6896,8 @@ function testSpiDeadlineReminder() {
 function getSpiBacklogData() {
   try {
     const today = new Date();
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
+    if (!sheet) return createJSONOutput({ success: false, error: "Sheet utama tidak dijumpai" });
     const rows = sheet.getDataRange().getDisplayValues();
     const items = [];
 
@@ -6043,8 +6948,8 @@ function sendSpiBacklogReminder() {
       return createJSONOutput({ success: true, count: 0, skipped: true });
     }
     const today = new Date();
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(SHEET_NAME);
+    const sheet = getMainSheet();
+    if (!sheet) return createJSONOutput({ success: false, error: "Sheet utama tidak dijumpai" });
     const rows = sheet.getDataRange().getDisplayValues();
     const items = [];
 

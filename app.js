@@ -1666,42 +1666,72 @@ async function handleCredentialResponse(response) {
     return null;
   }
 
+  // Tukar nilai tarikh (ISO, DD/MM/YYYY, Date, serial) kepada Date.
+  function parseRecordDateValue(value) {
+    if (!value) return null;
+    if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
+    if (typeof value === 'number' && isFinite(value)) {
+      const ms = Math.round((value - 25569) * 86400 * 1000);
+      const d = new Date(ms);
+      return isNaN(d.getTime()) ? null : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    }
+    const s = String(value).trim();
+    if (!s) return null;
+    let m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (m) return new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (m) {
+      let day = parseInt(m[1], 10);
+      let month = parseInt(m[2], 10);
+      if (month > 12 && day <= 12) { const tmp = day; day = month; month = tmp; }
+      return new Date(parseInt(m[3], 10), month - 1, day);
+    }
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
   // --- FUNGSI BARU: MENENTUKAN TARIKH TINDAKAN SEBENAR REKOD ---
   function resolveRecordDate(item) {
-    // Utamakan tarikh tetap — tarikh_lulus diguna hanya untuk carta khusus
-    if (item.tarikh_syor && String(item.tarikh_syor).trim() !== '') {
-      return new Date(item.tarikh_syor);
-    } 
-    
-    // KOD BARU: Baca 'tarikh_masuk_sheet' dari borang_json
+    // V7.10.0: Bulan permohonan = tarikh rekod MASUK SHEET (AE).
+    // Rekod lama tanpa AE fallback ke start_date.
+    const masuk = parseRecordDateValue(item.tarikh_masuk_sheet);
+    if (masuk) return masuk;
+
+    // Fallback lama: nilai yang sudah tersimpan dalam borang_json.
     if (item.borang_json && String(item.borang_json).trim() !== '') {
        try {
            const parsed = JSON.parse(item.borang_json);
-           if (parsed.tarikh_masuk_sheet) {
-               return new Date(parsed.tarikh_masuk_sheet);
-           }
+           const jsonMasuk = parseRecordDateValue(parsed.tarikh_masuk_sheet);
+           if (jsonMasuk) return jsonMasuk;
        } catch (e) {}
     }
 
-    // Jika fail lama yang belum ada JSON, fallback pada start_date asal
-    if (item.start_date && String(item.start_date).trim() !== '') {
-      return new Date(item.start_date);
-    } else if (item.date_submit && String(item.date_submit).trim() !== '') {
-      return new Date(item.date_submit);
-    }
+    // Rekod lama: guna tarikh mula asal.
+    const start = parseRecordDateValue(item.start_date);
+    if (start) return start;
+
+    const syor = parseRecordDateValue(item.tarikh_syor);
+    if (syor) return syor;
+
+    const submit = parseRecordDateValue(item.date_submit);
+    if (submit) return submit;
+
     // tarikh_lulus sebagai pilihan terakhir (supaya rekod tidak lompat tarikh)
-    if (item.tarikh_lulus && String(item.tarikh_lulus).trim() !== '') {
-      return new Date(item.tarikh_lulus);
-    }
-    return null;
+    return parseRecordDateValue(item.tarikh_lulus);
   }
 
   // Guna tarikh_lulus sebagai keutamaan (khas untuk carta Pelulus)
   function resolveApprovalDate(item) {
-    if (item.tarikh_lulus && String(item.tarikh_lulus).trim() !== '') {
-      return new Date(item.tarikh_lulus);
-    }
+    const lulus = parseRecordDateValue(item.tarikh_lulus);
+    if (lulus) return lulus;
     return resolveRecordDate(item);
+  }
+
+  // Tarikh paparan utama rekod: tarikh masuk sheet (AE), fallback start_date.
+  function getRecordDateDisplay(item, fallback) {
+    const d = resolveRecordDate(item);
+    if (!d || isNaN(d)) return fallback || '-';
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   }
 
   // --- GLOBAL VARIABLES ---
@@ -3198,8 +3228,8 @@ async function handleCredentialResponse(response) {
 
     const weeks = [];
     rows.forEach(item => {
-      // Gunakan start_date (bulan permohonan) - selaras dengan pengumpulan agregat server
-      const sd = item.start_date ? new Date(item.start_date) : null;
+      // Bulan permohonan = tarikh masuk sheet (AE), fallback start_date.
+      const sd = resolveRecordDate(item);
       if (!sd || isNaN(sd)) return;
       // Minggu mudah: 1-7, 8-14, 15-21, 22-28, 29-habis bulan
       const week = Math.ceil(sd.getDate() / 7);
@@ -4971,7 +5001,9 @@ async function handleCredentialResponse(response) {
     list.innerHTML = data.map((d, i) => {
       const jenisBadge = pkaGetJenisBadge(d.jenis);
       const spiDate = getSpiDisplayDate(d);
-      const startDate = d.start_date ? formatDateDisplay(d.start_date) : '';
+      const recordDateRaw = d.tarikh_masuk_sheet || d.start_date;
+      const recordDateLabel = d.tarikh_masuk_sheet ? 'TARIKH MASUK SHEET' : 'TARIKH MULA (START DATE)';
+      const startDate = recordDateRaw ? formatDateDisplay(recordDateRaw) : '';
       const sptbDate = d.lawatan_submit_sptb ? formatDateDisplay(d.lawatan_submit_sptb) : '';
       const failBtn = d.pautan
         ? `<button class="btn-sm" style="background-color:#2563eb;color:white;" data-pka-action="urus-fail" data-pka-row="${d.row}" title="Urus Fail Drive"><i class="fa-solid fa-folder-open fa-ico"></i>Fail</button>`
@@ -4982,7 +5014,7 @@ async function handleCredentialResponse(response) {
         <div class="app-info" style="flex:1;padding-right:15px;overflow:hidden;">
         <div class="app-title" style="font-weight:bold;font-size:1.1rem;word-break:break-word;white-space:normal;">${d.syarikat || '-'}</div>
         <div class="app-sub">${d.cidb || '-'} | ${d.gred || '-'} | ${jenisBadge}</div>`
-        + (startDate ? `<div style="font-size:0.75rem;color:#047857;font-weight:600;margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MULA (START DATE): ${startDate}</div>` : '')
+        + (startDate ? `<div style="font-size:0.75rem;color:#047857;font-weight:600;margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> ${recordDateLabel}: ${startDate}</div>` : '')
         + (spiDate ? `<div style="font-size:0.75rem;color:#1d4ed8;font-weight:600;margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> Tarikh Hantar SPI: ${spiDate}</div>` : '')
         + (sptbDate ? `<div style="font-size:0.75rem;color:#059669;font-weight:600;margin-top:2px;"><i class="fa-solid fa-clipboard-list"></i> Date Submit to SPTB: ${sptbDate}</div>` : '')
         + `<div style="font-size:0.75rem;color:#555;margin-top:2px;">Pengesyor: ${d.pengesyor || '-'}</div>`
@@ -6356,10 +6388,9 @@ Sila semak sistem SPTB untuk tindakan selanjutnya.`)}`;
     });
     csvContent += "SENARAI PERMOHONAN DOKUMEN TIDAK LENGKAP\n";
     csvContent += "Nama Syarikat,No. CIDB,Gred,Tarikh Mohon,Jenis Permohonan,Dokumen Tidak Lengkap\n";
-    const formatDate = (d) => { if (!d) return '-'; const dt = new Date(d); return isNaN(dt.getTime()) ? d : `${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')}/${dt.getFullYear()}`; };
     incompleteRecords.forEach(item => {
       const docLabelsStr = getIncompleteDocLabels(item);
-      csvContent += `"${item.syarikat || '-'}","${item.cidb || '-'}","${item.gred || '-'}","${formatDate(item.start_date)}","${item.jenis || '-'}","${docLabelsStr}"\n`;
+      csvContent += `"${item.syarikat || '-'}","${item.cidb || '-'}","${item.gred || '-'}","${getRecordDateDisplay(item)}","${item.jenis || '-'}","${docLabelsStr}"\n`;
     });
     
     const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -6453,7 +6484,7 @@ Sila semak sistem SPTB untuk tindakan selanjutnya.`)}`;
     csvContent += "Nama Syarikat,No. CIDB,Jenis Permohonan,Tarikh Mohon,Nama Pengesyor,Status Syor,Nama Pelulus,Status Kelulusan\n";
     
     userSpecificData.forEach(item => {
-      csvContent += `"${item.syarikat || '-'}",${item.cidb || '-'},${item.jenis || '-'},${item.start_date || '-'},${item.pengesyor || '-'},${item.syor_status || '-'},${item.pelulus || '-'},${item.kelulusan || '-'}\n`;
+      csvContent += `"${item.syarikat || '-'}",${item.cidb || '-'},${item.jenis || '-'},${getRecordDateDisplay(item)},${item.pengesyor || '-'},${item.syor_status || '-'},${item.pelulus || '-'},${item.kelulusan || '-'}\n`;
     });
     
     const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -6475,22 +6506,13 @@ Sila semak sistem SPTB untuk tindakan selanjutnya.`)}`;
     
     const years = new Set();
     data.forEach(item => {
-      if (item.start_date) {
-        const year = new Date(item.start_date).getFullYear();
-        if (!isNaN(year)) years.add(year);
-      }
-      if (item.tarikh_syor) {
-        const year = new Date(item.tarikh_syor).getFullYear();
-        if (!isNaN(year)) years.add(year);
-      }
-      if (item.tarikh_lulus) {
-        const year = new Date(item.tarikh_lulus).getFullYear();
-        if (!isNaN(year)) years.add(year);
-      }
-      if (item.date_submit) {
-        const year = new Date(item.date_submit).getFullYear();
-        if (!isNaN(year)) years.add(year);
-      }
+      // Tarikh utama = tarikh masuk sheet (AE), fallback start_date.
+      const recordDate = resolveRecordDate(item);
+      if (recordDate && !isNaN(recordDate)) years.add(recordDate.getFullYear());
+      ['tarikh_syor', 'tarikh_lulus', 'date_submit'].forEach(key => {
+        const d = parseRecordDateValue(item[key]);
+        if (d && !isNaN(d)) years.add(d.getFullYear());
+      });
     });
     
     const sortedYears = Array.from(years).sort((a, b) => b - a);
@@ -15705,21 +15727,13 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         
         if (selectedMonth && selectedYear) {
           filtered = filtered.filter(item => {
-            let dateToUse = null;
-            if (item.start_date) dateToUse = new Date(item.start_date);
-            else if (item.tarikh_lulus) dateToUse = new Date(item.tarikh_lulus);
-            else if (item.date_submit) dateToUse = new Date(item.date_submit);
-            
+            const dateToUse = resolveRecordDate(item);
             if (!dateToUse || isNaN(dateToUse)) return true;
             return dateToUse.getMonth() + 1 === selectedMonth && dateToUse.getFullYear() === selectedYear;
           });
         } else if (selectedYear) {
           filtered = filtered.filter(item => {
-            let dateToUse = null;
-            if (item.start_date) dateToUse = new Date(item.start_date);
-            else if (item.tarikh_lulus) dateToUse = new Date(item.tarikh_lulus);
-            else if (item.date_submit) dateToUse = new Date(item.date_submit);
-            
+            const dateToUse = resolveRecordDate(item);
             if (!dateToUse || isNaN(dateToUse)) return true;
             return dateToUse.getFullYear() === selectedYear;
           });
@@ -15731,21 +15745,13 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       
       if (selectedMonth && selectedYear) {
         filtered = filtered.filter(item => {
-          let dateToUse = null;
-          if (item.start_date) dateToUse = new Date(item.start_date);
-          else if (item.tarikh_lulus) dateToUse = new Date(item.tarikh_lulus);
-          else if (item.date_submit) dateToUse = new Date(item.date_submit);
-          
+          const dateToUse = resolveRecordDate(item);
           if (!dateToUse || isNaN(dateToUse)) return true;
           return dateToUse.getMonth() + 1 === selectedMonth && dateToUse.getFullYear() === selectedYear;
         });
       } else if (selectedYear) {
         filtered = filtered.filter(item => {
-          let dateToUse = null;
-          if (item.start_date) dateToUse = new Date(item.start_date);
-          else if (item.tarikh_lulus) dateToUse = new Date(item.tarikh_lulus);
-          else if (item.date_submit) dateToUse = new Date(item.date_submit);
-          
+          const dateToUse = resolveRecordDate(item);
           if (!dateToUse || isNaN(dateToUse)) return true;
           return dateToUse.getFullYear() === selectedYear;
         });
@@ -16255,7 +16261,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             }
           } catch(e) {}
           let extraInfo = `<div style="font-size:0.75rem; color:#555; margin-top:2px;">Pengesyor: ${item.pengesyor || '-'}</div>`;
-          let dateInfo = item.start_date ? `<div style="font-size:0.75rem; color:#047857; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MULA (START DATE): ${formatDateDisplay(item.start_date)}</div>` : '';
+          const recordDateRaw = item.tarikh_masuk_sheet || item.start_date;
+          const recordDateLabel = item.tarikh_masuk_sheet ? 'TARIKH MASUK SHEET' : 'TARIKH MULA (START DATE)';
+          let dateInfo = recordDateRaw ? `<div style="font-size:0.75rem; color:#047857; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> ${recordDateLabel}: ${formatDateDisplay(recordDateRaw)}</div>` : '';
           let spiDateInfo = getSpiDisplayDate(item) ? `<div style="font-size:0.75rem; color:#1d4ed8; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> Tarikh Hantar SPI: ${getSpiDisplayDate(item)}</div>` : '';
           let sptbDateInfo = item.lawatan_submit_sptb ? `<div style="font-size:0.75rem; color:#059669; font-weight:600; margin-top:2px;"><i class="fa-solid fa-clipboard-list"></i> Date Submit to SPTB: ${formatDateDisplay(item.lawatan_submit_sptb)}</div>` : '';
           div.innerHTML = `
@@ -16478,7 +16486,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         // -----------------------------------------
         
         const pelulusSudahPutus = String(item.kelulusan || '').trim() !== '' || String(item.tarikh_lulus || '').trim() !== '';
-        if (currentUser.role === 'PENGESYOR' && !pelulusSudahPutus) {
+        if (currentUser.role === 'PENGESYOR' && !pelulusSudahPutus && !item.archived) {
           const btnUndo = document.createElement('button');
           btnUndo.className = 'btn-sm';
           btnUndo.innerText = 'Undo';
@@ -16565,7 +16573,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             btnContainer.appendChild(btnPrint);
         }
 
-        if (currentUser.role === 'PELULUS') {
+        if (currentUser.role === 'PELULUS' && !item.archived) {
           const btnUndo = document.createElement('button');
           btnUndo.className = 'btn-sm';
           btnUndo.innerText = 'Undo';
@@ -16630,11 +16638,16 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
 
       let dateInfo = '';
-      if (item.start_date) {
-        const displayDate = formatDateDisplay(item.start_date);
-        const dateLabel = 'TARIKH MULA (START DATE)';
+      if (item.tarikh_masuk_sheet || item.start_date) {
+        const dateRaw = item.tarikh_masuk_sheet || item.start_date;
+        const displayDate = formatDateDisplay(dateRaw);
+        const dateLabel = item.tarikh_masuk_sheet ? 'TARIKH MASUK SHEET' : 'TARIKH MULA (START DATE)';
         dateInfo = `<div style="font-size:0.75rem; color:#047857; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> ${dateLabel}: ${displayDate}</div>`;
       }
+
+      const archiveBadge = item.archived
+        ? '<span style="background:#e2e8f0;color:#475569;border:1px solid #94a3b8;padding:2px 6px;border-radius:6px;font-size:0.7rem;font-weight:700;margin-left:6px;"><i class="fa-solid fa-box-archive"></i> ARKIB</span>'
+        : '';
 
       let spiDateInfo = '';
       const spiDisplayDate = getSpiDisplayDate(item);
@@ -16666,7 +16679,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
       div.innerHTML = `
         <div class="app-info" style="flex: 1; padding-right: 15px; overflow: hidden;">
-          <div class="app-title" style="font-weight:bold; font-size:1.1rem; word-break: break-word; white-space: normal;">${item.syarikat || '-'} ${siasatStatusBadge}</div>
+          <div class="app-title" style="font-weight:bold; font-size:1.1rem; word-break: break-word; white-space: normal;">${item.syarikat || '-'} ${archiveBadge} ${siasatStatusBadge}</div>
           <div class="app-sub">${item.cidb || '-'} | ${item.gred || '-'} | ${jenisBadge}</div>
           ${dueDateInfo} ${dateInfo}
           ${spiDateInfo}
@@ -16676,6 +16689,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           ${perubahanRowHtml}
         </div>
       `;
+
       
       div.appendChild(btnContainer);
       contentDiv.appendChild(div);
@@ -17267,6 +17281,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       ['YA', 'PEMUTIHAN'].includes(String(i.syor_lawatan || '').trim().toUpperCase())
     ) ? 'JUSTIFIKASI' : 'CATATAN';
 
+    const rowTarikhMasuk = i.tarikh_masuk_sheet ? `
+      <div class="view-row">
+        <span class="view-label">TARIKH MASUK SHEET</span>
+        <span class="view-value">${formatDate(i.tarikh_masuk_sheet)}</span>
+      </div>` : '';
+
     const rowStartDate = i.start_date ? `
       <div class="view-row">
         <span class="view-label">TARIKH MULA (START DATE)</span>
@@ -17602,6 +17622,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               <span class="view-label">GRED & JENIS</span>
               <span class="view-value">${safe(i.gred)} (${safe(i.jenis)})</span>
             </div>
+            ${rowTarikhMasuk}
             ${rowStartDate}
             ${rowPrevDate}
             <div class="view-row">
@@ -19980,26 +20001,26 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       } else {
         filtered.forEach((item, index) => {
           const docLabels = getIncompleteDocLabels(item);
-          const formatDate = (d) => { if (!d) return '-'; const dt = new Date(d); return isNaN(dt.getTime()) ? d : `${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')}/${dt.getFullYear()}`; };
           const jenisBadge = item.jenis ? `<span style="background:#dbeafe; color:#1e40af; padding:2px 8px; border-radius:4px; font-size:0.8rem;">${item.jenis}</span>` : '-';
           html += `<tr>
             <td style="padding:8px; text-align:left; font-weight:600;">${item.syarikat || '-'}</td>
             <td style="padding:8px;">${item.cidb || '-'}</td>
             <td style="padding:8px;">${item.gred || '-'}</td>
-            <td style="padding:8px;">${formatDate(item.start_date)}</td>
+            <td style="padding:8px;">${getRecordDateDisplay(item)}</td>
             <td style="padding:8px;">${jenisBadge}</td>
             <td style="padding:8px; text-align:left; color:#dc2626; font-size:0.85rem;">${docLabels}</td>
-            <td style="padding:8px;"><button class="btn-sm view-inc-doc-btn" data-index="${findCachedIndexByRow_(item)}" style="background:#2563eb; color:white; border:none; cursor:pointer; border-radius:6px;">Lihat</button></td>
+            <td style="padding:8px;"><button class="btn-sm view-inc-doc-btn" data-index="${index}" style="background:#2563eb; color:white; border:none; cursor:pointer; border-radius:6px;">Lihat</button></td>
           </tr>`;
         });
       }
       incompleteDocModalTbody.innerHTML = html;
       incompleteDocModalTbody.querySelectorAll('.view-inc-doc-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
-          const idx = parseInt(e.target.getAttribute('data-index'));
-          if (idx >= 0 && idx < cachedData.length) {
+          const idx = parseInt(e.target.getAttribute('data-index'), 10);
+          const item = filtered[idx];
+          if (item) {
             if (incompleteDocModal) incompleteDocModal.style.display = 'none';
-            viewRecordOnly(cachedData[idx]);
+            viewRecordOnly(item);
           }
         });
       });
@@ -20101,15 +20122,6 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   const dashboardCardFilterBtns = [filterDashCardAll, filterDashCardBaru, filterDashCardPembaharuan, filterDashCardUbahMaklumat, filterDashCardUbahGred];
   const dashCardFilterJenisMap = { filterDashCardAll: 'ALL', filterDashCardBaru: 'BARU', filterDashCardPembaharuan: 'PEMBAHARUAN', filterDashCardUbahMaklumat: 'UBAH MAKLUMAT', filterDashCardUbahGred: 'UBAH GRED' };
 
-  // V6.14.0: Cari rekod dalam cachedData ikut nombor baris. Data modal dashboard
-  // datang dari dashboardPeriodData (objek berasingan), jadi indexOf() tidak sah.
-  function findCachedIndexByRow_(item) {
-    if (!item || !Array.isArray(cachedData)) return -1;
-    const rowNum = Number(item.row);
-    if (!isFinite(rowNum)) return -1;
-    return cachedData.findIndex(function (c) { return Number(c.row) === rowNum; });
-  }
-
   function getDashStatusLabel(item) {
     if (item.kelulusan && item.kelulusan.trim() !== '') return item.kelulusan;
     if (item.syor_status && item.syor_status.trim() !== '') return item.syor_status;
@@ -20159,27 +20171,27 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       if (filtered.length === 0) {
         html = '<tr><td colspan="7" style="text-align:center; padding:20px;">Tiada permohonan ditemui</td></tr>';
       } else {
-        filtered.forEach(item => {
-          const formatDate = (d) => { if (!d) return '-'; const dt = new Date(d); return isNaN(dt.getTime()) ? d : `${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')}/${dt.getFullYear()}`; };
+        filtered.forEach((item, index) => {
           const jenisBadge = item.jenis ? `<span style="background:#dbeafe; color:#1e40af; padding:2px 8px; border-radius:4px; font-size:0.8rem;">${item.jenis}</span>` : '-';
           html += `<tr>
             <td style="padding:8px; text-align:left; font-weight:600;">${item.syarikat || '-'}</td>
             <td style="padding:8px;">${item.cidb || '-'}</td>
             <td style="padding:8px;">${item.gred || '-'}</td>
-            <td style="padding:8px;">${formatDate(item.start_date)}</td>
+            <td style="padding:8px;">${getRecordDateDisplay(item)}</td>
             <td style="padding:8px;">${jenisBadge}</td>
             <td style="padding:8px;">${getDashStatusBadge(getDashStatusLabel(item))}</td>
-            <td style="padding:8px;"><button class="btn-sm view-dash-card-btn" data-index="${findCachedIndexByRow_(item)}" style="background:#2563eb; color:white; border:none; cursor:pointer; border-radius:6px;">Lihat</button></td>
+            <td style="padding:8px;"><button class="btn-sm view-dash-card-btn" data-index="${index}" style="background:#2563eb; color:white; border:none; cursor:pointer; border-radius:6px;">Lihat</button></td>
           </tr>`;
         });
       }
       dashboardCardModalTbody.innerHTML = html;
       dashboardCardModalTbody.querySelectorAll('.view-dash-card-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
-          const idx = parseInt(e.target.getAttribute('data-index'));
-          if (idx >= 0 && idx < cachedData.length) {
+          const idx = parseInt(e.target.getAttribute('data-index'), 10);
+          const item = filtered[idx];
+          if (item) {
             if (dashboardCardModal) dashboardCardModal.style.display = 'none';
-            viewRecordOnly(cachedData[idx]);
+            viewRecordOnly(item);
           }
         });
       });
@@ -25471,39 +25483,94 @@ async function saveFirebaseRules() {
 // =========================================================================
 
 async function handleArchiveYear() {
-  const currentYear = new Date().getFullYear();
+  const retentionEl = document.getElementById('archiveRetentionMonths');
+  let retention = retentionEl ? parseInt(retentionEl.value, 10) : 3;
+  if (isNaN(retention) || retention < 0) retention = 3;
+
   const confirmed = await CustomAppModal.confirm(
-    `Arkibkan semua data dalam Sheet1 ke tab <b>"${currentYear}"</b>?<br><br>` +
-    `<i class="fa-solid fa-clipboard-list"></i> Semua rekod akan dipindahkan dan Sheet1 akan dikosongkan untuk data tahun baru.<br>` +
-    `<i class="fa-solid fa-triangle-exclamation"></i> Tindakan ini <b>tidak boleh diterbalikkan</b> melalui sistem (boleh manual di Google Sheets).`,
-    'Arkib Data Tahunan',
+    `Pindahkan rekod <b>selesai</b> yang melebihi <b>${retention} bulan</b> ke tab tahun masing-masing?<br><br>` +
+    `<i class="fa-solid fa-circle-info"></i> Rekod belum selesai kekal di tab aktif. Tab bulanan dan RINGKASAN akan dikemas kini automatik.<br>` +
+    `<i class="fa-solid fa-triangle-exclamation"></i> Untuk cutover 2026, set bulan = <b>0</b> supaya semua rekod selesai 2026 dipindahkan.`,
+    'Arkib Rekod Selesai',
     'info',
     'Ya, Arkibkan'
   );
   
   if (!confirmed) return;
+
+  const statusEl = document.getElementById('archiveStatus');
+  if (statusEl) statusEl.textContent = 'Memproses arkib...';
   
   try {
     const res = await fetchWithRetry(SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
-        action: 'archiveYearSheet',
-        email: currentUser.email
+        action: 'archiveCompletedRecords',
+        email: currentUser.email,
+        retentionMonths: retention
       })
     }, 3, 1000);
     const result = await res.json();
     
-    const statusEl = document.getElementById('archiveStatus');
     if (result.status === 'success') {
       if (statusEl) statusEl.textContent = `${result.message}`;
-      await CustomAppModal.alert(`<i class="fa-solid fa-check"></i> Data berjaya diarkibkan ke sheet "${currentYear}". ${result.totalRecords || 0} rekod dipindahkan.`, 'Berjaya', 'success');
+      const years = result.years || {};
+      const details = Object.keys(years).map(function (y) {
+        const item = years[y] || {};
+        return `${y}: ${item.copied || 0} dipindah` + (item.duplicates ? `, ${item.duplicates} pendua` : '');
+      }).join('<br>');
+      await CustomAppModal.alert(
+        `<i class="fa-solid fa-check"></i> ${result.message}` + (details ? `<br><br>${details}` : ''),
+        'Arkib Selesai', 'success'
+      );
       if (typeof triggerAutoRefresh === 'function') triggerAutoRefresh();
     } else {
       if (statusEl) statusEl.textContent = `${result.message}`;
       await CustomAppModal.alert(result.message || 'Ralat', 'Ralat', 'error');
     }
   } catch (e) {
+    if (statusEl) statusEl.textContent = 'Ralat rangkaian';
+    await CustomAppModal.alert('Ralat rangkaian: ' + e.message, 'Ralat', 'error');
+  }
+}
+
+async function handleSetup2027Storage() {
+  const confirmed = await CustomAppModal.confirm(
+    `Sediakan storan 2027?<br><br>` +
+    `<i class="fa-solid fa-table-columns"></i> Tab bulanan maya <b>Jan27–Dis27</b> dan tab <b>RINGKASAN</b> akan dicipta/dikemas kini.<br>` +
+    `<i class="fa-solid fa-calendar-check"></i> Trigger arkib bulanan (1 haribulan, 01:00) akan dipasang.<br>` +
+    `<i class="fa-solid fa-circle-info"></i> Jalankan semula selepas menukar nama tab aktif kepada <b>AKTIF</b>.`,
+    'Sediakan Storan 2027',
+    'info',
+    'Ya, Sediakan'
+  );
+  if (!confirmed) return;
+
+  const statusEl = document.getElementById('archiveStatus');
+  if (statusEl) statusEl.textContent = 'Menyediakan tab 2027...';
+  try {
+    const res = await fetchWithRetry(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'setup2027Storage', email: currentUser.email })
+    }, 3, 1000);
+    const result = await res.json();
+    if (result.status === 'success') {
+      if (statusEl) statusEl.textContent = result.message;
+      await CustomAppModal.alert(
+        `<i class="fa-solid fa-check"></i> ${result.message}<br><br>` +
+        `Tab aktif dikesan: <b>${result.activeSheet || '-'}</b><br>` +
+        `Tarikh masuk diisi: ${result.backfilledActive || 0} (aktif), ${result.backfilledYears || 0} (tahun)`,
+        'Storan 2027 Sedia', 'success'
+      );
+      if (typeof triggerAutoRefresh === 'function') triggerAutoRefresh();
+    } else {
+      if (statusEl) statusEl.textContent = result.message || 'Ralat';
+      await CustomAppModal.alert(result.message || 'Ralat', 'Ralat', 'error');
+    }
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'Ralat rangkaian';
     await CustomAppModal.alert('Ralat rangkaian: ' + e.message, 'Ralat', 'error');
   }
 }
@@ -25657,9 +25724,13 @@ function initAdminUserManagement() {
     });
   }
   
-  // Butang arkib tahun
+  // Butang arkib rekod selesai
   const btnArchive = document.getElementById('btnArchiveYear');
   if (btnArchive) btnArchive.addEventListener('click', handleArchiveYear);
+
+  // Butang sediakan storan 2027 (tab bulanan + RINGKASAN + trigger)
+  const btnSetup2027 = document.getElementById('btnSetup2027');
+  if (btnSetup2027) btnSetup2027.addEventListener('click', handleSetup2027Storage);
   
   // Butang cleanup firebase codes
   const btnCleanup = document.getElementById('btnCleanupFirebase');
@@ -25675,4 +25746,4 @@ function initAdminUserManagement() {
 
 }); // <--- PENUTUP UTAMA UNTUK DOMContentLoaded
 
-console.log("STB System V6.8.0 - Web App JS loaded successfully (User Mgmt + Archive)");
+console.log("STB System V7.10.0 - Web App JS loaded successfully (Storan 2027 + Arkib Tahunan)");

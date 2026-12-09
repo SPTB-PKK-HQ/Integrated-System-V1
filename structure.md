@@ -62,7 +62,7 @@ Penjelasan:
 
 * **Tiada lapisan `controllers/`, `models/`, `routes/`, `config/` fizikal.** Fungsi tersebut wujud secara logik tetapi diimplementasikan dalam dua fail utama:
   * Pengawal dan penghala logik = fungsi `doGet(e)` dan `doPost(e)` dalam `code.gs` yang membezakan tindakan melalui parameter `action`.
-  * Model data = hamparan Google Sheets (`Sheet1`, `Users`, `Logs`, dan `MENU_SOALAN` pilihan) serta koleksi Firestore untuk tapisan dan bakul.
+  * Model data = hamparan Google Sheets (tab aktif `AKTIF`/`Sheet1`, tab tahun `2026`/`2027`, `Users`, `Logs`, dan `MENU_SOALAN` pilihan) serta koleksi Firestore untuk tapisan dan bakul.
   * Paparan = `index.html` + `style.css` + DOM yang dimanipulasi oleh `app.js`.
 * **Sebab pemilihan:** Meminimumkan kos infrastruktur, memanfaatkan perkhidmatan Google Workspace kerajaan yang sedia ada, membolehkan capaian Web App melalui pengesahan Google + session token HMAC, dan menyokong pembangunan pantas tanpa pengurusan pelayan.
 * **Bukan Microservices:** Semua logik backend berada dalam satu projek Apps Script dengan kunci konkurensi tunggal (`LockService.getScriptLock()`) bagi operasi tulis Sheet. Tindakan RAG Surat Arahan dikecualikan kerana menulis ke Firestore/Drive. Penskaleran adalah menegak melalui cache, bukan melalui perkhidmatan teragih.
@@ -85,7 +85,7 @@ flowchart LR
         BM25["RAG - BM25 + cache + DeepSeek"]
     end
     subgraph DATA["Storan Terurus"]
-        SHEET[("Google Sheets - Sheet1 / Users / Logs / MENU_SOALAN")]
+        SHEET[("Google Sheets - Tab Aktif / Tab Tahun / Users / Logs / MENU_SOALAN")]
         FIRE[("Firestore - PROJEK_FIRESTORE_TAPISAN")]
         FIRERAG[("Firestore - surat_arahan_qa / meta / usage")]
         DRIVE[("Google Drive - STB MAIN FOLDER")]
@@ -137,7 +137,7 @@ flowchart LR
 | Konsep Standard (Diminta dalam Arahan) | Pelaksanaan Sebenar dalam Repositori | Fail Rujukan |
 |---|---|---|
 | Controllers | Fungsi handler dalam `code.gs` (`handleInsertNewRecord`, `handleUpdateRecord`, `handleDeleteRecord`, `handleCheckAuth`, dll.) | `code.gs` |
-| Models | Skema lajur A–AF (32 lajur) dalam `Sheet1`, skema `Users`, skema `Logs`, dokumen Firestore | `code.gs: TOTAL_COLUMNS`, `SHEET_NAME` |
+| Models | Skema lajur A–AF (32 lajur) dalam tab aktif + tab tahun, skema `Users`, skema `Logs`, dokumen Firestore | `code.gs: TOTAL_COLUMNS`, `ACTIVE_SHEET_NAME`, `SHEET_NAME` |
 | Routes | Cabang `if (action === ...)` dan peta `saRagActionHandlers` dalam `doGet`/`doPost` | `code.gs:400`, `code.gs:497`, `code.gs:592` |
 | Config | `appsscript.json` (zon masa, skop OAuth, runtime V8), `firebaseConfig` (di placeholder), Script Properties | `appsscript.json` |
 | Views | `index.html` (11 tab) + `style.css` + templat PDF dalam `handleCetakDanSimpanPDF` | `index.html`, `style.css` |
@@ -221,7 +221,7 @@ flowchart TD
     B --> C["Auto-Ekstrak Regex (dalam pelayar)"]
     C --> D["Borang Semakan - Auto-Isi"]
     D --> E["Input Database + Folder Drive"]
-    E --> F["Sheet1 Insert - 32 Lajur"]
+    E --> F["Tab Aktif (AKTIF / Sheet1) Insert - 32 Lajur"]
     F --> G{"Syor Lawatan?"}
     G -->|"YA + date_submit"| H["SIASAT_QUEUE - Emel + Kalendar"]
     G -->|"PEMUTIHAN + tarikh_lulus"| I["PEMUTIHAN_QUEUE"]
@@ -235,6 +235,9 @@ flowchart TD
     M --> P["Cetak PDF"]
     P --> Q["Drive PDF Berwarna"]
     F --> R["Dashboard Agregat"]
+    M --> S["Rekod Selesai (tarikh_lulus)"]
+    S --> T["Arkib Bulanan: Tab Aktif -> Tab Tahun (mengikut AE)"]
+    T --> U["Tab Bulanan Maya + RINGKASAN"]
 ```
 
 ### 4.2 Kitaran Cache dan Tetingkap Data
@@ -248,11 +251,28 @@ flowchart TD
 7. **Cache Masa Dashboard (V6.14.0):** Dashboard ADMIN/KETUA SEKSYEN/PENGARAH dan PKA menggunakan cache masa 5 minit yang tidak terikat pada `APP_DATA_VERSION_KEY`; ini mengelakkan imbasan penuh selepas setiap tulis. Butang **Refresh Data** membersihkan cache masa ini. Dashboard Pengesyor/Pelulus masih menggunakan cache versi + bacaan separa mengikut nama.
 8. **Payload Dashboard Ringan + Dedupe (V6.14.0):** `getData` mod sejarah menerima `slim=1`; `borang_json` dikurangkan kepada medan dokumen/personel yang digunakan widget dashboard sahaja (signature/cop/gambar base64 dibuang). Frontend juga berkongsi permintaan `getDashboardStats`/`loadDashboardPeriodData` yang serentak dan tidak lagi mencetus auto-refresh dashboard serta-merta selepas initial load.
 
+#### 4.2.1 Storan 2027 — Tab Aktif, Tab Bulanan Maya dan Arkib Tahunan (V7.10.0)
+
+Mulai 2027, satu tab aktif menyimpan semua kerja yang belum selesai. Rekod yang selesai kekal di tab aktif selama tempoh simpan (lalai 3 bulan) untuk membolehkan Undo, kemudian dipindahkan ke tab tahun mengikut **tahun tarikh masuk sheet (AE)**, bukan `start_date`.
+
+| Komponen | Nama | Peranan |
+|---|---|---|
+| Tab aktif | `AKTIF` (fallback `Sheet1`) | Satu-satunya tab tulis. Insert, edit, undo dan padam kekal di sini. |
+| Tarikh utama | `AE` = `tarikh_masuk_sheet` | Bulan permohonan. Rekod lama tanpa AE fallback ke `start_date` (H). |
+| Tab tahun | `2026`, `2027`, ... | Arkib rekod selesai. Nama tepat 4 digit. |
+| Tab bulanan maya | `Jan27` … `Dis27` | Formula `FILTER`/`VSTACK` baca tab tahun + tab aktif. Baca sahaja; edit dalam aplikasi. |
+| Ringkasan | `RINGKASAN` | COUNTIFS bulanan/tahunan merentas tab aktif + semua tab tahun. |
+| Trigger arkib | `archiveCompletedRecords` | 1 haribulan, 01:00 (timezone projek). Boleh juga dijalankan manual oleh ADMIN. |
+
+Aliran arkib: baca calon (Y diisi, Y lebih lama daripada cutoff) → salin A:AF ke tab tahun → sahkan A/B/AE/Y → kosongkan baris sumber. Kunci identiti `syarikat|CIDB|tarikh masuk|tarikh lulus` menjadikan proses idempotent jika arkib terhenti separuh jalan. Rekod belum selesai (Y kosong) tidak pernah dipindahkan, jadi kerja tergantung kekal boleh diakses dalam tetingkap semasa walaupun umurnya melebihi 3 bulan.
+
+`setup2027Storage` (butang **Sediakan Tab 2027**) mencipta tab tahun `2027`, 12 tab bulanan, `RINGKASAN`, mengisi AE untuk rekod lama, dan memasang trigger. Untuk cutover 2026, admin menetapkan **Simpan rekod selesai (bulan) = 0** supaya semua rekod selesai 2026 dipindahkan ke tab `2026`.
+
 ### 4.3 Integrasi Sub-Sistem dan Pangkalan Data Kerajaan
 
 | Integrasi | Mekanisme | Data Bertukar | Nota Operasi |
 |---|---|---|---|
-| Google Sheets (Pangkalan Utama) | `SpreadsheetApp` dalam GAS | 32 lajur A–AF: syarikat, CIDB, gred, jenis, negeri, tarikh, tatatertib, syor, SPI, lawatan, alamat, konsultansi, alasan, kelulusan, pelulus, JSON borang, slot legasi (AD), ulasan SPI; `MENU_SOALAN` pilihan untuk menu bantuan | Sumber kebenaran bagi permohonan; `Logs` untuk audit; `Users` untuk identiti; `MENU_SOALAN` untuk menu bantuan |
+| Google Sheets (Pangkalan Utama) | `SpreadsheetApp` dalam GAS | 32 lajur A–AF: syarikat, CIDB, gred, jenis, negeri, tarikh, tatatertib, syor, SPI, lawatan, alamat, konsultansi, alasan, kelulusan, pelulus, JSON borang, slot legasi (AD), tarikh masuk sheet (AE), ulasan SPI (AF); tab tahun dan tab bulanan maya untuk storan 2027; `MENU_SOALAN` pilihan untuk menu bantuan | Sumber kebenaran bagi permohonan; `Logs` untuk audit; `Users` untuk identiti; `MENU_SOALAN` untuk menu bantuan |
 | Firestore (`[PROJEK_FIRESTORE_TAPISAN]`) | SDK Compat 9.21.0 di klien + custom token Firebase | Peraturan tapisan G4–G7, data bakul, cache YouTube | Custom token dengan claims `role`/`firebaseCode`/`userEmail` dijana oleh backend selepas pengesahan GIS; rules menolak anonymous dan akses luar skop |
 | Google Drive | `DriveApp` | Struktur `STB MAIN FOLDER > [Pengesyor] > [SYARIKAT] > [JENIS - TARIKH]` + PDF berwarna + fail dimuat naik (base64) | Pencarian folder mengabaikan kurungan dan huruf besar/kecil |
 | Google Drive — Surat Arahan | `DriveApp` melalui `getSuratArahanDocs` | Dokumen rujukan pindaan/Surat Arahan SPTB daripada `STB MAIN FOLDER > SURAT ARAHAN` | Baca sahaja; akses 4 peranan + `ADMIN`; cache 5 minit; subfolder sebagai kategori; ringkasan daripada medan Description fail |
@@ -269,7 +289,7 @@ flowchart TD
 
 ### 4.4 Skema Lajur Hamparan (Ringkas)
 
-A `syarikat`, B `cidb`, C `gred`, D `jenis`, E `negeri`, F `tarikh_surat_terdahulu`, G `tatatertib`, H `start_date`, I `syor_lawatan`, J `date_submit`, K `pautan`, L `justifikasi`, M `pengesyor`, N `syor_status`, O `tarikh_syor`, P `status_hantar_spi`, Q `tarikh_hantar_spi`, R `lawatan_tarikh`, S `lawatan_submit_sptb`, T `lawatan_syor`, U `alamat_perniagaan`, V `jenis_konsultansi`, W `alasan`, X `kelulusan`, Y `tarikh_lulus`, Z `pelulus`, AA `ubah_maklumat`, AB `ubah_gred`, AC `borang_json`, AD `(legasi — jadual WhatsApp dibuang, slot dikekalkan untuk keserasian snapshot)`, AE `inbox` (ditempah), AF `ulasan_spi`.
+A `syarikat`, B `cidb`, C `gred`, D `jenis`, E `negeri`, F `tarikh_surat_terdahulu`, G `tatatertib`, H `start_date`, I `syor_lawatan`, J `date_submit`, K `pautan`, L `justifikasi`, M `pengesyor`, N `syor_status`, O `tarikh_syor`, P `status_hantar_spi`, Q `tarikh_hantar_spi`, R `lawatan_tarikh`, S `lawatan_submit_sptb`, T `lawatan_syor`, U `alamat_perniagaan`, V `jenis_konsultansi`, W `alasan`, X `kelulusan`, Y `tarikh_lulus`, Z `pelulus`, AA `ubah_maklumat`, AB `ubah_gred`, AC `borang_json`, AD `(legasi — jadual WhatsApp dibuang, slot dikekalkan untuk keserasian snapshot)`, AE `tarikh_masuk_sheet` (bulan permohonan; fallback H untuk rekod lama), AF `ulasan_spi`.
 
 ### 4.5 Aliran Keputusan Permohonan (Pengesyor → Pelulus)
 
@@ -277,7 +297,7 @@ Seksyen ini menghuraikan aliran permohonan dari peringkat syor Pengesyor sehingg
 
 #### 4.5.1 Peringkat Pengesyor (Syor)
 
-Pengesyor melengkapkan Borang Semakan (`tab-checker`), menolak data ke Input Database (`tab-database`), dan menyimpan rekod baharu ke baris kosong pertama helaian `Sheet1`. Medan syor yang wajib diisi ialah:
+Pengesyor melengkapkan Borang Semakan (`tab-checker`), menolak data ke Input Database (`tab-database`), dan menyimpan rekod baharu ke baris kosong pertama tab aktif (`AKTIF`, fallback `Sheet1`). Medan syor yang wajib diisi ialah:
 
 | Medan (Lajur) | Nilai Dibenarkan | Contoh Nilai Sebenar |
 |---|---|---|
@@ -510,7 +530,7 @@ Menu bantuan membolehkan Pentadbir menyediakan pilihan soalan lebih awal dalam t
 |---|---|---|---|
 | Bahasa Bahagian Hadapan | HTML5, CSS3, JavaScript (Vanilla, ES6+) | Tiada framework SPA; DOM + `fetch` | `index.html`, `app.js`, `style.css` |
 | Bahasa Backend | Google Apps Script (JavaScript V8) | `runtimeVersion: V8`, `timeZone: Asia/Singapore` | `appsscript.json`, `code.gs` |
-| Pangkalan Data Utama | Google Sheets | 3 helaian teras: `Sheet1`, `Users`, `Logs`; 32 lajur; `MENU_SOALAN` pilihan untuk menu bantuan | `code.gs: SHEET_NAME`, `SURAT_ARAHAN_MENU_SHEET_NAME` |
+| Pangkalan Data Utama | Google Sheets | 3 helaian teras: tab aktif (`AKTIF`/`Sheet1`), `Users`, `Logs`; tab tahun + tab bulanan maya + `RINGKASAN` untuk storan 2027; 32 lajur; `MENU_SOALAN` pilihan untuk menu bantuan | `code.gs: SHEET_NAME`, `ACTIVE_SHEET_NAME`, `TARIKH_MASUK_COLUMN`, `SURAT_ARAHAN_MENU_SHEET_NAME` |
 | Pangkalan Pelengkap | Cloud Firestore | Projek `[PROJEK_FIRESTORE_TAPISAN]` (nama sebenar dirahsiakan); koleksi RAG `surat_arahan_qa`, `surat_arahan_meta`, `surat_arahan_usage` | `app.js: firebaseConfig`, `code.gs: SA_RAG_*` |
 | Enjin RAG | BM25 vanilla + DeepSeek Chat Completions | 6 chunk teratas; JSON mode; OCR vision | `code.gs: saRagSearchIndex_`, `saRagDeepSeekAnswer_`, `saRagDeepSeekOcrPages_` |
 | Storan Klien | IndexedDB (`SPTB_Storage`) + `localStorage` | DB versi 1, stor `cache`; 7 kunci besar dialih ke IndexedDB | `app.js: storageWrapper` |
