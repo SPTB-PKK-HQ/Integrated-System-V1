@@ -1669,7 +1669,7 @@ Semua endpoint kumpulan ini memerlukan peranan `ADMIN`. Medan `email` ialah emel
 #### H4A. `archiveCompletedRecords` — Arkib rekod selesai ke tab tahun
 
 * **Kaedah & Path:** `POST /exec`
-* **Deskripsi:** Memindahkan rekod yang sudah selesai (`tarikh_lulus` Y diisi) dan melepasi tempoh simpan dari tab aktif ke tab tahun (`2026`, `2027`, ... mengikut tahun AE). Proses: salin A:AF → sahkan A/B/AE/Y → kosongkan baris sumber. Kunci identiti `syarikat|CIDB|tarikh masuk|tarikh lulus` menjadikan proses idempotent; pendua sedia ada dalam tab tahun hanya dikosongkan dari tab aktif. Selepas arkib, tab bulanan maya dan `RINGKASAN` dijana semula. Rekod belum selesai (Y kosong) tidak pernah dipindahkan. Admin sahaja.
+* **Deskripsi:** Memindahkan rekod yang sudah selesai (`tarikh_lulus` Y diisi) dan melepasi tempoh simpan dari tab aktif ke tab tahun (`2026`, `2027`, ... mengikut tahun AE). Proses: salin A:AF → sahkan A/B/AE/Y → kosongkan baris sumber. Kunci identiti `syarikat|CIDB|tarikh masuk|tarikh lulus` menjadikan proses idempotent; pendua sedia ada dalam tab tahun hanya dikosongkan dari tab aktif. Selepas arkib, tab bulanan maya lama dibuang dan `RINGKASAN` dijana semula. Rekod belum selesai (Y kosong) tidak pernah dipindahkan. Admin sahaja.
 * **Request Body:**
 
 ```json
@@ -1705,7 +1705,7 @@ Semua endpoint kumpulan ini memerlukan peranan `ADMIN`. Medan `email` ialah emel
 #### H4B. `setup2027Storage` — Sediakan storan 2027
 
 * **Kaedah & Path:** `POST /exec`
-* **Deskripsi:** Menyediakan storan 2027: mencipta tab tahun `2027` (jika tiada), 12 tab bulanan maya (`Jan27` … `Dis27`), tab `RINGKASAN`, mengisi `tarikh_masuk_sheet` (AE) untuk rekod lama dari `start_date` (H), dan memasang trigger arkib bulanan (`archiveCompletedRecords`, 1 haribulan 01:00 timezone projek). Admin sahaja. Selamat dijalankan berulang.
+* **Deskripsi:** Menyediakan storan 2027: mencipta tab tahun `2027` (jika tiada), tab `RINGKASAN`, mengisi `tarikh_masuk_sheet` (AE) untuk rekod lama dari `start_date` (H), dan memasang trigger arkib bulanan (`archiveCompletedRecords`, 1 haribulan 01:00 timezone projek). Tab bulanan maya sedia ada (`Jan27` … `Dis27`) dibuang — analisis bulanan boleh dimuat turun melalui CSV dashboard. Admin sahaja. Selamat dijalankan berulang.
 * **Request Body:**
 
 ```json
@@ -1717,12 +1717,27 @@ Semua endpoint kumpulan ini memerlukan peranan `ADMIN`. Medan `email` ialah emel
 ```json
 {
   "status": "success",
-  "message": "Storan 2027 sedia: tab bulanan Jan27–Dis27, RINGKASAN, dan trigger arkib bulanan. Tarikh masuk diisi: 0 rekod.",
+  "message": "Storan 2027 sedia: tab 2027 + RINGKASAN, dan trigger arkib bulanan. Tab bulanan maya dibuang: 12. Tarikh masuk diisi: 0 rekod.",
   "activeSheet": "AKTIF",
   "backfilledActive": 0,
   "backfilledYears": 0,
   "createdYearTab": true,
-  "monthlyTabs": ["Jan27", "Feb27", "Mac27", "Apr27", "Mei27", "Jun27", "Jul27", "Ogo27", "Sep27", "Okt27", "Nov27", "Dis27"]
+  "removedMonthlyTabs": 12
+}
+```
+
+#### H4B2. `cleanupMonthlyTabs` — Buang tab bulanan maya
+
+* **Kaedah & Path:** `POST /exec`
+* **Body:** `{ "action": "cleanupMonthlyTabs", "email": "admin@..." }`
+* **Deskripsi:** Membuang semua tab bulanan maya (`Jan27` … `Dis27`) tanpa menyentuh data atau menjalankan backfill AE. Analisis bulanan boleh dimuat turun melalui CSV dashboard. Admin sahaja.
+* **Response Success:**
+
+```json
+{
+  "status": "success",
+  "message": "Tab bulanan maya dibuang: 12.",
+  "removedMonthlyTabs": 12
 }
 ```
 

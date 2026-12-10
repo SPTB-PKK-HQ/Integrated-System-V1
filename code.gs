@@ -1513,7 +1513,7 @@ function doPost(e) {
       return handleArchiveCompletedRecords(data);
     }
 
-    // V7.10.0: Sediakan tab bulanan 2027 + RINGKASAN + trigger arkib
+    // V7.10.0: Sediakan storan 2027 (tab 2027 + RINGKASAN) + trigger arkib
     if (data.action === 'setup2027Storage') {
       if (!data.email) {
         return createJSONOutput({ status: "error", message: "Email diperlukan." });
@@ -1523,6 +1523,18 @@ function doPost(e) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
       return handleSetup2027Storage(data);
+    }
+
+    // V7.10.2: Buang tab bulanan maya (Admin sahaja)
+    if (data.action === 'cleanupMonthlyTabs') {
+      if (!data.email) {
+        return createJSONOutput({ status: "error", message: "Email diperlukan." });
+      }
+      const accessCheck = verifyUserAccess(data.email, [ROLE_ADMIN]);
+      if (!accessCheck.isAuthorized) {
+        return createJSONOutput({ status: "error", message: accessCheck.error });
+      }
+      return handleCleanupMonthlyTabs(data);
     }
 
     // V7.10.0: Isi tarikh masuk sheet (AE) untuk rekod lama
@@ -2256,7 +2268,7 @@ function handleInsertNewRecord(data, sheet, shouldCreateFolder) {
     // Susunan kolum: A-O (1-15) | P-Q (16-17) | R-X (18-24) | Y-AB (25-28) |
     // AC (29) BORANG JSON | AD (30) legasi | AE (31) TARIKH MASUK SHEET | AF (32) ULASAN SPI
     // V7.10.0: AE ialah tarikh rekod masuk sheet (medan tambahan; asas arkib
-    // tahun dan tab bulanan maya). Kiraan dashboard kekal ikut start_date (H).
+    // tahun). Kiraan dashboard kekal ikut start_date (H).
     const newRow = [
       // A-O (Kolum 1-15)
       data.syarikat||"", data.cidb||"", data.gred||"", data.jenis||"", 
@@ -2938,8 +2950,8 @@ function handleCleanupFirebaseCodes(data) {
 const ARCHIVE_TRIGGER_FUNCTION = 'archiveCompletedRecords';
 const ARCHIVE_COPY_BLOCK_ROWS = 120;
 const ARCHIVE_CLEAR_CHUNK_ROWS = 200;
-// Had baris grid tab bulanan. 12 tab x 15k baris x 29 kolum ~ 5.2 juta sel,
-// selamat di bawah had 10 juta sel Google Sheets untuk ~7k rekod/tahun.
+// Had baris grid untuk RINGKASAN/tab tahun. 15k baris x 32 kolum selamat
+// di bawah had 10 juta sel Google Sheets untuk ~7k rekod/tahun.
 const MONTHLY_TAB_MAX_ROWS = 15000;
 
 function normalizeArchiveKeyPart_(value) {
@@ -3209,7 +3221,7 @@ function runArchiveCompletedRecords_(options) {
         const source = blockValues[item.row - firstSourceRow];
         const rowToWrite = source.slice();
         // Rekod lama tanpa AE: isi dari start_date semasa menyalin supaya
-        // tab bulanan (yang membaca AE) terus lengkap.
+        // RINGKASAN/tab tahun (yang membaca AE) terus lengkap.
         if (!formatDateKey_(rowToWrite[TARIKH_MASUK_COLUMN - 1])) {
           const fallbackDate = parseSheetDate_(rowToWrite[7]);
           if (fallbackDate) rowToWrite[TARIKH_MASUK_COLUMN - 1] = fallbackDate;
@@ -3270,19 +3282,19 @@ function runArchiveCompletedRecords_(options) {
     'Arkib rekod selesai: ' + summary.totalCopied + ' dipindah, ' +
     summary.totalDuplicates + ' pendua dikosongkan. Tahun: ' + yearKeys.join(', '), '');
 
-  // Kemas kini paparan maya selepas baris sumber dikosongkan:
-  // - tab bulanan: julat formula perlu meliputi tab aktif + tab tahun terkini
+  // Kemas kini paparan selepas baris sumber dikosongkan:
+  // - tab bulanan maya lama dibuang (CSV dashboard digunakan untuk analisis bulanan)
   // - RINGKASAN: kiraan bulan/tahun dibina semula dari semua tab
   try {
     const activeName = active.getName();
     const focusYear = getSummaryFocusYear_();
     const rowLimit = computeVirtualTabRowLimit_(ss, activeName, String(focusYear));
-    refreshMonthlyTabs_(ss, focusYear, activeName, rowLimit);
+    deleteMonthlyViewTabs_(ss);
     if (ss.getSheetByName('RINGKASAN')) {
       createRingkasanTab_(ss, focusYear, activeName, headerValues, rowLimit);
     }
   } catch (e) {
-    Logger.log('[ARKIB] Gagal refresh paparan maya: ' + e.toString());
+    Logger.log('[ARKIB] Gagal refresh paparan: ' + e.toString());
   }
 
   const movedYears = yearKeys.filter(function (k) { return summary.years[k].copied > 0; }).join(', ');
@@ -3293,7 +3305,7 @@ function runArchiveCompletedRecords_(options) {
 }
 
 // =========================================================================
-// V7.10.0: TAB BULANAN MAYA + RINGKASAN + SETUP 2027
+// V7.10.0: RINGKASAN + SETUP 2027 (tab bulanan maya dibuang pada V7.10.2)
 // =========================================================================
 
 function quoteSheetName_(name) {
@@ -3314,87 +3326,29 @@ function computeVirtualTabRowLimit_(ss, activeName, yearName) {
   return Math.min(Math.max(5000, maxLast + 1000), MONTHLY_TAB_MAX_ROWS);
 }
 
-// Cipta tab bulanan maya. Formula membaca tab tahun + tab aktif, jadi
-// rekod kekal kelihatan walaupun sudah berpindah ke arkib.
-function monthlyDisplayColumns_() {
-  const cols = [];
-  for (let c = 1; c <= 28; c++) cols.push(c);
-  cols.push(TARIKH_MASUK_COLUMN);
-  return cols;
-}
-
-// Formula tunggal: tapis ikut AE (fallback H untuk rekod lama tanpa AE).
-function buildMonthlyViewFormula_(year, monthIndex, activeName, rowLimit) {
-  const displayCols = monthlyDisplayColumns_();
-  const yearQ = quoteSheetName_(String(year));
-  const activeQ = quoteSheetName_(activeName);
-  const rangeRef = '$A$2:$AF$' + rowLimit;
-  const colList = displayCols.join(',');
-  const aeStack = 'VSTACK(CHOOSECOLS(' + yearQ + '!' + rangeRef + ',' + TARIKH_MASUK_COLUMN + '),CHOOSECOLS(' + activeQ + '!' + rangeRef + ',' + TARIKH_MASUK_COLUMN + '))';
-  const hStack = 'VSTACK(CHOOSECOLS(' + yearQ + '!' + rangeRef + ',8),CHOOSECOLS(' + activeQ + '!' + rangeRef + ',8))';
-  const dateStack = 'IF(' + aeStack + '="",' + hStack + ',' + aeStack + ')';
-  const dataStack = 'VSTACK(CHOOSECOLS(' + yearQ + '!' + rangeRef + ',' + colList + '),CHOOSECOLS(' + activeQ + '!' + rangeRef + ',' + colList + '))';
-  const startExpr = 'DATE(' + year + ',' + (monthIndex + 1) + ',1)';
-  const endExpr = 'DATE(' + year + ',' + (monthIndex + 2) + ',1)';
-  return '=IFERROR(FILTER(' + dataStack + ',' + dateStack + '>=' + startExpr + ',' + dateStack + '<' + endExpr + '),"Tiada rekod")';
-}
-
-function createMonthlyViewTab_(ss, year, monthIndex, activeName, headerValues, rowLimit) {
-  const labels = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
-  const tabName = labels[monthIndex] + String(year).slice(-2);
-  let sheet = ss.getSheetByName(tabName);
-  if (!sheet) {
-    sheet = ss.insertSheet(tabName);
-  } else {
-    sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
-    sheet.clear();
+// V7.10.2: Tab bulanan maya tidak lagi digunakan - data bulanan boleh
+// dimuat turun melalui CSV di dashboard. Fungsi ini membuang tab sedia ada
+// (Jan27, Feb27, ...) supaya sheet tidak sesak.
+function deleteMonthlyViewTabs_(ss) {
+  if (!ss) return 0;
+  // Pastikan tab aktif bukan tab bulanan yang akan dipadam.
+  const main = getMainSheet();
+  if (main) {
+    try { ss.setActiveSheet(main); } catch (e) {}
   }
-
-  const displayCols = monthlyDisplayColumns_();
-  ensureSheetGrid_(sheet, Math.max(rowLimit + 1, 2000), displayCols.length);
-  // Rujukan formula mesti sah pada kedua-dua tab sumber.
-  ensureSheetGrid_(ss.getSheetByName(String(year)), rowLimit, TOTAL_COLUMNS);
-  ensureSheetGrid_(ss.getSheetByName(activeName), rowLimit, TOTAL_COLUMNS);
-
-  const headers = displayCols.map(function (c) { return headerValues[c - 1] || ''; });
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-  sheet.getRange(1, 1, 1, headers.length)
-    .setFontWeight('bold')
-    .setBackground('#0ea5e9')
-    .setFontColor('#ffffff');
-
-  sheet.getRange(2, 1).setFormula(buildMonthlyViewFormula_(year, monthIndex, activeName, rowLimit));
-
-  try {
-    sheet.getRange(2, displayCols.length, Math.max(sheet.getMaxRows() - 1, 1), 1).setNumberFormat('yyyy-mm-dd');
-  } catch (e) {}
-  try { sheet.setColumnWidth(1, 220); } catch (e) {}
-  try { sheet.setColumnWidth(displayCols.length, 110); } catch (e) {}
-  sheet.setFrozenRows(1);
-  try { sheet.setTabColor('#38bdf8'); } catch (e) {}
-  sheet.protect().setWarningOnly(true)
-    .setDescription('Paparan bulanan maya (baca sahaja). Edit rekod dalam aplikasi.');
-  return tabName;
-}
-
-// Kemas kini julat formula tab bulanan sedia ada bila data bertambah.
-// Tidak clear tab - hanya formula A2 dan grid dikemas kini.
-function refreshMonthlyTabs_(ss, year, activeName, rowLimit) {
   const labels = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
-  const displayCols = monthlyDisplayColumns_();
-  let refreshed = 0;
-  for (let m = 0; m < 12; m++) {
-    const sheet = ss.getSheetByName(labels[m] + String(year).slice(-2));
-    if (!sheet) continue;
+  const pattern = new RegExp('^(' + labels.join('|') + ')\\d{2}$');
+  let removed = 0;
+  ss.getSheets().forEach(function (sheet) {
+    if (!pattern.test(sheet.getName())) return;
     try {
-      ensureSheetGrid_(sheet, Math.max(rowLimit + 1, 2000), displayCols.length);
-      sheet.getRange(2, 1).setFormula(buildMonthlyViewFormula_(year, m, activeName, rowLimit));
-      refreshed++;
+      ss.deleteSheet(sheet);
+      removed++;
     } catch (e) {
-      Logger.log('[ARKIB] Gagal refresh tab bulanan ' + labels[m] + year + ': ' + e.toString());
+      Logger.log('[ARKIB] Gagal buang tab bulanan ' + sheet.getName() + ': ' + e.toString());
     }
-  }
-  return refreshed;
+  });
+  return removed;
 }
 
 // Bina jumlah COUNTIFS merentas tab aktif + tab tahun.
@@ -3565,16 +3519,13 @@ function setup2027Storage() {
   ensureSheetGrid_(active, rowLimit, TOTAL_COLUMNS);
   ensureSheetGrid_(yearSheet, rowLimit, TOTAL_COLUMNS);
 
-  const monthlyTabs = [];
-  for (let m = 0; m < 12; m++) {
-    monthlyTabs.push(createMonthlyViewTab_(ss, 2027, m, activeName, headerValues, rowLimit));
-  }
+  const removedMonthlyTabs = deleteMonthlyViewTabs_(ss);
   createRingkasanTab_(ss, 2027, activeName, headerValues, rowLimit);
   installArchiveTrigger();
   invalidateDataCache();
 
-  const message = 'Storan 2027 sedia: tab bulanan ' + monthlyTabs[0] + '–' + monthlyTabs[11] +
-    ', RINGKASAN, dan trigger arkib bulanan. Tarikh masuk diisi: ' +
+  const message = 'Storan 2027 sedia: tab 2027 + RINGKASAN, dan trigger arkib bulanan. ' +
+    'Tab bulanan maya dibuang: ' + removedMonthlyTabs + '. Tarikh masuk diisi: ' +
     (backfilledActive + backfilledYears) + ' rekod.';
   logActivity('System', 'SETUP_2027', message, '');
   return {
@@ -3584,13 +3535,31 @@ function setup2027Storage() {
     backfilledActive: backfilledActive,
     backfilledYears: backfilledYears,
     createdYearTab: createdYearTab,
-    monthlyTabs: monthlyTabs
+    removedMonthlyTabs: removedMonthlyTabs
   };
 }
 
 function handleSetup2027Storage(data) {
   try {
     return createJSONOutput(setup2027Storage());
+  } catch (error) {
+    return createJSONOutput({ status: 'error', message: error.toString() });
+  }
+}
+
+// V7.10.2: Buang tab bulanan maya sahaja (tidak menyentuh data/backfill AE).
+function handleCleanupMonthlyTabs(data) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) return createJSONOutput({ status: 'error', message: 'Spreadsheet tidak dijumpai.' });
+    const removed = deleteMonthlyViewTabs_(ss);
+    return createJSONOutput({
+      status: 'success',
+      message: removed > 0
+        ? 'Tab bulanan maya dibuang: ' + removed + '.'
+        : 'Tiada tab bulanan maya untuk dibuang.',
+      removedMonthlyTabs: removed
+    });
   } catch (error) {
     return createJSONOutput({ status: 'error', message: error.toString() });
   }

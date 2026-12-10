@@ -1737,7 +1737,7 @@ async function handleCredentialResponse(response) {
       || parseRecordDateValue(item.date_submit);
   }
 
-  // Tarikh paparan utama rekod: tarikh mula (H), fallback tarikh masuk sheet (AE).
+  // Tarikh paparan utama rekod: tarikh mohon (start_date/H), fallback tarikh masuk sheet (AE).
   function formatRecordDateValue(value) {
     const d = parseRecordDateValue(value);
     if (!d || isNaN(d)) return '';
@@ -5029,7 +5029,7 @@ async function handleCredentialResponse(response) {
         <div class="app-info" style="flex:1;padding-right:15px;overflow:hidden;">
         <div class="app-title" style="font-weight:bold;font-size:1.1rem;word-break:break-word;white-space:normal;">${d.syarikat || '-'}</div>
         <div class="app-sub">${d.cidb || '-'} | ${d.gred || '-'} | ${jenisBadge}</div>`
-        + (startDate ? `<div style="font-size:0.75rem;color:#047857;font-weight:600;margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MULA (START DATE): ${startDate}</div>` : '')
+        + (startDate ? `<div style="font-size:0.75rem;color:#047857;font-weight:600;margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MOHON: ${startDate}</div>` : '')
         + (masukDate ? `<div style="font-size:0.75rem;color:#0369a1;font-weight:600;margin-top:2px;"><i class="fa-solid fa-calendar-check"></i> TARIKH MASUK SHEET: ${masukDate}</div>` : '')
         + (spiDate ? `<div style="font-size:0.75rem;color:#1d4ed8;font-weight:600;margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> Tarikh Hantar SPI: ${spiDate}</div>` : '')
         + (sptbDate ? `<div style="font-size:0.75rem;color:#059669;font-weight:600;margin-top:2px;"><i class="fa-solid fa-clipboard-list"></i> Date Submit to SPTB: ${sptbDate}</div>` : '')
@@ -14476,7 +14476,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
 
     if (!tarikhMohon) {
-      await CustomAppModal.alert("Sila isi Tarikh Mohon atau Start Date terlebih dahulu.", "Maklumat Diperlukan", "warning");
+      await CustomAppModal.alert("Sila isi Tarikh Mohon terlebih dahulu.", "Maklumat Diperlukan", "warning");
       return;
     }
 
@@ -16283,7 +16283,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           const startDate = item.start_date ? formatDateDisplay(item.start_date) : '';
           const masukDate = item.tarikh_masuk_sheet ? formatDateDisplay(item.tarikh_masuk_sheet) : '';
           let dateInfo = '';
-          if (startDate) dateInfo += `<div style="font-size:0.75rem; color:#047857; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MULA (START DATE): ${startDate}</div>`;
+          if (startDate) dateInfo += `<div style="font-size:0.75rem; color:#047857; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MOHON: ${startDate}</div>`;
           if (masukDate) dateInfo += `<div style="font-size:0.75rem; color:#0369a1; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-check"></i> TARIKH MASUK SHEET: ${masukDate}</div>`;
           let spiDateInfo = getSpiDisplayDate(item) ? `<div style="font-size:0.75rem; color:#1d4ed8; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> Tarikh Hantar SPI: ${getSpiDisplayDate(item)}</div>` : '';
           let sptbDateInfo = item.lawatan_submit_sptb ? `<div style="font-size:0.75rem; color:#059669; font-weight:600; margin-top:2px;"><i class="fa-solid fa-clipboard-list"></i> Date Submit to SPTB: ${formatDateDisplay(item.lawatan_submit_sptb)}</div>` : '';
@@ -16662,7 +16662,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const startDateDisplay = item.start_date ? formatDateDisplay(item.start_date) : '';
       const masukDateDisplay = item.tarikh_masuk_sheet ? formatDateDisplay(item.tarikh_masuk_sheet) : '';
       if (startDateDisplay) {
-        dateInfo += `<div style="font-size:0.75rem; color:#047857; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MULA (START DATE): ${startDateDisplay}</div>`;
+        dateInfo += `<div style="font-size:0.75rem; color:#047857; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-days"></i> TARIKH MOHON: ${startDateDisplay}</div>`;
       }
       if (masukDateDisplay) {
         dateInfo += `<div style="font-size:0.75rem; color:#0369a1; font-weight:600; margin-top:2px;"><i class="fa-solid fa-calendar-check"></i> TARIKH MASUK SHEET: ${masukDateDisplay}</div>`;
@@ -17312,7 +17312,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
     const rowStartDate = i.start_date ? `
       <div class="view-row">
-        <span class="view-label">TARIKH MULA (START DATE)</span>
+        <span class="view-label">TARIKH MOHON</span>
         <span class="view-value">${formatDate(i.start_date)}</span>
       </div>` : '';
 
@@ -20167,7 +20167,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     dashboardCardFilterBtns.forEach(b => { if (b) b.style.border = '2px solid transparent'; });
     if (filterDashCardAll) filterDashCardAll.style.border = '2px solid ' + (color || '#2563eb');
     if (dashboardCardModalTitle) {
-      dashboardCardModalTitle.textContent = title;
+      dashboardCardModalTitle.innerHTML = title;
       dashboardCardModalTitle.style.color = color || '#2563eb';
     }
     renderDashboardCardModal();
@@ -25512,7 +25512,7 @@ async function handleArchiveYear() {
 
   const confirmed = await CustomAppModal.confirm(
     `Pindahkan rekod <b>selesai</b> yang melebihi <b>${retention} bulan</b> ke tab tahun masing-masing?<br><br>` +
-    `<i class="fa-solid fa-circle-info"></i> Rekod belum selesai kekal di tab aktif. Tab bulanan dan RINGKASAN akan dikemas kini automatik.<br>` +
+    `<i class="fa-solid fa-circle-info"></i> Rekod belum selesai kekal di tab aktif. RINGKASAN akan dikemas kini automatik; tab bulanan maya lama akan dibuang.<br>` +
     `<i class="fa-solid fa-triangle-exclamation"></i> Untuk cutover 2026, set bulan = <b>0</b> supaya semua rekod selesai 2026 dipindahkan.`,
     'Arkib Rekod Selesai',
     'info',
@@ -25561,7 +25561,8 @@ async function handleArchiveYear() {
 async function handleSetup2027Storage() {
   const confirmed = await CustomAppModal.confirm(
     `Sediakan storan 2027?<br><br>` +
-    `<i class="fa-solid fa-table-columns"></i> Tab bulanan maya <b>Jan27–Dis27</b> dan tab <b>RINGKASAN</b> akan dicipta/dikemas kini.<br>` +
+    `<i class="fa-solid fa-table-columns"></i> Tab <b>2027</b> dan tab <b>RINGKASAN</b> akan dicipta/dikemas kini.<br>` +
+    `<i class="fa-solid fa-trash-can"></i> Tab bulanan maya sedia ada (<b>Jan27–Dis27</b>) akan dibuang — data bulanan boleh dimuat turun melalui CSV dashboard.<br>` +
     `<i class="fa-solid fa-calendar-check"></i> Trigger arkib bulanan (1 haribulan, 01:00) akan dipasang.<br>` +
     `<i class="fa-solid fa-circle-info"></i> Jalankan semula selepas menukar nama tab aktif kepada <b>AKTIF</b>.`,
     'Sediakan Storan 2027',
@@ -25584,10 +25585,43 @@ async function handleSetup2027Storage() {
       await CustomAppModal.alert(
         `<i class="fa-solid fa-check"></i> ${result.message}<br><br>` +
         `Tab aktif dikesan: <b>${result.activeSheet || '-'}</b><br>` +
+        `Tab bulanan maya dibuang: <b>${result.removedMonthlyTabs || 0}</b><br>` +
         `Tarikh masuk diisi: ${result.backfilledActive || 0} (aktif), ${result.backfilledYears || 0} (tahun)`,
         'Storan 2027 Sedia', 'success'
       );
       if (typeof triggerAutoRefresh === 'function') triggerAutoRefresh();
+    } else {
+      if (statusEl) statusEl.textContent = result.message || 'Ralat';
+      await CustomAppModal.alert(result.message || 'Ralat', 'Ralat', 'error');
+    }
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'Ralat rangkaian';
+    await CustomAppModal.alert('Ralat rangkaian: ' + e.message, 'Ralat', 'error');
+  }
+}
+
+async function handleCleanupMonthlyTabsClick() {
+  const confirmed = await CustomAppModal.confirm(
+    `Buang semua tab bulanan maya (<b>Jan27–Dis27</b>)?<br><br>` +
+    `<i class="fa-solid fa-circle-info"></i> Data tidak terjejas — tab ini hanya paparan formula. Analisis bulanan boleh dimuat turun melalui CSV dashboard.`,
+    'Buang Tab Bulanan',
+    'warning',
+    'Ya, Buang'
+  );
+  if (!confirmed) return;
+
+  const statusEl = document.getElementById('archiveStatus');
+  if (statusEl) statusEl.textContent = 'Membuang tab bulanan...';
+  try {
+    const res = await fetchWithRetry(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'cleanupMonthlyTabs', email: currentUser.email })
+    }, 3, 1000);
+    const result = await res.json();
+    if (result.status === 'success') {
+      if (statusEl) statusEl.textContent = result.message;
+      await CustomAppModal.alert(`<i class="fa-solid fa-check"></i> ${result.message}`, 'Berjaya', 'success');
     } else {
       if (statusEl) statusEl.textContent = result.message || 'Ralat';
       await CustomAppModal.alert(result.message || 'Ralat', 'Ralat', 'error');
@@ -25751,9 +25785,11 @@ function initAdminUserManagement() {
   const btnArchive = document.getElementById('btnArchiveYear');
   if (btnArchive) btnArchive.addEventListener('click', handleArchiveYear);
 
-  // Butang sediakan storan 2027 (tab bulanan + RINGKASAN + trigger)
+  // Butang sediakan storan 2027 (tab 2027 + RINGKASAN + trigger; buang tab bulanan)
   const btnSetup2027 = document.getElementById('btnSetup2027');
   if (btnSetup2027) btnSetup2027.addEventListener('click', handleSetup2027Storage);
+  const btnCleanupMonthlyTabs = document.getElementById('btnCleanupMonthlyTabs');
+  if (btnCleanupMonthlyTabs) btnCleanupMonthlyTabs.addEventListener('click', handleCleanupMonthlyTabsClick);
   
   // Butang cleanup firebase codes
   const btnCleanup = document.getElementById('btnCleanupFirebase');

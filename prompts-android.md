@@ -111,7 +111,7 @@ Requirements:
 2. Company Profile form:
    - Nama Syarikat, No CIDB, Gred, Jenis (BARU/PEMBAHARUAN/UBAH MAKLUMAT/UBAH GRED)
    - Negeri dropdown (all 16 Malaysian states/territories)
-   - Tarikh Surat, Start Date
+   - Tarikh Surat, Tarikh Mohon
    - Nama Pemohon, Jawatan, No IC, No Telefon, Emel
    - Alamat Berdaftar, Alamat Surat-menyurat (with checkboxes to copy from SSM)
    - No Telefon Syarikat, No Fax, Emel Syarikat, Web Address
