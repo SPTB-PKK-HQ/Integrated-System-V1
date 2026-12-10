@@ -3004,7 +3004,8 @@ async function handleCredentialResponse(response) {
       return sum + Object.values(inc).reduce((a, b) => a + b, 0);
     }, 0);
     if (incompleteDocCountEl) incompleteDocCountEl.textContent = userIncTotal;
-    if (incompleteDocCard) incompleteDocCard.style.display = userIncTotal > 0 ? '' : 'none';
+    // Tema Navy: kad dokumen tidak lengkap sentiasa kelihatan (0 jika tiada rekod)
+    if (incompleteDocCard) incompleteDocCard.style.display = '';
     window.__dashboardIncompleteData = userIncData;
 
     updateKonsultansiChart(userData);
@@ -3631,13 +3632,8 @@ async function handleCredentialResponse(response) {
       return sum + Object.values(inc).reduce((a, b) => a + b, 0);
     }, 0);
     if (incompleteDocCountEl) incompleteDocCountEl.textContent = userIncTotal;
-    if (incompleteDocCard) {
-      if (userIncTotal > 0) {
-        incompleteDocCard.style.display = '';
-      } else {
-        incompleteDocCard.style.display = 'none';
-      }
-    }
+    // Tema Navy: kad dokumen tidak lengkap sentiasa kelihatan (0 jika tiada rekod)
+    if (incompleteDocCard) incompleteDocCard.style.display = '';
     // Simpan untuk modal
     window.__dashboardIncompleteData = userIncData;
     
@@ -4538,10 +4534,16 @@ async function handleCredentialResponse(response) {
   }
 
   function showDashboardNoData() {
-    if (document.querySelector('.stat-card')) {
-      document.querySelectorAll('.stat-card').forEach(card => {
-        card.style.display = 'none';
-      });
+    // Tema Navy: kelima-lima kad statistik kekal kelihatan dengan nilai 0
+    const dashCards = document.querySelectorAll('#tab-dashboard .stat-card');
+    if (dashCards.length) {
+      dashCards.forEach(card => { card.style.display = ''; });
+      if (totalCountElement) totalCountElement.textContent = '0';
+      if (successCountElement) successCountElement.textContent = '0';
+      if (rejectCountElement) rejectCountElement.textContent = '0';
+      if (processCountElement) processCountElement.textContent = '0';
+      if (incompleteDocCountEl) incompleteDocCountEl.textContent = '0';
+      if (incompleteDocCard) incompleteDocCard.style.display = '';
     }
     
     if (chartTypeMonthlyContainer) chartTypeMonthlyContainer.style.display = 'none';
@@ -12768,6 +12770,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           b.style.backgroundColor = '#f3f4f6';
           b.style.color = '#374151';
           b.style.fontWeight = 'normal';
+          b.classList.remove('filter-chip-active');
         });
         
         if (isActive) {
@@ -12776,6 +12779,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           btn.style.backgroundColor = '#2563eb';
           btn.style.color = 'white';
           btn.style.fontWeight = 'bold';
+          btn.classList.add('filter-chip-active');
           storageWrapper.set({ 'stb_filter_pengesyor': selectedName });
         }
         
@@ -12790,6 +12794,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           activeBtn.style.backgroundColor = '#2563eb';
           activeBtn.style.color = 'white';
           activeBtn.style.fontWeight = 'bold';
+          activeBtn.classList.add('filter-chip-active');
         }
       }
     });
@@ -12839,6 +12844,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           b.style.backgroundColor = '#f3f4f6';
           b.style.color = '#374151';
           b.style.fontWeight = 'normal';
+          b.classList.remove('filter-chip-active');
         });
         
         if (isActive) {
@@ -12847,6 +12853,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           btn.style.backgroundColor = '#2563eb';
           btn.style.color = 'white';
           btn.style.fontWeight = 'bold';
+          btn.classList.add('filter-chip-active');
           storageWrapper.set({ 'stb_filter_pelulus': selectedName });
         }
         
@@ -12861,6 +12868,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           activeBtn.style.backgroundColor = '#2563eb';
           activeBtn.style.color = 'white';
           activeBtn.style.fontWeight = 'bold';
+          activeBtn.classList.add('filter-chip-active');
         }
       }
     });
@@ -13036,8 +13044,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     if (!submittedFiltersContainer) return;
     
     submittedFiltersContainer.querySelectorAll('button').forEach(b => {
-      b.style.opacity = '0.4';
-      b.style.border = '2px solid transparent';
+      b.classList.remove('filter-chip-active');
     });
     
     if (currentSubmittedStatusFilter !== 'ALL') {
@@ -13048,14 +13055,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       
       const activeBtn = document.getElementById(activeId);
       if (activeBtn) {
-        activeBtn.style.opacity = '1';
-        activeBtn.style.border = '2px solid #000000';
+        activeBtn.classList.add('filter-chip-active');
       }
     } else {
       const allBtn = document.getElementById('filterSubmittedAll');
       if (allBtn) {
-        allBtn.style.opacity = '1';
-        allBtn.style.border = '2px solid #000000';
+        allBtn.classList.add('filter-chip-active');
       }
     }
     
@@ -13068,8 +13073,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       
       const activeBtn = document.getElementById(activeId);
       if (activeBtn) {
-        activeBtn.style.opacity = '1';
-        activeBtn.style.border = '2px solid #000000';
+        activeBtn.classList.add('filter-chip-active');
       }
     }
   }
@@ -13078,8 +13082,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     if (!historyFiltersContainer) return;
     
     historyFiltersContainer.querySelectorAll('button').forEach(b => {
-      b.style.opacity = '0.4';
-      b.style.border = '2px solid transparent';
+      b.classList.remove('filter-chip-active');
     });
     
     if (currentHistoryStatusFilter !== 'ALL') {
@@ -13090,14 +13093,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       
       const activeBtn = document.getElementById(activeId);
       if (activeBtn) {
-        activeBtn.style.opacity = '1';
-        activeBtn.style.border = '2px solid #000000';
+        activeBtn.classList.add('filter-chip-active');
       }
     } else {
       const allBtn = document.getElementById('filterHistoryStatusAll');
       if (allBtn) {
-        allBtn.style.opacity = '1';
-        allBtn.style.border = '2px solid #000000';
+        allBtn.classList.add('filter-chip-active');
       }
     }
     
@@ -13109,8 +13110,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       
       const activeBtn = document.getElementById(activeId);
       if (activeBtn) {
-        activeBtn.style.opacity = '1';
-        activeBtn.style.border = '2px solid #000000';
+        activeBtn.classList.add('filter-chip-active');
       }
     }
   }
@@ -13126,8 +13126,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
     
     draftFiltersContainer.querySelectorAll('button').forEach(b => {
-        b.style.opacity = '0.4';
-        b.style.border = '2px solid transparent';
+        b.classList.remove('filter-chip-active');
     });
     
     let activeBtnId = 'filterBtnAll';
@@ -13142,8 +13141,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     
     const activeBtn = document.getElementById(activeBtnId);
     if (activeBtn) {
-        activeBtn.style.opacity = '1';
-        activeBtn.style.border = '2px solid #000000';
+        activeBtn.classList.add('filter-chip-active');
     }
   }
 
@@ -13789,6 +13787,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     
     // --- KOD TAMBAHAN: Terapkan warna pengguna ke seluruh sistem & cetakan ---
     document.documentElement.style.setProperty('--theme-color', themeColor);
+    // Tema Navy: warna pilihan pengguna kekal sebagai aksen kecil sahaja
+    document.documentElement.style.setProperty('--user-accent', themeColor);
     
     // Inisialkan aplikasi berdasarkan peranan
     if (!isAppReady) {
@@ -14027,6 +14027,16 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           slider.style.left = activeBtn.offsetLeft + 'px';
           slider.style.top = activeBtn.offsetTop + 'px';
           slider.style.opacity = '1'; // Pastikan slider kelihatan
+
+          // Tema Navy: pastikan tab aktif sentiasa kelihatan dalam nav mendatar
+          if (tabsContainer && tabsContainer.scrollWidth > tabsContainer.clientWidth + 4) {
+              const targetLeft = activeBtn.offsetLeft - (tabsContainer.clientWidth - activeBtn.offsetWidth) / 2;
+              try {
+                  tabsContainer.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+              } catch (e) {
+                  tabsContainer.scrollLeft = Math.max(0, targetLeft);
+              }
+          }
       } else if (slider) {
           // JIKA TIADA TAB AKTIF (Contohnya apabila berada di Portal YouTube)
           // Sembunyikan slider sepenuhnya
@@ -20079,8 +20089,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       incompleteDocSearchQuery = '';
       incompleteDocFilterJenis = 'ALL';
       if (incompleteDocSearch) incompleteDocSearch.value = '';
-      incompleteDocFilterBtns.forEach(b => { if (b) b.style.border = '2px solid transparent'; });
-      if (filterIncompleteDocAll) filterIncompleteDocAll.style.border = '2px solid #f97316';
+      incompleteDocFilterBtns.forEach(b => { if (b) b.classList.remove('filter-chip-active'); });
+      if (filterIncompleteDocAll) filterIncompleteDocAll.classList.add('filter-chip-active');
       renderIncompleteDocModal();
       if (incompleteDocModal) incompleteDocModal.style.display = 'flex';
     });
@@ -20093,8 +20103,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       incompleteDocSearchQuery = '';
       incompleteDocFilterJenis = 'ALL';
       if (incompleteDocSearch) incompleteDocSearch.value = '';
-      incompleteDocFilterBtns.forEach(b => { if (b) b.style.border = '2px solid transparent'; });
-      if (filterIncompleteDocAll) filterIncompleteDocAll.style.border = '2px solid #f97316';
+      incompleteDocFilterBtns.forEach(b => { if (b) b.classList.remove('filter-chip-active'); });
+      if (filterIncompleteDocAll) filterIncompleteDocAll.classList.add('filter-chip-active');
       renderIncompleteDocModal();
       if (incompleteDocModal) incompleteDocModal.style.display = 'flex';
     });
@@ -20111,8 +20121,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         const jenis = filterJenisMap[btn.id];
         if (jenis) {
           incompleteDocFilterJenis = jenis;
-          incompleteDocFilterBtns.forEach(b => { if (b) b.style.border = '2px solid transparent'; });
-          btn.style.border = '2px solid #f97316';
+          incompleteDocFilterBtns.forEach(b => { if (b) b.classList.remove('filter-chip-active'); });
+          btn.classList.add('filter-chip-active');
           renderIncompleteDocModal();
         }
       });
@@ -20164,8 +20174,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     dashboardCardSearchQuery = '';
     dashboardCardFilterJenis = 'ALL';
     if (dashboardCardSearch) dashboardCardSearch.value = '';
-    dashboardCardFilterBtns.forEach(b => { if (b) b.style.border = '2px solid transparent'; });
-    if (filterDashCardAll) filterDashCardAll.style.border = '2px solid ' + (color || '#2563eb');
+    dashboardCardFilterBtns.forEach(b => { if (b) b.classList.remove('filter-chip-active'); });
+    if (filterDashCardAll) filterDashCardAll.classList.add('filter-chip-active');
     if (dashboardCardModalTitle) {
       dashboardCardModalTitle.innerHTML = title;
       dashboardCardModalTitle.style.color = color || '#2563eb';
@@ -20293,8 +20303,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         const jenis = dashCardFilterJenisMap[btn.id];
         if (jenis) {
           dashboardCardFilterJenis = jenis;
-          dashboardCardFilterBtns.forEach(b => { if (b) b.style.border = '2px solid transparent'; });
-          btn.style.border = '2px solid #2563eb';
+          dashboardCardFilterBtns.forEach(b => { if (b) b.classList.remove('filter-chip-active'); });
+          btn.classList.add('filter-chip-active');
           renderDashboardCardModal();
         }
       });
@@ -24471,8 +24481,12 @@ function toggleColorMode() {
 // Kemas kini semua carta Chart.js sedia ada untuk tema semasa
 function applyChartTheme(isDark) {
   if (typeof Chart === 'undefined') return;
-  Chart.defaults.color = isDark ? '#cbd5e1' : '#374151';
+  Chart.defaults.color = isDark ? '#cbd5e1' : '#334155';
   Chart.defaults.borderColor = isDark ? 'rgba(148,163,184,0.18)' : 'rgba(226,232,240,0.9)';
+  // Tema Navy: tipografi carta yang konsisten dengan UI korporat
+  Chart.defaults.font.family = "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif";
+  Chart.defaults.font.size = 11;
+  Chart.defaults.font.weight = '600';
   try {
     Object.values(Chart.instances || {}).forEach(ch => {
       try {

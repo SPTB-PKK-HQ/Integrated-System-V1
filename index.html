@@ -10,7 +10,7 @@
     <link rel="shortcut icon" type="image/png" href="icon.png">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#0B1632">
+    <meta name="theme-color" content="#0A1F3C">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="SPTB HQ">
@@ -32,8 +32,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/plugins/monthSelect/style.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="style.css?v=20261106e">
+    <link rel="stylesheet" href="theme-navy.css?v=20261211b">
 </head>
-<body>
+<body class="theme-navy">
 
     <!-- LOADING OVERLAY : Tema Anak Panah Bulat ikut --theme-color pengguna -->
     <div id="loading-overlay">
@@ -210,23 +211,47 @@
         <!-- MENU OVERLAY -->
         <div id="menuOverlay" class="menu-overlay"></div>
 
-        <!-- EXECUTIVE NAVBAR: kiri pautan pantas | kanan kad profil -->
-        <header id="execNavbar" class="no-print">
-            <div class="exec-nav-left top-btn-group">
-                <button id="btnQueueSPI" class="exec-link" title="Queue SPI"><i class="fa-solid fa-clipboard-list fa-ico"></i>SPI</button>
-                <button id="btnRefreshData" class="exec-link" title="Refresh Data"><i class="fa-solid fa-rotate-right fa-ico"></i>Refresh</button>
-            </div>
-            <div class="exec-nav-center">
-                <div class="exec-profile">
-                    <div class="user-badge" id="userBadge" title="Profil Pengguna"><i class="fa-solid fa-user fa-ico"></i>User</div>
+        <div class="app-header-shell no-print">
+            <!-- EXECUTIVE NAVBAR: jenama | utiliti | profil | jam & log keluar -->
+            <header id="execNavbar" class="app-header">
+                <div class="app-brand">
+                    <img src="icon.png" alt="Logo SPTB" class="app-brand-logo">
+                    <span class="app-brand-text">
+                        <span class="app-brand-title"><span class="app-brand-long">Sistem Bersepadu </span>SPTB <em>(HQ)</em></span>
+                        <span class="app-brand-sub">KUSKOP &middot; Pusat Khidmat Kontraktor</span>
+                    </span>
                 </div>
+                <div class="exec-nav-left top-btn-group">
+                    <button id="btnQueueSPI" class="exec-link" title="Queue SPI"><i class="fa-solid fa-clipboard-list fa-ico"></i>SPI</button>
+                    <button id="btnRefreshData" class="exec-link" title="Refresh Data"><i class="fa-solid fa-rotate-right fa-ico"></i>Refresh</button>
+                </div>
+                <div class="exec-nav-center">
+                    <div class="exec-profile">
+                        <div class="user-badge" id="userBadge" title="Profil Pengguna"><i class="fa-solid fa-user fa-ico"></i>User</div>
+                    </div>
+                </div>
+                <div class="exec-nav-right">
+                    <div id="digitalClock"><i class="fa-solid fa-clock fa-ico"></i>Memuatkan...</div>
+                    <button id="btnLogoutTop" class="exec-logout" title="Log Keluar"><i class="fa-solid fa-right-from-bracket fa-ico"></i>Log Keluar</button>
+                </div>
+            </header>
+
+            <!-- NAVIGATION TABS (horizontal) -->
+            <div class="tabs app-nav no-print" id="tabs-container">
+                <button class="tab-btn" data-target="dashboard"><span class="tab-icon"><i class="fa-solid fa-chart-column"></i></span><span class="tab-text">Dashboard</span></button>
+                <button class="tab-btn" data-target="tab-tapisan"><span class="tab-icon"><i class="fa-solid fa-file-lines"></i></span><span class="tab-text">Tapisan Excel</span></button>
+                <button class="tab-btn" data-target="tab-bakul"><span class="tab-icon"><i class="fa-solid fa-basket-shopping"></i></span><span class="tab-text">Bakul Permohonan</span></button>
+                <button class="tab-btn active" data-tab="tab-checker"><span class="tab-icon"><i class="fa-solid fa-check"></i></span><span class="tab-text">Borang Semakan</span></button>
+                <button class="tab-btn" data-tab="tab-database"><span class="tab-icon"><i class="fa-solid fa-folder-open"></i></span><span class="tab-text">Input Database</span></button>
+                <button class="tab-btn" data-tab="tab-list"><span class="tab-icon"><i class="fa-solid fa-clipboard-list"></i></span><span class="tab-text">Senarai</span></button>
+                <button class="tab-btn" data-tab="tab-pelulus-view"><span class="tab-icon"><i class="fa-solid fa-eye"></i></span><span class="tab-text">Paparan Pelulus</span></button>
+                <button class="tab-btn" data-tab="tab-pelulus-action"><span class="tab-icon"><i class="fa-solid fa-scale-balanced"></i></span><span class="tab-text">Keputusan</span></button>
+                <button class="tab-btn" data-tab="tab-admin-dashboard" id="tabAdminBtn" style="display:none;"><span class="tab-icon"><i class="fa-solid fa-crown"></i></span><span class="tab-text">Admin Dashboard</span></button>
+                <button class="tab-btn" data-tab="tab-history" id="tabHistoryBtn" style="display:none;"><span class="tab-icon"><i class="fa-solid fa-scroll"></i></span><span class="tab-text">Sejarah</span></button>
+                <button class="tab-btn" data-tab="tab-pka-dashboard" id="tabPKABtn" style="display:none;"><span class="tab-icon"><i class="fa-solid fa-chart-column"></i></span><span class="tab-text">PKA</span></button>
             </div>
-            <div class="exec-nav-right">
-                <div id="digitalClock"><i class="fa-solid fa-clock fa-ico"></i>Memuatkan...</div>
-                <button id="btnLogoutTop" class="exec-logout" title="Log Keluar"><i class="fa-solid fa-right-from-bracket fa-ico"></i>Log Keluar</button>
-            </div>
-        </header>
-        
+        </div>
+
        <div id="customModalOverlay" class="custom-modal-overlay">
         <div class="custom-modal-card" id="customModalCard">
             <div class="custom-modal-icon-container" id="customModalIconBox">
@@ -249,21 +274,6 @@
                     <p class="welcome-poster-hint">Poster akan tertutup automatik dalam <strong id="welcomePosterCount">10</strong> saat</p>
                 </div>
             </div>
-        </div>
-
-        <!-- NAVIGATION TABS -->
-        <div class="tabs no-print" id="tabs-container">
-            <button class="tab-btn" data-target="dashboard"><span class="tab-icon"><i class="fa-solid fa-chart-column"></i></span><span class="tab-text">Dashboard</span></button>
-            <button class="tab-btn" data-target="tab-tapisan"><span class="tab-icon"><i class="fa-solid fa-file-lines"></i></span><span class="tab-text">Tapisan Excel</span></button>
-            <button class="tab-btn" data-target="tab-bakul"><span class="tab-icon"><i class="fa-solid fa-basket-shopping"></i></span><span class="tab-text">Bakul Permohonan</span></button>
-            <button class="tab-btn active" data-tab="tab-checker"><span class="tab-icon"><i class="fa-solid fa-check"></i></span><span class="tab-text">Borang Semakan</span></button>
-            <button class="tab-btn" data-tab="tab-database"><span class="tab-icon"><i class="fa-solid fa-folder-open"></i></span><span class="tab-text">Input Database</span></button>
-            <button class="tab-btn" data-tab="tab-list"><span class="tab-icon"><i class="fa-solid fa-clipboard-list"></i></span><span class="tab-text">Senarai</span></button>
-            <button class="tab-btn" data-tab="tab-pelulus-view"><span class="tab-icon"><i class="fa-solid fa-eye"></i></span><span class="tab-text">Paparan Pelulus</span></button>
-            <button class="tab-btn" data-tab="tab-pelulus-action"><span class="tab-icon"><i class="fa-solid fa-scale-balanced"></i></span><span class="tab-text">Keputusan</span></button>
-            <button class="tab-btn" data-tab="tab-admin-dashboard" id="tabAdminBtn" style="display:none;"><span class="tab-icon"><i class="fa-solid fa-crown"></i></span><span class="tab-text">Admin Dashboard</span></button>
-            <button class="tab-btn" data-tab="tab-history" id="tabHistoryBtn" style="display:none;"><span class="tab-icon"><i class="fa-solid fa-scroll"></i></span><span class="tab-text">Sejarah</span></button>
-            <button class="tab-btn" data-tab="tab-pka-dashboard" id="tabPKABtn" style="display:none;"><span class="tab-icon"><i class="fa-solid fa-chart-column"></i></span><span class="tab-text">PKA</span></button>
         </div>
 
         <!-- TAB 1: BORANG SEMAKAN -->
@@ -525,13 +535,13 @@
         <div id="tab-pelulus-action" class="tab-content no-print">
             <div class="card" style="border-top-color: #000;">
                 <h2><i class="fa-solid fa-scale-balanced"></i>Keputusan Pelulus</h2>
-                <div style="background:#fefce8; padding:10px; margin-bottom:15px; border:1px solid #fde047; border-radius:8px;"><h3 style="margin:0; font-size:1rem;" id="pelulus_action_summary"></h3></div>
+                <div class="pelulus-summary"><h3 id="pelulus_action_summary"></h3></div>
                 <label>Keputusan</label><select id="pelulus_keputusan" style="font-weight:bold; font-size:1.1rem; padding:12px;"><option value="">- SILA PILIH -</option><option value="LULUS">LULUS</option><option value="LULUS BERSYARAT">LULUS BERSYARAT</option><option value="TOLAK">TOLAK</option><option value="TOLAK & BEKU 3 BULAN">TOLAK & BEKU 3 BULAN</option><option value="TOLAK & BEKU 6 BULAN">TOLAK & BEKU 6 BULAN</option></select>
                 <div id="div_alasan" style="display:none; margin-top:10px;"><label>Alasan</label><select id="pelulus_alasan"><option value="">- Pilih Alasan -</option><option value="Dokumen tidak lengkap">Dokumen tidak lengkap</option><option value="Tidak memenuhi PK1.5">Tidak memenuhi PK1.5</option><option value="Gagal lawatan premis">Gagal lawatan premis</option><option value="Pemalsuan Dokumen">Pemalsuan Dokumen</option></select></div>
                 <div id="div_catatan_pelulus" style="margin-top:15px;"><label>Catatan Pelulus (Dipaparkan dalam Borang Cetakan)</label><textarea id="pelulus_catatan" rows="3" placeholder="Sila masukkan catatan anda di sini..."></textarea></div>
-                <div id="div_ubah_syor_lawatan" style="display:none; margin-top:15px; padding:10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px;"><h4 style="margin-top:0; color:#0369a1; margin-bottom:10px;">Syor Lawatan</h4><label>Pilih Syor Lawatan:</label><input type="hidden" id="pelulus_tukar_syor_lawatan" value=""><div class="btn-group" data-target="pelulus_tukar_syor_lawatan" style="margin-bottom:10px;"><button class="btn-option btn-opt-red" data-value="TIDAK">TIDAK</button><button class="btn-option btn-opt-blue" data-value="PEMUTIHAN">PEMUTIHAN</button></div><div id="div_pelulus_justifikasi" style="display:none;"><label>Justifikasi Lawatan:</label><input type="text" id="pelulus_justifikasi_lawatan" placeholder="Sila nyatakan justifikasi..."></div></div>
-                <div id="div_siasat_pelulus" style="display:none; margin-top:15px; padding:12px; background:#fffbeb; border:1px solid #f59e0b; border-radius:8px;"><h4 style="margin-top:0;color:#92400e;"><i class="fa-solid fa-magnifying-glass fa-ico"></i>Semakan Siasat – Justifikasi Lawatan</h4><label>Justifikasi Lawatan (boleh edit sebelum hantar ke SPI):</label><textarea id="pelulus_justifikasi_siasat" rows="3" style="width:100%;" placeholder="Sila semak dan edit justifikasi lawatan..."></textarea><div style="margin-top:12px;"><label>Tindakan Pelulus</label><input type="hidden" id="siasat_tindakan" value=""><div class="btn-group" data-target="siasat_tindakan"><button class="btn-option btn-opt-green" data-value="HANTAR"><i class="fa-solid fa-check fa-ico"></i>Sahkan &amp; Hantar ke SPI (6 Petang)</button><button class="btn-option btn-opt-red" data-value="TOLAK"><i class="fa-solid fa-rotate-left fa-ico"></i>Tolak ke Pengesyor</button></div></div><div id="div_siasat_tolak_alasan" style="display:none;margin-top:10px;"><label>Alasan Penolakan (wajib jika Tolak):</label><textarea id="pelulus_siasat_tolak_alasan" rows="3" style="width:100%;" placeholder="Masukkan alasan penolakan untuk dimaklumkan kepada Pengesyor via WhatsApp..."></textarea></div><label id="label_sah_siasat" style="display:none; margin-top:12px; font-weight:bold; color:#1e40af;"><input type="checkbox" id="cb_sah_siasat" style="width:auto;"> Dengan ini saya mengesahkan bahawa permohonan diatas adalah benar dan tepat.</label><div class="actions" style="margin-top:10px; justify-content:flex-end;"><button class="btn btn-green" id="btnSiasatFinalSahkan" style="display:none;">Sahkan</button></div></div>
-                <div class="grid-equal" style="margin-top:10px;"><div><label id="label_pelulus_sah_lulus" style="display: none; font-weight:bold; color:#1e40af;"><input type="checkbox" id="pelulus_sah_lulus" style="width:auto;">Dengan ini saya mengesahkan bahawa permohonan diatas adalah benar dan tepat.</label></div><div><label>Nama Pelulus</label><input type="text" id="pelulus_nama" readonly style="background:#eee;"></div></div>
+                <div id="div_ubah_syor_lawatan" class="pelulus-box pelulus-box-info" style="display:none;"><h4>Syor Lawatan</h4><label>Pilih Syor Lawatan:</label><input type="hidden" id="pelulus_tukar_syor_lawatan" value=""><div class="btn-group" data-target="pelulus_tukar_syor_lawatan" style="margin-bottom:10px;"><button class="btn-option btn-opt-red" data-value="TIDAK">TIDAK</button><button class="btn-option btn-opt-blue" data-value="PEMUTIHAN">PEMUTIHAN</button></div><div id="div_pelulus_justifikasi" style="display:none;"><label>Justifikasi Lawatan:</label><input type="text" id="pelulus_justifikasi_lawatan" placeholder="Sila nyatakan justifikasi..."></div></div>
+                <div id="div_siasat_pelulus" class="pelulus-box pelulus-box-warn" style="display:none;"><h4><i class="fa-solid fa-magnifying-glass fa-ico"></i>Semakan Siasat – Justifikasi Lawatan</h4><label>Justifikasi Lawatan (boleh edit sebelum hantar ke SPI):</label><textarea id="pelulus_justifikasi_siasat" rows="3" style="width:100%;" placeholder="Sila semak dan edit justifikasi lawatan..."></textarea><div style="margin-top:12px;"><label>Tindakan Pelulus</label><input type="hidden" id="siasat_tindakan" value=""><div class="btn-group" data-target="siasat_tindakan"><button class="btn-option btn-opt-green" data-value="HANTAR"><i class="fa-solid fa-check fa-ico"></i>Sahkan &amp; Hantar ke SPI (6 Petang)</button><button class="btn-option btn-opt-red" data-value="TOLAK"><i class="fa-solid fa-rotate-left fa-ico"></i>Tolak ke Pengesyor</button></div></div><div id="div_siasat_tolak_alasan" style="display:none;margin-top:10px;"><label>Alasan Penolakan (wajib jika Tolak):</label><textarea id="pelulus_siasat_tolak_alasan" rows="3" style="width:100%;" placeholder="Masukkan alasan penolakan untuk dimaklumkan kepada Pengesyor via WhatsApp..."></textarea></div><label id="label_sah_siasat" style="display:none; margin-top:12px; font-weight:bold; color:#1e40af;"><input type="checkbox" id="cb_sah_siasat" style="width:auto;"> Dengan ini saya mengesahkan bahawa permohonan diatas adalah benar dan tepat.</label><div class="actions" style="margin-top:10px; justify-content:flex-end;"><button class="btn btn-green" id="btnSiasatFinalSahkan" style="display:none;">Sahkan</button></div></div>
+                <div class="grid-equal" style="margin-top:10px;"><div><label id="label_pelulus_sah_lulus" style="display: none; font-weight:bold; color:#1e40af;"><input type="checkbox" id="pelulus_sah_lulus" style="width:auto;">Dengan ini saya mengesahkan bahawa permohonan diatas adalah benar dan tepat.</label></div><div><label>Nama Pelulus</label><input type="text" id="pelulus_nama" readonly></div></div>
                 <div class="actions"><button class="btn btn-white" id="btnPelulusBack">Kembali</button><button class="btn btn-green" id="btnPelulusSubmit">Hantar Keputusan</button></div>
             </div>
         </div>
@@ -557,7 +567,7 @@
                 <div class="card">
                     <div class="dashboard-header"><h2><i class="fa-solid fa-chart-column"></i>Dashboard Analisis Permohonan</h2><div class="dashboard-filter"><label>Tempoh:</label><select id="dashboardPeriod"><option value="daily">Harian</option><option value="monthly">Bulanan</option><option value="yearly">Tahunan</option></select><select id="dashboardYear"><option value="">Semua Tahun</option></select><select id="dashboardMonth" style="display: none;"><option value="01">Januari</option><option value="02">Februari</option><option value="03">Mac</option><option value="04">April</option><option value="05">Mei</option><option value="06">Jun</option><option value="07">Julai</option><option value="08">Ogos</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Disember</option></select>                <select id="dashboardDay" style="display: none;"></select><button id="btnDashboardCsv" class="btn" style="background-color: #10b981; color: white;"><i class="fa-solid fa-download fa-ico"></i>Muat Turun CSV</button><button id="btnLaporanHarian" class="btn" style="background-color: #f59e0b; color: white; display: none;"><i class="fa-solid fa-file-lines fa-ico"></i>Papar Laporan Harian</button></div></div>
                     <div id="dashboardUserInfo" style="background: #f0f9ff; padding: 10px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #2563eb;"><p style="margin: 0; font-weight: 600; color: #1e40af;"><i class="fa-solid fa-user fa-ico"></i>Anda melihat dashboard sebagai: <span id="dashboardUserRole">Pengesyor</span></p><p style="margin: 5px 0 0 0; font-size: 0.9rem; color: #64748b;"><span id="dashboardUserSpecificInfo">Statistik berdasarkan syor anda (SOKONG/TIDAK DISOKONG)</span></p></div>
-                    <div class="dashboard-stats"><div class="stat-card" id="card_total"><div class="stat-value" id="total-count">0</div><div class="stat-label" id="label-total">JUMLAH</div></div><div class="stat-card" id="card_success"><div class="stat-value" id="success-count">0</div><div class="stat-label" id="label-success">-</div></div><div class="stat-card" id="card_reject"><div class="stat-value" id="reject-count">0</div><div class="stat-label" id="label-reject">-</div></div><div class="stat-card" id="card_status"><div class="stat-value" id="process-count">0</div><div class="stat-label" id="label-status">-</div></div><div class="stat-card" id="card-incomplete-doc" style="border-top-color:#f97316; cursor:pointer; display:none;" title="Klik untuk lihat senarai permohonan"><div class="stat-value" id="incomplete-doc-count">0</div><div class="stat-label">DOKUMEN TIDAK LENGKAP</div></div></div>
+                    <div class="dashboard-stats"><div class="stat-card" id="card_total"><div class="stat-value" id="total-count">0</div><div class="stat-label" id="label-total">JUMLAH</div></div><div class="stat-card" id="card_success"><div class="stat-value" id="success-count">0</div><div class="stat-label" id="label-success">-</div></div><div class="stat-card" id="card_reject"><div class="stat-value" id="reject-count">0</div><div class="stat-label" id="label-reject">-</div></div><div class="stat-card" id="card_status"><div class="stat-value" id="process-count">0</div><div class="stat-label" id="label-status">-</div></div><div class="stat-card" id="card-incomplete-doc" style="border-top-color:#f97316; cursor:pointer;" title="Klik untuk lihat senarai permohonan"><div class="stat-value" id="incomplete-doc-count">0</div><div class="stat-label">DOKUMEN TIDAK LENGKAP</div></div></div>
                     <div class="dashboard-charts">
                         <div class="chart-container" style="grid-column: span 2;"><div class="chart-title"><i class="fa-solid fa-chart-line fa-ico"></i>Trend Bulanan</div><div class="chart-canvas-container"><canvas id="chartMonthlyTrend"></canvas></div></div>
                         <div class="chart-container"><div class="chart-title"><i class="fa-solid fa-chart-pie fa-ico"></i>Status</div><div class="chart-canvas-container"><canvas id="chartStatus"></canvas></div></div>
@@ -578,32 +588,32 @@
         <div id="tab-tapisan" class="tab-content no-print" style="display:none;">
             <div class="card">
                 <h2><i class="fa-solid fa-file-lines"></i>Tapisan Permohonan Excel</h2>
-                <div style="border: 2px dashed #3b82f6; border-radius: 12px; padding: 40px; text-align: center; background: #f8fafc;">
-                    <div style="font-size: 48px; color: #10b981; margin-bottom: 15px;"><i class="fa-solid fa-chart-column"></i></div>
-                    <label for="excelFileInput" style="background: linear-gradient(135deg, #f97316, #ea580c); color: white; padding: 12px 25px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 1.1rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: inline-block; transition: transform 0.2s;">
-                        Pilih Fail Excel
+                <div class="excel-upload-zone">
+                    <div class="excel-upload-icon"><i class="fa-solid fa-file-circle-plus"></i></div>
+                    <label for="excelFileInput" class="excel-upload-label">
+                        <i class="fa-solid fa-folder-open fa-ico"></i>Pilih Fail Excel
                     </label>
                     <input type="file" id="excelFileInput" accept=".xlsx, .xls" style="display: none;">
-                    <p id="excelFileName" style="margin-top: 20px; font-weight: bold; color: #3b82f6;">Tiada fail dipilih</p>
+                    <p id="excelFileName" class="excel-file-name">Tiada fail dipilih</p>
                 </div>
 
-                <div id="districtFilterContainer" style="display: none; margin-top: 25px; background: white; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0;">
-                    <h3 style="margin-top: 0; color: #1e40af;">Tapis Daerah:</h3>
+                <div id="districtFilterContainer" class="excel-panel" style="display: none; margin-top: 25px;">
+                    <h3>Tapis Daerah:</h3>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 15px;">
                         <button id="btnSelectAllDistricts" class="btn btn-green"><i class="fa-solid fa-check fa-ico"></i>Pilih Semua</button>
                     </div>
                     <div id="districtGrid" style="display: flex; gap: 10px; flex-wrap: wrap;"></div>
                 </div>
 
-                <div id="excelResultsContainer" style="display: none; margin-top: 20px; background: white; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                        <p style="margin: 0; font-size: 1.1rem;"><strong id="excelRowCount" style="color: #2563eb; font-size: 1.2rem;">0</strong> rekod dipaparkan untuk anda.</p>
-                        <button id="btnSaveToBasket" class="btn btn-blue" style="font-size: 1rem; padding: 10px 20px;"><i class="fa-solid fa-basket-shopping fa-ico"></i>Simpan Ke Bakul</button>
+                <div id="excelResultsContainer" class="excel-panel" style="display: none; margin-top: 20px;">
+                    <div class="excel-results-head">
+                        <p><strong id="excelRowCount">0</strong> rekod dipaparkan untuk anda.</p>
+                        <button id="btnSaveToBasket" class="btn btn-blue"><i class="fa-solid fa-basket-shopping fa-ico"></i>Simpan Ke Bakul</button>
                     </div>
                     
-                    <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <div class="excel-table-wrap">
                         <table class="monthly-table" style="width: 100%; margin-top: 0;">
-                            <thead style="position: sticky; top: 0; background: #f1f5f9; z-index: 10;">
+                            <thead style="position: sticky; top: 0; z-index: 10;">
                                 <tr>
                                     <th><input type="checkbox" id="selectAllExcelRows" style="transform: scale(1.2);"></th>
                                     <th>Syarikat</th>
@@ -1377,6 +1387,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/plugins/monthSelect/index.js"></script>
     <script src="banks.js?v=20260714"></script>
-    <script src="app.js?v=20261210b"></script>
+    <script src="app.js?v=20261211a"></script>
 </body>
 </html>
