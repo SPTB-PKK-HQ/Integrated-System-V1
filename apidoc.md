@@ -278,7 +278,7 @@ Content-Type: text/plain;charset=utf-8
 #### B1. `getData` — Ambil permohonan (tetingkap semasa atau sejarah)
 
 * **Kaedah & Path:** `GET /exec?action=getData&role=<ROLE>&userName=<NAMA>&v=<VERSION>&w=<WINDOW>&months=<N>&refresh=<true|1>&from=<YYYY-MM>&to=<YYYY-MM>&slim=<0|1>&t=<timestamp>`
-* **Deskripsi:** Endpoint bacaan utama. Lalai memulangkan tetingkap 3 bulan terkini dari sisi pelayan. Jika `v` sama dengan versi pelayan dan `w` sama dengan `windowStart`, memulangkan `cached:true`. Jika `from` dan `to` dibekalkan, mod sejarah diaktifkan (bacaan terus hamparan, tiada cache tetingkap). Sejak V7.10.0, bulan permohonan dikira dari `tarikh_masuk_sheet` (AE) dengan fallback `start_date` (H); mod sejarah membaca tab aktif **dan** semua tab tahun (`2026`, `2027`, ...) dalam julat.
+* **Deskripsi:** Endpoint bacaan utama. Lalai memulangkan tetingkap 3 bulan terkini dari sisi pelayan. Jika `v` sama dengan versi pelayan dan `w` sama dengan `windowStart`, memulangkan `cached:true`. Jika `from` dan `to` dibekalkan, mod sejarah diaktifkan (bacaan terus hamparan, tiada cache tetingkap). Sejak V7.10.1, tetingkap semasa disaring ikut `tarikh_masuk_sheet` (AE); mod sejarah menapis ikut `start_date` (H) dengan fallback AE, dan membaca tab aktif **serta semua tab tahun** (`2026`, `2027`, ...).
 * **Parameter:** `role` (cth `PENGESYOR`), `userName` (nama paparan penuh), `v` (versi klien), `w` (windowStart klien `YYYY-MM-DD`), `months` (lalai `3`), `refresh` (paksa baca hamparan), `from`/`to` (`YYYY-MM`), `slim` (`1` = mod sejarah memulangkan `borang_json` ringan untuk widget dashboard sahaja; medan dokumen/personel dipilih, signature/cop/gambar base64 dibuang).
 * **Response Success — data baharu:**
 
@@ -377,7 +377,7 @@ Content-Type: text/plain;charset=utf-8
 #### B3. `getDashboardStats` — Agregat papan pemuka
 
 * **Kaedah & Path:** `GET /exec?action=getDashboardStats&role=<ROLE>&userName=<NAMA>`
-* **Deskripsi:** Agregat ringan (<50KB) mengikut bulan/tahun: jumlah, lulus, tolak, menunggu, sokong, tidak sokong, metrik PKA, taburan jenis dan alasan, statistik pengesyor/pelulus (pandangan admin). Cache 1 jam berkunci versi data. Sejak V7.10.0, agregat membaca **tab aktif + semua tab tahun** (`2026`, `2027`, ...) supaya jumlah tahunan penuh termasuk rekod yang telah diarkib; bulan setiap rekod dikira dari `tarikh_masuk_sheet` (AE) dengan fallback `start_date` (H). Kolum `borang_json` (AC) tidak dibaca demi kelajuan.
+* **Deskripsi:** Agregat ringan (<50KB) mengikut bulan/tahun: jumlah, lulus, tolak, menunggu, sokong, tidak sokong, metrik PKA, taburan jenis dan alasan, statistik pengesyor/pelulus (pandangan admin). Cache 1 jam berkunci versi data. Sejak V7.10.0, agregat membaca **tab aktif + semua tab tahun** (`2026`, `2027`, ...) supaya jumlah tahunan penuh termasuk rekod yang telah diarkib; bulan setiap rekod dikira dari `start_date` (H) dengan fallback `tarikh_masuk_sheet` (AE). Kolum `borang_json` (AC) tidak dibaca demi kelajuan.
 * **Response Success:**
 
 ```json

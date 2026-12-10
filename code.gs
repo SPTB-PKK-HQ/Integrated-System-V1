@@ -649,13 +649,16 @@ function isFileAllowed_(fileId) {
 // === CACHE CONFIG ===
 const APP_DATA_CACHE_KEY = 'STB_APP_DATA_V3';
 const APP_DATA_VERSION_KEY = 'STB_APP_DATA_VERSION';
+// V7.10.1: Suffix skema cache - memaksa klien memuat semula data selepas
+// perubahan logik tarikh tanpa menukar nama Script Property.
+const APP_DATA_SCHEMA_SUFFIX = '_V7101';
 const APP_DATA_CACHE_TTL = 600; // 10 minit
 
 // V6.14.0: Cache masa untuk dashboard admin/PKA (tidak ikut version).
 // 5 minit: cukup segar untuk dashboard agregat, tetapi tidak scan 6k baris
 // pada setiap loading selepas ada tulis.
-const DASHBOARD_ADMIN_TIME_CACHE_KEY = 'STB_DASH_STATS_ADMIN_TIME';
-const DASHBOARD_PKA_TIME_CACHE_KEY = 'STB_DASH_STATS_PKA_TIME';
+const DASHBOARD_ADMIN_TIME_CACHE_KEY = 'STB_DASH_STATS_ADMIN_TIME_V7101';
+const DASHBOARD_PKA_TIME_CACHE_KEY = 'STB_DASH_STATS_PKA_TIME_V7101';
 const DASHBOARD_TIME_CACHE_TTL = 300; // 5 minit
 const DASHBOARD_TIME_CACHE_MS = 5 * 60 * 1000;
 
@@ -663,7 +666,7 @@ const DASHBOARD_TIME_CACHE_MS = 5 * 60 * 1000;
 // Data JSON ~7.4MB dimampatkan gzip + base64 dan dipecah kepada beberapa chunk.
 // CHUNK 45KB: selamat di bawah had 100KB per entry dalam kedua-dua kiraan
 // (bait UTF-8 DAN unit UTF-16 - 90KB sebelumnya melebihi had jika dikira sebagai string UTF-16).
-const APP_DATA_CHUNK_PREFIX = 'STB_APP_DATA_CHUNK_';
+const APP_DATA_CHUNK_PREFIX = 'STB_APP_DATA_CHUNK_V7101_';
 const APP_DATA_CHUNK_COUNT_KEY = APP_DATA_CHUNK_PREFIX + 'COUNT';
 const APP_DATA_CHUNK_LIMIT = 45000; // 45KB per chunk (selamat di bawah 100KB/key)
 const APP_DATA_CHUNK_TTL = 600; // 10 minit
@@ -679,8 +682,8 @@ const APP_DATA_REBUILD_TTL = 90;
 const DEFAULT_MONTHS_WINDOW = 3;
 
 // V7.10.0: Storan 2027
-// AE (31) = tarikh_masuk_sheet. Bulan permohonan dikira dari tarikh rekod
-// masuk ke sheet, bukan start_date. Rekod lama tanpa AE fallback start_date.
+// AE (31) = tarikh_masuk_sheet - medan tambahan (rujukan/arkib). Kiraan
+// dashboard bulanan kekal ikut start_date (H); rekod belum syor fallback AE.
 const TARIKH_MASUK_COLUMN = 31; // AE
 const ARCHIVE_RETENTION_MONTHS = 3; // kes selesai kekal di tab aktif untuk undo
 
@@ -2252,7 +2255,8 @@ function handleInsertNewRecord(data, sheet, shouldCreateFolder) {
     
     // Susunan kolum: A-O (1-15) | P-Q (16-17) | R-X (18-24) | Y-AB (25-28) |
     // AC (29) BORANG JSON | AD (30) legasi | AE (31) TARIKH MASUK SHEET | AF (32) ULASAN SPI
-    // V7.10.0: AE ialah sumber rasmi bulan permohonan (bukan start_date).
+    // V7.10.0: AE ialah tarikh rekod masuk sheet (medan tambahan; asas arkib
+    // tahun dan tab bulanan maya). Kiraan dashboard kekal ikut start_date (H).
     const newRow = [
       // A-O (Kolum 1-15)
       data.syarikat||"", data.cidb||"", data.gred||"", data.jenis||"", 
@@ -2281,7 +2285,7 @@ function handleInsertNewRecord(data, sheet, shouldCreateFolder) {
       data.borang_json||"",
       // AD (Kolum 30) - legasi (jadual WhatsApp dibuang; slot dikekalkan supaya lajur AE/AF tidak bergeser)
       "",
-      // AE (Kolum 31) - TARIKH MASUK SHEET (sumber bulan permohonan)
+      // AE (Kolum 31) - TARIKH MASUK SHEET (medan tambahan; rujukan/arkib)
       getTodayLocalDate_(),
       // AF (Kolum 32) - ulasan SPI
       ""
@@ -3615,7 +3619,8 @@ function handleBackfillTarikhMasuk(data) {
 // =========================================================================
 // V6.10.0: WINDOW BULAN SEMASA (SERVER-SIDE)
 // Only data N bulan terkini dimuat secara lalai; bulan lama atas permintaan.
-// V7.10.0: Tarikh utama = tarikh masuk sheet (AE), fallback start_date (H).
+// V7.10.0: Tetingkap data semasa guna tarikh masuk sheet (AE), fallback
+// start_date (H). Agregat dashboard dan mod sejarah guna start_date.
 // =========================================================================
 
 function formatYYYYMMDD(d) {
@@ -3666,8 +3671,16 @@ function getTodayLocalDate_() {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-// Tarikh bulan untuk rekod: AE diutamakan, fallback start_date (H).
+// Tarikh bulan untuk rekod: start_date (H) diutamakan, fallback AE.
+// AE hanya untuk rekod lama tanpa start_date.
 function getRecordDateKey_(item) {
+  if (!item) return '';
+  return formatDateKey_(item.start_date) || formatDateKey_(item.tarikh_masuk_sheet);
+}
+
+// Kunci tarikh untuk tetingkap data semasa: AE diutamakan supaya rekod baru
+// masuk kekal dalam window walaupun start_date lama.
+function getWindowDateKey_(item) {
   if (!item) return '';
   return formatDateKey_(item.tarikh_masuk_sheet) || formatDateKey_(item.start_date);
 }
@@ -3702,18 +3715,15 @@ function getAllYearSheets_() {
   return ss.getSheets().filter(function (s) { return /^\d{4}$/.test(s.getName()); });
 }
 
-// Tab aktif + tab tahun yang bertindih dengan julat tarikh.
+// Tab aktif + SEMUA tab tahun. Mod sejarah menapis ikut start_date (H),
+// manakala arkib disusun ikut AE - jadi semua tab tahun perlu dibaca supaya
+// rekod tidak tercicir walaupun tahun tab berbeza dengan tahun start_date.
 function getSheetsForDateRange_(fromDate, toDate) {
   const sheets = [];
   const active = getMainSheet();
   if (active) sheets.push({ sheet: active, archived: false });
-  const fromYear = parseInt(String(fromDate || '').substring(0, 4), 10);
-  const toYear = parseInt(String(toDate || '').substring(0, 4), 10);
   getAllYearSheets_().forEach(function (s) {
-    const y = parseInt(s.getName(), 10);
-    if (!isNaN(y) && !isNaN(fromYear) && !isNaN(toYear) && y >= fromYear && y <= toYear) {
-      sheets.push({ sheet: s, archived: true });
-    }
+    sheets.push({ sheet: s, archived: true });
   });
   return sheets;
 }
@@ -3786,8 +3796,8 @@ function getArchiveSheetForYear_(year, headerValues) {
 }
 
 // Baca baris dashboard secara ringan: A:Z (26 kolum) + AE sahaja.
-// Kolum AC (borang_json base64) TIDAK dibaca. row[7] ditimpa dengan tarikh
-// masuk (AE) supaya semua agregat bulanan ikut tarikh masuk.
+// Kolum AC (borang_json base64) TIDAK dibaca. row[7] kekal start_date (H);
+// AE hanya fallback jika start_date kosong.
 function readDashboardSheetRows_(sheet) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
@@ -3799,7 +3809,7 @@ function readDashboardSheetRows_(sheet) {
     const r = values[i];
     if (!r[0] || String(r[0]).trim() === '') continue;
     const aeKey = hasAe ? formatDateKey_(aeValues[i][0]) : '';
-    r[7] = aeKey || formatDateKey_(r[7]);
+    r[7] = formatDateKey_(r[7]) || aeKey;
     rows.push(r);
   }
   return rows;
@@ -3834,19 +3844,23 @@ function monthEndDate(monthKey) {
   return monthKey + '-' + String(last).padStart(2, '0');
 }
 
-// Filter window: tarikh masuk (AE, fallback start_date) >= windowStart ATAU
-// rekod belum selesai (tarikh_lulus kosong) - supaya kerja tergantung tidak hilang.
+// Filter window: tarikh masuk (AE, fallback start_date), tarikh syor atau
+// tarikh lulus >= windowStart ATAU rekod belum selesai - supaya kerja
+// tergantung dan rekod yang baru diproses tidak hilang.
 function filterRowsByWindow(rows, windowStart) {
   if (!windowStart) return rows;
   return rows.filter(r => {
     if (!r.tarikh_lulus || String(r.tarikh_lulus).trim() === '') return true;
-    const sd = getRecordDateKey_(r);
-    return sd >= windowStart;
+    const sd = getWindowDateKey_(r);
+    const sy = formatDateKey_(r.tarikh_syor);
+    const tl = formatDateKey_(r.tarikh_lulus);
+    return sd >= windowStart || sy >= windowStart || tl >= windowStart;
   });
 }
 
-// Filter julat bulan (mod sejarah): tarikh masuk (AE, fallback start_date)
-// dalam [from-01, to-last-day]. Perbandingan string YYYY-MM-DD selamat.
+// Filter julat bulan (mod sejarah): start_date (H) dalam [from-01, to-last-day];
+// AE fallback untuk rekod lama tanpa start_date.
+// Perbandingan string YYYY-MM-DD selamat.
 function filterRowsByMonthRange(rows, fromKey, toKey) {
   if (!fromKey || !toKey) return rows;
   const fromDate = monthStartDate(fromKey);
@@ -3870,35 +3884,38 @@ function readSheetColumnValues_(sheet, column, lastRow) {
   return sheet.getRange(2, column, total, 1).getDisplayValues();
 }
 
-// Baris aktif untuk window semasa: tarikh masuk (AE, fallback H) >= windowStart
-// ATAU belum lulus. AE diutamakan; rekod lama tanpa AE guna start_date.
+// Baris aktif untuk window semasa: tarikh masuk (AE, fallback H), tarikh syor
+// atau tarikh lulus >= windowStart, ATAU rekod belum selesai. Ini memastikan
+// rekod lama yang baru diproses kekal dalam tetingkap data harian.
 function getWindowRowNumbers_(sheet, windowStart) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
   const masukDates = readDateColumnKeys_(sheet, TARIKH_MASUK_COLUMN, lastRow); // AE
   const startDates = readDateColumnKeys_(sheet, 8, lastRow);   // H (fallback)
-  const tarikhLulus = readSheetColumnValues_(sheet, 25, lastRow); // Y
+  const syorDates = readDateColumnKeys_(sheet, 15, lastRow);   // O
+  const tarikhLulus = readDateColumnKeys_(sheet, 25, lastRow); // Y
   const syarikat = readSheetColumnValues_(sheet, 1, lastRow);     // A
   const rowNumbers = [];
   for (let i = 0; i < startDates.length; i++) {
     // Langkau baris kosong (sisa arkib) - elak baca ribuan baris kosong.
     if (!String(syarikat[i][0] || '').trim()) continue;
     const sd = masukDates[i] || startDates[i] || '';
-    const tl = String(tarikhLulus[i][0] || '').trim();
-    if (!windowStart || !tl || sd >= windowStart) rowNumbers.push(i + 2);
+    const sy = syorDates[i] || '';
+    const tl = tarikhLulus[i] || '';
+    if (!windowStart || !tl || sd >= windowStart || sy >= windowStart || tl >= windowStart) rowNumbers.push(i + 2);
   }
   return rowNumbers;
 }
 
-// Baris untuk mod sejarah: tarikh masuk (AE, fallback H) dalam julat bulan.
+// Baris untuk mod sejarah: start_date (H) dalam julat bulan, fallback AE.
 function getMonthRangeRowNumbers_(sheet, fromDate, toDate) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
   const masukDates = readDateColumnKeys_(sheet, TARIKH_MASUK_COLUMN, lastRow); // AE
-  const startDates = readDateColumnKeys_(sheet, 8, lastRow); // H (fallback)
+  const startDates = readDateColumnKeys_(sheet, 8, lastRow); // H
   const rowNumbers = [];
   for (let i = 0; i < startDates.length; i++) {
-    const sd = masukDates[i] || startDates[i] || '';
+    const sd = startDates[i] || masukDates[i] || '';
     if (sd >= fromDate && sd <= toDate) rowNumbers.push(i + 2);
   }
   return rowNumbers;
@@ -4146,13 +4163,13 @@ function readChunkedAppDataCache(version, windowStart) {
 }
 
 // V6.10.0: getApplicationsData dengan window bulan semasa (months, lalai 3).
-// - from/to dihantar -> mod sejarah: filter start_date dalam julat bulan sahaja.
-// - months=N (atau tiada) -> window server-side: start_date >= windowStart ATAU rekod
-//   belum selesai (tarikh_lulus kosong). Filter bulan server-side SEBELUM role filter.
+// - from/to dihantar -> mod sejarah: filter start_date (H) dalam julat bulan.
+// - months=N (atau tiada) -> window server-side: AE/H, tarikh syor atau tarikh
+//   lulus >= windowStart, ATAU rekod belum selesai. Filter sebelum role filter.
 // - cache chunked ikut window (key: <version>_<windowStart>); data lama SKIP cache.
 function getApplicationsData(role, userName, clientVersion, forceRefresh, clientWindowStart, months, from, to, slim) {
   const props = PropertiesService.getScriptProperties();
-  const currentVersion = props.getProperty(APP_DATA_VERSION_KEY) || '0';
+  const currentVersion = (props.getProperty(APP_DATA_VERSION_KEY) || '0') + APP_DATA_SCHEMA_SUFFIX;
 
   // ======================
   // V6.10.0: MOD SEJARAH (from/to) - tiada version check, tiada cache window.
@@ -4163,8 +4180,9 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
     const tRead = Date.now();
     const fromDate = monthStartDate(fromKey.key);
     const toDate = monthEndDate(toKey.key);
-    // V7.10.0: Mod sejarah membaca tab aktif + SEMUA tab tahun dalam julat.
-    // Ini memastikan rekod yang sudah diarkibkan masih muncul dalam sejarah.
+    // V7.10.1: Mod sejarah menapis ikut start_date (H) dan membaca tab aktif
+    // + SEMUA tab tahun. Arkib disusun ikut AE, jadi semua tab perlu dibaca
+    // supaya rekod tidak tercicir walaupun tahun tab berbeza.
     const sheetEntries = getSheetsForDateRange_(fromDate, toDate);
     let rangeRows = [];
     sheetEntries.forEach(function (entry) {
@@ -4345,8 +4363,9 @@ function slimApplicationForDashboard_(item) {
 
 // =========================================================================
 // V6.10.0: GETDASHBOARDSTATS - Agregat kecil untuk dashboard
-// V7.10.0: Baca tab aktif + semua tab tahun. Kiraan bulan ikut tarikh masuk
-// sheet (AE), fallback start_date. Output <50KB walaupun 20k rekod.
+// V7.10.0: Baca tab aktif + semua tab tahun (arkib).
+// V7.10.1: Kiraan bulan ikut start_date (H) seperti formula asal; AE hanya
+// fallback untuk rekod tanpa start_date. Output <50KB walaupun 20k rekod.
 // Cache: ScriptCache (bawah 100KB) - bukan DocumentCache/Chunked.
 // Status: tiada tarikh_lulus = menunggu; tarikh_lulus + kelulusan LULUS = lulus;
 //         tarikh_lulus + TOLAK/SIASAT = tolak; tarikh_lulus tanpa kelulusan = menunggu.
@@ -4354,11 +4373,11 @@ function slimApplicationForDashboard_(item) {
 function getDashboardStats(role, userName) {
   try {
     const props = PropertiesService.getScriptProperties();
-    const currentVersion = props.getProperty(APP_DATA_VERSION_KEY) || '0';
+    const currentVersion = (props.getProperty(APP_DATA_VERSION_KEY) || '0') + APP_DATA_SCHEMA_SUFFIX;
     const roleNorm = normalizeRoleKey(role || '');
     const userKey = (roleNorm === 'PENGESYOR' || roleNorm === 'PELULUS') ? String(userName || '').toUpperCase().trim() : '';
     const cache = CacheService.getScriptCache();
-    const cacheKey = 'STB_DASH_STATS_' + currentVersion + '_' + roleNorm + '_' + userKey;
+    const cacheKey = 'STB_DASH_STATS_V7101_' + currentVersion + '_' + roleNorm + '_' + userKey;
     const cached = cache.get(cacheKey);
     if (cached) {
       try { return createJSONOutput(JSON.parse(cached)); } catch (e) {}
@@ -4392,7 +4411,7 @@ function getDashboardStats(role, userName) {
 
     // V7.10.0: Dashboard = tab aktif + SEMUA tab tahun (arkib).
     // Baca ringan A:Z + AE sahaja (tanpa borang_json AC) supaya agregat
-    // bertahun-tahun kekal laju. row[7] ditimpa dengan tarikh masuk (AE).
+    // bertahun-tahun kekal laju. row[7] kekal start_date (H); AE fallback.
     const tRead = Date.now();
     const data = [];
     const dashboardSheets = [activeSheet].concat(

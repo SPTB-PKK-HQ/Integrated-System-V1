@@ -243,10 +243,10 @@ flowchart TD
 ### 4.2 Kitaran Cache dan Tetingkap Data
 
 1. **Tulis:** `doPost` mengunci, menulis ke Sheets, menulis `APP_DATA_VERSION_KEY++`, membuang cache chunked dan cache pengguna berkaitan.
-2. **Baca Semasa:** `getData` tanpa `from/to` menggunakan tetingkap pelayan 3 bulan (`DEFAULT_MONTHS_WINDOW`). Semakan versi + `windowStart` menentukan `cached:true` atau data baharu.
+2. **Baca Semasa:** `getData` tanpa `from/to` menggunakan tetingkap pelayan 3 bulan (`DEFAULT_MONTHS_WINDOW`), termasuk rekod yang baru disyor/diluluskan dan rekod belum selesai. Semakan versi + `windowStart` menentukan `cached:true` atau data baharu.
 3. **Cache Chunked:** Data JSON dimampatkan gzip+base64, dipecah 45KB setiap chunk (`STB_APP_DATA_CHUNK_*`, TTL 10 minit). Had selamat di bawah 100KB setiap kunci DocumentCache.
 4. **Kunci Bina Semula:** Jika cache tamat dan banyak permintaan serentak, hanya satu eksekusi membaca hamparan; lain menerima `rebuilding:true` dan mencuba semula selepas 5–8 saat (maksimum 3 cubaan, pemasa tunggal).
-5. **Mod Sejarah:** `from/to` (YYYY-MM) memintas cache tetingkap dan membaca hamparan terus dengan tapisan peranan.
+5. **Mod Sejarah:** `from/to` (YYYY-MM) memintas cache tetingkap dan membaca hamparan terus dengan tapisan peranan. Bulan ditapis ikut `start_date` (H) dengan fallback AE; tab aktif dan semua tab tahun dibaca.
 6. **Baca Separa (V6.14.0):** `getData` membaca kolum H/Y dahulu untuk mengenal pasti baris aktif, kemudian hanya baris tersebut (bukan 6k baris penuh). `getDashboardStats` membaca kolum M/Z/I mengikut peranan. Log `[PERF]` merekod bilangan baris dan masa baca dalam Apps Script Executions.
 7. **Cache Masa Dashboard (V6.14.0):** Dashboard ADMIN/KETUA SEKSYEN/PENGARAH dan PKA menggunakan cache masa 5 minit yang tidak terikat pada `APP_DATA_VERSION_KEY`; ini mengelakkan imbasan penuh selepas setiap tulis. Butang **Refresh Data** membersihkan cache masa ini. Dashboard Pengesyor/Pelulus masih menggunakan cache versi + bacaan separa mengikut nama.
 8. **Payload Dashboard Ringan + Dedupe (V6.14.0):** `getData` mod sejarah menerima `slim=1`; `borang_json` dikurangkan kepada medan dokumen/personel yang digunakan widget dashboard sahaja (signature/cop/gambar base64 dibuang). Frontend juga berkongsi permintaan `getDashboardStats`/`loadDashboardPeriodData` yang serentak dan tidak lagi mencetus auto-refresh dashboard serta-merta selepas initial load.
@@ -258,13 +258,16 @@ Mulai 2027, satu tab aktif menyimpan semua kerja yang belum selesai. Rekod yang 
 | Komponen | Nama | Peranan |
 |---|---|---|
 | Tab aktif | `AKTIF` (fallback `Sheet1`) | Satu-satunya tab tulis. Insert, edit, undo dan padam kekal di sini. |
-| Tarikh utama | `AE` = `tarikh_masuk_sheet` | Bulan permohonan. Rekod lama tanpa AE fallback ke `start_date` (H). |
+| Tarikh permohonan | `start_date` (H) | Kiraan bulanan/tahunan dashboard dan tapisan sejarah. |
+| Tarikh masuk sheet | `tarikh_masuk_sheet` (AE) | Medan tambahan (rujukan/arkib tahun dan tab bulanan maya). Fallback kiraan jika H kosong. |
 | Tab tahun | `2026`, `2027`, ... | Arkib rekod selesai. Nama tepat 4 digit. |
 | Tab bulanan maya | `Jan27` … `Dis27` | Formula `FILTER`/`VSTACK` baca tab tahun + tab aktif. Baca sahaja; edit dalam aplikasi. |
 | Ringkasan | `RINGKASAN` | COUNTIFS bulanan/tahunan merentas tab aktif + semua tab tahun. |
 | Trigger arkib | `archiveCompletedRecords` | 1 haribulan, 01:00 (timezone projek). Boleh juga dijalankan manual oleh ADMIN. |
 
 Aliran arkib: baca calon (Y diisi, Y lebih lama daripada cutoff) → salin A:AF ke tab tahun → sahkan A/B/AE/Y → kosongkan baris sumber. Kunci identiti `syarikat|CIDB|tarikh masuk|tarikh lulus` menjadikan proses idempotent jika arkib terhenti separuh jalan. Rekod belum selesai (Y kosong) tidak pernah dipindahkan, jadi kerja tergantung kekal boleh diakses dalam tetingkap semasa walaupun umurnya melebihi 3 bulan.
+
+> **Nota (V7.10.1):** Tab bulanan maya dan `RINGKASAN` kekal mengikut AE (`tarikh_masuk_sheet`). Kad dan analisis dashboard utama (bulanan/tahunan) mengikut `start_date` (H) dengan fallback AE; paparan Harian mengikut tarikh syor/lulus (rekod belum syor: tarikh masuk sheet). Perbezaan ini disengajakan.
 
 `setup2027Storage` (butang **Sediakan Tab 2027**) mencipta tab tahun `2027`, 12 tab bulanan, `RINGKASAN`, mengisi AE untuk rekod lama, dan memasang trigger. Untuk cutover 2026, admin menetapkan **Simpan rekod selesai (bulan) = 0** supaya semua rekod selesai 2026 dipindahkan ke tab `2026`.
 
@@ -289,7 +292,7 @@ Aliran arkib: baca calon (Y diisi, Y lebih lama daripada cutoff) → salin A:AF 
 
 ### 4.4 Skema Lajur Hamparan (Ringkas)
 
-A `syarikat`, B `cidb`, C `gred`, D `jenis`, E `negeri`, F `tarikh_surat_terdahulu`, G `tatatertib`, H `start_date`, I `syor_lawatan`, J `date_submit`, K `pautan`, L `justifikasi`, M `pengesyor`, N `syor_status`, O `tarikh_syor`, P `status_hantar_spi`, Q `tarikh_hantar_spi`, R `lawatan_tarikh`, S `lawatan_submit_sptb`, T `lawatan_syor`, U `alamat_perniagaan`, V `jenis_konsultansi`, W `alasan`, X `kelulusan`, Y `tarikh_lulus`, Z `pelulus`, AA `ubah_maklumat`, AB `ubah_gred`, AC `borang_json`, AD `(legasi — jadual WhatsApp dibuang, slot dikekalkan untuk keserasian snapshot)`, AE `tarikh_masuk_sheet` (bulan permohonan; fallback H untuk rekod lama), AF `ulasan_spi`.
+A `syarikat`, B `cidb`, C `gred`, D `jenis`, E `negeri`, F `tarikh_surat_terdahulu`, G `tatatertib`, H `start_date`, I `syor_lawatan`, J `date_submit`, K `pautan`, L `justifikasi`, M `pengesyor`, N `syor_status`, O `tarikh_syor`, P `status_hantar_spi`, Q `tarikh_hantar_spi`, R `lawatan_tarikh`, S `lawatan_submit_sptb`, T `lawatan_syor`, U `alamat_perniagaan`, V `jenis_konsultansi`, W `alasan`, X `kelulusan`, Y `tarikh_lulus`, Z `pelulus`, AA `ubah_maklumat`, AB `ubah_gred`, AC `borang_json`, AD `(legasi — jadual WhatsApp dibuang, slot dikekalkan untuk keserasian snapshot)`, AE `tarikh_masuk_sheet` (medan tambahan; asas arkib/tab bulanan, fallback kiraan jika H kosong), AF `ulasan_spi`.
 
 ### 4.5 Aliran Keputusan Permohonan (Pengesyor → Pelulus)
 
