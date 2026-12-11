@@ -1,14 +1,14 @@
 {
   "id": "./",
-  "name": "Sistem Bersepadu SPTB (HQ)",
-  "short_name": "SPTB HQ",
-  "description": "Sistem Bersepadu SPTB (HQ) - Pusat Khidmat Kontraktor, KUSKOP",
+  "name": "Sistem Bersepadu STB (HQ)",
+  "short_name": "STB HQ",
+  "description": "Sistem Bersepadu STB (HQ) - Pusat Khidmat Kontraktor, KUSKOP",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#FFFFFF",
-  "theme_color": "#0B1632",
+  "theme_color": "#0C2560",
   "lang": "ms",
   "categories": ["business", "productivity"],
   "icons": [

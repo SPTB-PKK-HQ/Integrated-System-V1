@@ -993,10 +993,9 @@ async function handleCredentialResponse(response) {
       // Update maklumat profil pengguna
       if (userBadge) {
     const pic = currentUser.picture;
-    const jataImg = `<img class="jata-badge-img" src="jata.svg" alt="Jata Negara">`;
     userBadge.innerHTML = pic
-      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer"> ${currentUser.name} (${currentUser.role}) ${jataImg}`
-      : `<i class="fa-solid fa-user fa-ico"></i>${currentUser.name} (${currentUser.role}) ${jataImg}`;
+      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer"> ${currentUser.name} (${currentUser.role})`
+      : `<i class="fa-solid fa-user fa-ico"></i>${currentUser.name} (${currentUser.role})`;
     userBadge.title = "Buka Portal YouTube";
     userBadge.style.cursor = "pointer";
     userBadge.onclick = function() {
@@ -5439,7 +5438,7 @@ async function handleCredentialResponse(response) {
 *Tarikh Lawatan:* ${lawatanTarikh || '-'}
 *Syor SPI:* ${lawatanSyor || '-'}
 
-Sila semak sistem SPTB untuk tindakan selanjutnya.`)}`;
+Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
               const confirmed = await showWhatsAppConfirmModal(waUrl, item.syarikat, item.pengesyor);
               if (confirmed) {
                 await CustomAppModal.alert(`Data berjaya disimpan. WhatsApp dibuka untuk menghubungi ${item.pengesyor}.`, 'Berjaya', 'success');
@@ -13799,8 +13798,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     // KEMASKINI: Pastikan fungsi klik YouTube dipasang setiap kali UI dimuatkan (termasuk selepas refresh)
     const pic = currentUser.picture;
     userBadge.innerHTML = pic
-      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer"> ${currentUser.name} (${currentUser.role}) <img class="jata-badge-img" src="jata.svg" alt="Jata Negara">`
-      : `<i class="fa-solid fa-user fa-ico"></i>${currentUser.name} (${currentUser.role}) <img class="jata-badge-img" src="jata.svg" alt="Jata Negara">`;
+      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer"> ${currentUser.name} (${currentUser.role})`
+      : `<i class="fa-solid fa-user fa-ico"></i>${currentUser.name} (${currentUser.role})`;
     userBadge.title = "Buka Portal YouTube";
     userBadge.style.cursor = "pointer";
     userBadge.onclick = function() {
