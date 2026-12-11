@@ -203,27 +203,29 @@
     <!-- APP CONTAINER -->
     <div id="app-container" style="display:none;">
 
-        <!-- MOBILE HEADER -->
-        <div class="mobile-header">
-            <button id="mobileMenuBtn"><i class="fa-solid fa-bars fa-ico"></i>MENU</button>
-        </div>
-
-        <!-- MENU OVERLAY -->
+        <!-- MENU OVERLAY (mudah alih) -->
         <div id="menuOverlay" class="menu-overlay"></div>
 
         <div class="app-header-shell no-print">
-            <!-- EXECUTIVE NAVBAR: jenama | utiliti | profil | jam & log keluar -->
+            <!-- HEADER PUTIH: jenama KUSKOP | utiliti | profil | jam & log keluar -->
             <header id="execNavbar" class="app-header">
                 <div class="app-brand">
-                    <img src="icon.png" alt="Logo SPTB" class="app-brand-logo">
+                    <span class="app-brand-kuskop">
+                        <img src="jata.svg" alt="Jata Negara" class="app-brand-jata">
+                        <span class="app-brand-kuskop-text">
+                            <span class="app-brand-kuskop-name">KUSKOP</span>
+                            <span class="app-brand-kuskop-sub">Kementerian Pembangunan<br>Usahawan dan Koperasi</span>
+                        </span>
+                    </span>
+                    <span class="app-brand-divider" aria-hidden="true"></span>
                     <span class="app-brand-text">
-                        <span class="app-brand-title"><span class="app-brand-long">Sistem Bersepadu </span>SPTB <em>(HQ)</em></span>
-                        <span class="app-brand-sub">KUSKOP &middot; Pusat Khidmat Kontraktor</span>
+                        <span class="app-brand-title">Sistem Pengurusan Permohonan <em>SPTB</em><span class="app-brand-hq">(HQ)</span></span>
+                        <span class="app-brand-sub">Pusat Khidmat Kontraktor &middot; Kementerian Pembangunan Usahawan dan Koperasi</span>
                     </span>
                 </div>
                 <div class="exec-nav-left top-btn-group">
-                    <button id="btnQueueSPI" class="exec-link" title="Queue SPI"><i class="fa-solid fa-clipboard-list fa-ico"></i>SPI</button>
-                    <button id="btnRefreshData" class="exec-link" title="Refresh Data"><i class="fa-solid fa-rotate-right fa-ico"></i>Refresh</button>
+                    <button id="btnQueueSPI" class="exec-link" title="Queue SPI"><i class="fa-solid fa-clipboard-list fa-ico"></i><span>SPI</span></button>
+                    <button id="btnRefreshData" class="exec-link" title="Refresh Data"><i class="fa-solid fa-rotate-right fa-ico"></i><span>Refresh</span></button>
                 </div>
                 <div class="exec-nav-center">
                     <div class="exec-profile">
@@ -236,7 +238,16 @@
                 </div>
             </header>
 
-            <!-- NAVIGATION TABS (horizontal) -->
+            <!-- BUTANG MENU MUDAH ALIH (≤1024px) -->
+            <div class="mobile-header">
+                <button id="mobileMenuBtn" type="button" aria-expanded="false" aria-controls="tabs-container">
+                    <span class="mobile-menu-icon"><i class="fa-solid fa-bars"></i></span>
+                    <span class="mobile-menu-label">Menu Navigasi</span>
+                    <i class="fa-solid fa-chevron-down mobile-menu-chevron"></i>
+                </button>
+            </div>
+
+            <!-- NAVIGATION TABS: bar navy bertengah pada desktop, dropdown pada mudah alih -->
             <div class="tabs app-nav no-print" id="tabs-container">
                 <button class="tab-btn" data-target="dashboard"><span class="tab-icon"><i class="fa-solid fa-chart-column"></i></span><span class="tab-text">Dashboard</span></button>
                 <button class="tab-btn" data-target="tab-tapisan"><span class="tab-icon"><i class="fa-solid fa-file-lines"></i></span><span class="tab-text">Tapisan Excel</span></button>
@@ -564,23 +575,102 @@
                         </div>
                     </div>
                 </div>
-                <div class="card">
-                    <div class="dashboard-header"><h2><i class="fa-solid fa-chart-column"></i>Dashboard Analisis Permohonan</h2><div class="dashboard-filter"><label>Tempoh:</label><select id="dashboardPeriod"><option value="daily">Harian</option><option value="monthly">Bulanan</option><option value="yearly">Tahunan</option></select><select id="dashboardYear"><option value="">Semua Tahun</option></select><select id="dashboardMonth" style="display: none;"><option value="01">Januari</option><option value="02">Februari</option><option value="03">Mac</option><option value="04">April</option><option value="05">Mei</option><option value="06">Jun</option><option value="07">Julai</option><option value="08">Ogos</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Disember</option></select>                <select id="dashboardDay" style="display: none;"></select><button id="btnDashboardCsv" class="btn" style="background-color: #10b981; color: white;"><i class="fa-solid fa-download fa-ico"></i>Muat Turun CSV</button><button id="btnLaporanHarian" class="btn" style="background-color: #f59e0b; color: white; display: none;"><i class="fa-solid fa-file-lines fa-ico"></i>Papar Laporan Harian</button></div></div>
-                    <div id="dashboardUserInfo" style="background: #f0f9ff; padding: 10px; border-radius: 8px; margin-bottom: 15px; border-left: 4px solid #2563eb;"><p style="margin: 0; font-weight: 600; color: #1e40af;"><i class="fa-solid fa-user fa-ico"></i>Anda melihat dashboard sebagai: <span id="dashboardUserRole">Pengesyor</span></p><p style="margin: 5px 0 0 0; font-size: 0.9rem; color: #64748b;"><span id="dashboardUserSpecificInfo">Statistik berdasarkan syor anda (SOKONG/TIDAK DISOKONG)</span></p></div>
-                    <div class="dashboard-stats"><div class="stat-card" id="card_total"><div class="stat-value" id="total-count">0</div><div class="stat-label" id="label-total">JUMLAH</div></div><div class="stat-card" id="card_success"><div class="stat-value" id="success-count">0</div><div class="stat-label" id="label-success">-</div></div><div class="stat-card" id="card_reject"><div class="stat-value" id="reject-count">0</div><div class="stat-label" id="label-reject">-</div></div><div class="stat-card" id="card_status"><div class="stat-value" id="process-count">0</div><div class="stat-label" id="label-status">-</div></div><div class="stat-card" id="card-incomplete-doc" style="border-top-color:#f97316; cursor:pointer;" title="Klik untuk lihat senarai permohonan"><div class="stat-value" id="incomplete-doc-count">0</div><div class="stat-label">DOKUMEN TIDAK LENGKAP</div></div></div>
-                    <div class="dashboard-charts">
-                        <div class="chart-container" style="grid-column: span 2;"><div class="chart-title"><i class="fa-solid fa-chart-line fa-ico"></i>Trend Bulanan</div><div class="chart-canvas-container"><canvas id="chartMonthlyTrend"></canvas></div></div>
-                        <div class="chart-container"><div class="chart-title"><i class="fa-solid fa-chart-pie fa-ico"></i>Status</div><div class="chart-canvas-container"><canvas id="chartStatus"></canvas></div></div>
-                        <div class="chart-container" id="chartTypeDistContainer"><div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i>Taburan Jenis Permohonan</div><div class="chart-canvas-container"><canvas id="chartTypeDist"></canvas></div></div>
-                        <div class="chart-container" id="chartKonsultansiContainer"><div class="chart-title"><i class="fa-solid fa-phone fa-ico"></i>Taburan Jenis Konsultasi</div><div class="chart-canvas-container"><canvas id="chartKonsultansi"></canvas></div></div>
-                        <div class="chart-container" id="chartIncompleteDocContainer" style="display:none;"><div class="chart-title"><i class="fa-solid fa-file-lines fa-ico"></i>Top 5 Dokumen Tidak Lengkap</div><div class="chart-canvas-container"><canvas id="chartIncompleteDoc"></canvas></div></div>
-                        <div class="chart-container" id="chartReasonDistContainer" style="display: none;"><div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i>Taburan Alasan Penolakan</div><div class="chart-canvas-container"><canvas id="chartReasonDist"></canvas></div></div>
-                        <div class="chart-container" id="chartTypeMonthlyContainer" style="display: none;"><div class="chart-title"><i class="fa-solid fa-clipboard-list fa-ico"></i>Jenis Permohonan (Bulanan)</div><div class="chart-canvas-container"><canvas id="chartTypeMonthly"></canvas></div></div>
-                        <div class="chart-container" id="chartTypeYearlyContainer" style="display: none;"><div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i>Jenis Permohonan (Tahunan)</div><div class="chart-canvas-container"><canvas id="chartTypeYearly"></canvas></div></div>
-                        <div class="chart-container" id="reasonStatsContainer" style="display: none;"><div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i>Statistik Alasan Penolakan</div><div id="reasonAnalysis"><div class="reason-stats" id="reasonStats"></div></div></div>
-                        <div class="chart-container" style="grid-column: span 2;"><div class="chart-title"><i class="fa-solid fa-clipboard-list fa-ico"></i>Analisis Terperinci</div><div id="detailedAnalysis"><table class="monthly-table" id="detailedTable"><thead><tr><th>BULAN</th><th>JUMLAH</th><th id="detailCol1">SOKONG</th><th id="detailCol2">TIDAK DISOKONG</th><th id="detailCol3">DALAM PROSES</th><th id="detailCol4">KADAR SOKONGAN</th></tr></thead><tbody id="detailedTableBody"><tr><td colspan="6" style="text-align:center;">Tiada data</td></tr></tbody></table></div></div>
+
+                <section class="dashboard-panel dashboard-head-panel">
+                    <div class="dashboard-header">
+                        <h2><span class="dashboard-title-icon"><i class="fa-solid fa-chart-column"></i></span>Dashboard Analisis Permohonan</h2>
+                        <div class="dashboard-filter">
+                            <label>Tempoh:</label>
+                            <select id="dashboardPeriod"><option value="daily">Harian</option><option value="monthly">Bulanan</option><option value="yearly">Tahunan</option></select>
+                            <select id="dashboardYear"><option value="">Semua Tahun</option></select>
+                            <select id="dashboardMonth" style="display: none;"><option value="01">Januari</option><option value="02">Februari</option><option value="03">Mac</option><option value="04">April</option><option value="05">Mei</option><option value="06">Jun</option><option value="07">Julai</option><option value="08">Ogos</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Disember</option></select>
+                            <select id="dashboardDay" style="display: none;"></select>
+                            <button id="btnDashboardCsv" class="btn btn-dashboard-csv"><i class="fa-solid fa-download fa-ico"></i>Muat Turun CSV</button>
+                            <button id="btnLaporanHarian" class="btn btn-dashboard-report" style="display: none;"><i class="fa-solid fa-file-lines fa-ico"></i>Papar Laporan Harian</button>
+                        </div>
+                    </div>
+                    <div id="dashboardUserInfo" class="dashboard-userinfo">
+                        <p><i class="fa-solid fa-user fa-ico"></i>Anda melihat dashboard sebagai: <span id="dashboardUserRole">Pengesyor</span></p>
+                        <p><span id="dashboardUserSpecificInfo">Statistik berdasarkan syor anda (SOKONG/TIDAK DISOKONG)</span></p>
+                    </div>
+                </section>
+
+                <div class="dashboard-stats">
+                    <div class="stat-card stat-card-v2" id="card_total">
+                        <span class="stat-icon"><i class="fa-solid fa-layer-group"></i></span>
+                        <span class="stat-copy"><span class="stat-value" id="total-count">0</span><span class="stat-label" id="label-total">JUMLAH</span></span>
+                    </div>
+                    <div class="stat-card stat-card-v2" id="card_success">
+                        <span class="stat-icon"><i class="fa-solid fa-circle-check"></i></span>
+                        <span class="stat-copy"><span class="stat-value" id="success-count">0</span><span class="stat-label" id="label-success">-</span></span>
+                    </div>
+                    <div class="stat-card stat-card-v2" id="card_reject">
+                        <span class="stat-icon"><i class="fa-solid fa-circle-xmark"></i></span>
+                        <span class="stat-copy"><span class="stat-value" id="reject-count">0</span><span class="stat-label" id="label-reject">-</span></span>
+                    </div>
+                    <div class="stat-card stat-card-v2" id="card_status">
+                        <span class="stat-icon"><i class="fa-solid fa-gear"></i></span>
+                        <span class="stat-copy"><span class="stat-value" id="process-count">0</span><span class="stat-label" id="label-status">-</span></span>
+                    </div>
+                    <div class="stat-card stat-card-v2" id="card-incomplete-doc" title="Klik untuk lihat senarai permohonan">
+                        <span class="stat-icon"><i class="fa-solid fa-file-circle-exclamation"></i></span>
+                        <span class="stat-copy"><span class="stat-value" id="incomplete-doc-count">0</span><span class="stat-label">DOKUMEN TIDAK LENGKAP</span></span>
                     </div>
                 </div>
+
+                <section class="dashboard-panel dashboard-chart-panel dashboard-trend-panel">
+                    <div class="chart-title"><i class="fa-solid fa-chart-line fa-ico"></i><span>Trend Bulanan</span></div>
+                    <div class="chart-canvas-container chart-canvas-trend"><canvas id="chartMonthlyTrend"></canvas></div>
+                </section>
+
+                <div class="dashboard-analysis-grid">
+                    <div class="dashboard-panel chart-container">
+                        <div class="chart-title"><i class="fa-solid fa-chart-pie fa-ico"></i><span>Status</span></div>
+                        <div class="chart-canvas-container"><canvas id="chartStatus"></canvas></div>
+                    </div>
+                    <div class="dashboard-panel chart-container" id="chartTypeDistContainer">
+                        <div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i><span>Taburan Jenis Permohonan</span></div>
+                        <div class="chart-canvas-container"><canvas id="chartTypeDist"></canvas></div>
+                    </div>
+                    <div class="dashboard-panel chart-container" id="chartKonsultansiContainer">
+                        <div class="chart-title"><i class="fa-solid fa-phone fa-ico"></i><span>Taburan Jenis Konsultasi</span></div>
+                        <div class="chart-canvas-container"><canvas id="chartKonsultansi"></canvas></div>
+                    </div>
+                    <div class="dashboard-panel chart-container" id="chartIncompleteDocContainer" style="display:none;">
+                        <div class="chart-title"><i class="fa-solid fa-file-lines fa-ico"></i><span>Top 5 Dokumen Tidak Lengkap</span></div>
+                        <div class="chart-canvas-container"><canvas id="chartIncompleteDoc"></canvas></div>
+                        <div class="chart-empty-state" id="chartIncompleteDocEmpty" style="display:none;"><i class="fa-solid fa-circle-check"></i><span>Tiada dokumen tidak lengkap</span></div>
+                    </div>
+                </div>
+
+                <div class="dashboard-extra-grid">
+                    <div class="dashboard-panel chart-container" id="chartReasonDistContainer" style="display: none;">
+                        <div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i><span>Taburan Alasan Penolakan</span></div>
+                        <div class="chart-canvas-container"><canvas id="chartReasonDist"></canvas></div>
+                    </div>
+                    <div class="dashboard-panel chart-container" id="chartTypeMonthlyContainer" style="display: none;">
+                        <div class="chart-title"><i class="fa-solid fa-clipboard-list fa-ico"></i><span>Jenis Permohonan (Bulanan)</span></div>
+                        <div class="chart-canvas-container"><canvas id="chartTypeMonthly"></canvas></div>
+                    </div>
+                    <div class="dashboard-panel chart-container" id="chartTypeYearlyContainer" style="display: none;">
+                        <div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i><span>Jenis Permohonan (Tahunan)</span></div>
+                        <div class="chart-canvas-container"><canvas id="chartTypeYearly"></canvas></div>
+                    </div>
+                    <div class="dashboard-panel chart-container" id="reasonStatsContainer" style="display: none;">
+                        <div class="chart-title"><i class="fa-solid fa-chart-column fa-ico"></i><span>Statistik Alasan Penolakan</span></div>
+                        <div id="reasonAnalysis"><div class="reason-stats" id="reasonStats"></div></div>
+                    </div>
+                </div>
+
+                <section class="dashboard-panel dashboard-table-panel">
+                    <div class="chart-title"><i class="fa-solid fa-table-list fa-ico"></i><span>Analisis Terperinci</span></div>
+                    <div id="detailedAnalysis">
+                        <table class="monthly-table" id="detailedTable">
+                            <thead><tr><th>BULAN</th><th>JUMLAH</th><th id="detailCol1">SOKONG</th><th id="detailCol2">TIDAK DISOKONG</th><th id="detailCol3">DALAM PROSES</th><th id="detailCol4">KADAR SOKONGAN</th></tr></thead>
+                            <tbody id="detailedTableBody"><tr><td colspan="6" style="text-align:center;">Tiada data</td></tr></tbody>
+                        </table>
+                    </div>
+                </section>
             </div>
         </div>
         

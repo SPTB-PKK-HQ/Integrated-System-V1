@@ -542,6 +542,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tabsContainer) {
       tabsContainer.classList.remove('show-menu');
     }
+    if (mobileMenuBtn) {
+      mobileMenuBtn.setAttribute('aria-expanded', 'false');
+    }
     if (menuOverlay) {
       menuOverlay.classList.remove('show');
       menuOverlay.style.display = 'none';
@@ -551,6 +554,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function openMobileMenu() {
     if (tabsContainer) {
       tabsContainer.classList.add('show-menu');
+    }
+    if (mobileMenuBtn) {
+      mobileMenuBtn.setAttribute('aria-expanded', 'true');
     }
     if (menuOverlay) {
       menuOverlay.classList.add('show');
@@ -574,9 +580,16 @@ document.addEventListener('DOMContentLoaded', () => {
     menuOverlay.addEventListener('click', closeMobileMenu);
   }
 
-  // Pastikan menu ditutup apabila saiz skrin berubah ke desktop
+  // Tutup dropdown menu dengan kekunci Escape
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeMobileMenu();
+    }
+  });
+
+  // Pastikan menu ditutup apabila saiz skrin berubah ke desktop (termasuk tablet)
   window.addEventListener('resize', () => {
-    if (window.innerWidth > 768) {
+    if (window.innerWidth > 1024) {
       closeMobileMenu();
     }
   });
@@ -4219,10 +4232,24 @@ async function handleCredentialResponse(response) {
     const ctx = document.getElementById(canvasId);
     if (!container || !ctx) return;
 
+    const emptyState = document.getElementById('chartIncompleteDocEmpty');
+    const canvasWrap = container.querySelector('.chart-canvas-container');
+    const setIncompleteEmptyState = (isEmpty) => {
+      if (emptyState) emptyState.style.display = isEmpty ? 'flex' : 'none';
+      if (canvasWrap) canvasWrap.style.display = isEmpty ? 'none' : '';
+    };
+
     dashboardIncompleteChart = safeDestroyChart(dashboardIncompleteChart, canvasId);
 
-    if (!data || data.length === 0 || currentUser.role !== 'PENGESYOR') {
+    if (currentUser.role !== 'PENGESYOR') {
       container.style.display = 'none';
+      setIncompleteEmptyState(false);
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      container.style.display = 'block';
+      setIncompleteEmptyState(true);
       return;
     }
 
@@ -4274,10 +4301,12 @@ async function handleCredentialResponse(response) {
       .slice(0, 5);
 
     if (sorted.length === 0) {
-      container.style.display = 'none';
+      container.style.display = 'block';
+      setIncompleteEmptyState(true);
       return;
     }
 
+    setIncompleteEmptyState(false);
     container.style.display = 'block';
 
     dashboardIncompleteChart = new Chart(ctx, {
@@ -4640,6 +4669,18 @@ async function handleCredentialResponse(response) {
     
     if (rejectionReasonChartContainer) {
       rejectionReasonChartContainer.style.display = 'none';
+    }
+
+    // Top 5 Dokumen Tidak Lengkap: kekalkan panel untuk Pengesyor dengan
+    // keadaan kosong, sembunyikan sepenuhnya untuk peranan lain.
+    const incompleteDocContainerNoData = document.getElementById('chartIncompleteDocContainer');
+    const incompleteDocEmptyNoData = document.getElementById('chartIncompleteDocEmpty');
+    if (incompleteDocContainerNoData) {
+      const isPengesyor = currentUser && currentUser.role === 'PENGESYOR';
+      incompleteDocContainerNoData.style.display = isPengesyor ? 'block' : 'none';
+      const canvasWrap = incompleteDocContainerNoData.querySelector('.chart-canvas-container');
+      if (canvasWrap) canvasWrap.style.display = isPengesyor ? 'none' : '';
+      if (incompleteDocEmptyNoData) incompleteDocEmptyNoData.style.display = isPengesyor ? 'flex' : 'none';
     }
   }
 
@@ -7858,21 +7899,7 @@ Sila semak sistem SPTB untuk tindakan selanjutnya.`)}`;
     setupAudioControls();
     setupGlobalButtonClickSound();
     
-    // Setup Mobile Menu Listeners
-    if (mobileMenuBtn) {
-      mobileMenuBtn.addEventListener('click', toggleMobileMenu);
-    }
-    
-    if (menuOverlay) {
-      menuOverlay.addEventListener('click', closeMobileMenu);
-    }
-    
-    // Tutup menu pada saiz desktop
-    window.addEventListener('resize', () => {
-      if (window.innerWidth > 768) {
-        closeMobileMenu();
-      }
-    });
+    // Pendengar menu mudah alih telah didaftarkan di bahagian MOBILE MENU LOGIC.
     
     hideLoading();
     
