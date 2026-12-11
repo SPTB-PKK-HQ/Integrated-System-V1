@@ -685,7 +685,7 @@ const DEFAULT_MONTHS_WINDOW = 3;
 // AE (31) = tarikh_masuk_sheet - medan tambahan (rujukan/arkib). Kiraan
 // dashboard bulanan kekal ikut start_date (H); rekod belum syor fallback AE.
 const TARIKH_MASUK_COLUMN = 31; // AE
-const ARCHIVE_RETENTION_MONTHS = 3; // kes selesai kekal di tab aktif untuk undo
+const ARCHIVE_RETENTION_MONTHS = 0; // rekod selesai diarkib pada trigger bulanan berikutnya
 
 // Email recipients for SPI notifications - disimpan di Script Properties
 // Key: EMAIL_TO_SPI, EMAIL_CC_SPTB
@@ -1513,6 +1513,19 @@ function doPost(e) {
       return handleArchiveCompletedRecords(data);
     }
 
+    // V7.11.0: Padam baris kosong dalam tab aktif (Admin sahaja)
+    if (data.action === 'compactActiveSheet') {
+      if (!data.email) {
+        return createJSONOutput({ status: "error", message: "Email diperlukan." });
+      }
+      const accessCheck = verifyUserAccess(data.email, [ROLE_ADMIN]);
+      if (!accessCheck.isAuthorized) {
+        return createJSONOutput({ status: "error", message: accessCheck.error });
+      }
+      data.adminName = accessCheck.userProfile.name;
+      return handleCompactActiveSheet(data);
+    }
+
     // V7.10.0: Sediakan storan 2027 (tab 2027 + RINGKASAN) + trigger arkib
     if (data.action === 'setup2027Storage') {
       if (!data.email) {
@@ -1953,12 +1966,43 @@ function handleCetakDanSimpanPDF(data) {
 /**
  * FUNGSI KEMASKINI REKOD
  */
+// V7.11.0: Semak identiti baris sebelum menulis. Menghalang kemas kini
+// tersasar selepas baris aktif dipadatkan (nombor baris beralih).
+function staleRowError_(sheet, rowNum, data) {
+  if (!sheet || !rowNum || rowNum < 2 || !data) return null;
+  const checkCompany = data.expectedSyarikat !== undefined;
+  const checkCidb = data.expectedCidb !== undefined;
+  if (!checkCompany && !checkCidb) return null;
+  const current = sheet.getRange(rowNum, 1, 1, 2).getValues()[0];
+  const norm = function (v) { return String(v == null ? '' : v).trim().toUpperCase(); };
+  if (checkCompany && norm(current[0]) !== norm(data.expectedSyarikat)) {
+    return {
+      status: 'error',
+      success: false,
+      code: 'STALE_ROW',
+      message: 'Rekod ini telah berubah atau barisnya telah dialihkan. Sila muat semula data sebelum membuat perubahan.'
+    };
+  }
+  if (checkCidb && norm(current[1]) !== norm(data.expectedCidb)) {
+    return {
+      status: 'error',
+      success: false,
+      code: 'STALE_ROW',
+      message: 'Rekod ini telah berubah atau barisnya telah dialihkan. Sila muat semula data sebelum membuat perubahan.'
+    };
+  }
+  return null;
+}
+
 function handleUpdateRecord(data, sheet, actorProfile) {
   try {
     const userName = data.pengesyor || data.pelulus || data.user || "System";
     const rowNum = parseInt(data.row);
     
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Nombor baris tidak sah" });
+
+    const staleError = staleRowError_(sheet, rowNum, data);
+    if (staleError) return createJSONOutput(staleError);
     
     const existingDataRange = sheet.getRange(rowNum, 1, 1, TOTAL_COLUMNS);
     const existingData = existingDataRange.getValues()[0];
@@ -2392,6 +2436,9 @@ function handleDeleteRecord(data, sheet) {
     if (!rowNum || rowNum < 2) {
       return createJSONOutput({ status: "error", message: "Baris tidak sah" });
     }
+
+    const staleError = staleRowError_(sheet, rowNum, data);
+    if (staleError) return createJSONOutput(staleError);
     
     if (deleteType === 'padam_semua') {
       // V6.5.0: PERLINDUNGAN KETAT - Hanya ADMIN atau pengesyor asal yang boleh padam semua
@@ -2950,6 +2997,7 @@ function handleCleanupFirebaseCodes(data) {
 const ARCHIVE_TRIGGER_FUNCTION = 'archiveCompletedRecords';
 const ARCHIVE_COPY_BLOCK_ROWS = 120;
 const ARCHIVE_CLEAR_CHUNK_ROWS = 200;
+const COMPACT_SCAN_CHUNK_ROWS = 1000;
 // Had baris grid untuk RINGKASAN/tab tahun. 15k baris x 32 kolum selamat
 // di bawah had 10 juta sel Google Sheets untuk ~7k rekod/tahun.
 const MONTHLY_TAB_MAX_ROWS = 15000;
@@ -3027,6 +3075,10 @@ function handleArchiveYearSheet(data) {
 }
 
 function handleArchiveCompletedRecords(data) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    return createJSONOutput({ status: 'error', message: 'Proses arkib/pembersihan lain sedang berjalan. Cuba lagi sebentar.' });
+  }
   try {
     const payload = data || {};
     let retention = ARCHIVE_RETENTION_MONTHS;
@@ -3035,13 +3087,49 @@ function handleArchiveCompletedRecords(data) {
       const n = Number(payload.retentionMonths);
       if (isFinite(n) && n >= 0) retention = Math.floor(n);
     }
-    return createJSONOutput(runArchiveCompletedRecords_({
+    return createJSONOutput(runArchiveAndCompact_({
       retentionMonths: retention,
       dryRun: payload.dryRun === true || String(payload.dryRun).toLowerCase() === 'true',
       adminName: payload.adminName || payload.user || 'System'
     }));
   } catch (error) {
     return createJSONOutput({ status: 'error', message: error.toString() });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Padam baris kosong dalam tab aktif (Admin). Dry-run untuk pratonton.
+function handleCompactActiveSheet(data) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    return createJSONOutput({ status: 'error', message: 'Proses arkib/pembersihan lain sedang berjalan. Cuba lagi sebentar.' });
+  }
+  try {
+    const payload = data || {};
+    const sheet = getMainSheet();
+    if (!sheet) {
+      return createJSONOutput({ status: 'error', message: 'Tab aktif tidak dijumpai.' });
+    }
+    const dryRun = payload.dryRun === true || String(payload.dryRun).toLowerCase() === 'true';
+    const result = compactActiveSheet_(sheet, { dryRun: dryRun, keepTrailingBlanks: 1 });
+    if (result.status === 'success' && !dryRun && result.deletedRows > 0) {
+      invalidateDataCache();
+      try {
+        const cache = CacheService.getScriptCache();
+        cache.remove('firstEmptyRow_' + sheet.getName());
+        cache.remove('firstEmptyRow_' + SHEET_NAME);
+      } catch (e) {}
+      refreshAfterActiveSheetCleanup_(sheet);
+      logActivity(payload.adminName || payload.email || 'Admin', 'COMPACT_ACTIVE',
+        'Pembersihan manual baris kosong: ' + result.deletedRows + ' baris dipadam (' +
+        result.blocks + ' blok).', '');
+    }
+    return createJSONOutput(result);
+  } catch (error) {
+    return createJSONOutput({ status: 'error', message: error.toString() });
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -3053,7 +3141,7 @@ function archiveCompletedRecords() {
     return;
   }
   try {
-    const result = runArchiveCompletedRecords_({
+    const result = runArchiveAndCompact_({
       retentionMonths: ARCHIVE_RETENTION_MONTHS,
       dryRun: false,
       adminName: 'Auto Arkib'
@@ -3090,6 +3178,164 @@ function clearRowsContent_(sheet, rowNumbers) {
     cleared += chunk.length;
   }
   return cleared;
+}
+
+// Padam baris kosong sepenuhnya (A:AF, tiada formula) dalam tab aktif.
+// Selamat: header tidak disentuh, blok dipadam dari bawah ke atas, dan satu
+// baris kosong di hujung dikekalkan untuk penulisan rekod baharu.
+function compactActiveSheet_(sheet, options) {
+  const opts = options || {};
+  const keepTrailing = Math.max(0, parseInt(opts.keepTrailingBlanks, 10) || 0) || 1;
+  const dryRun = opts.dryRun === true;
+  const result = {
+    status: 'success',
+    dryRun: dryRun,
+    scannedRows: 0,
+    blankRows: 0,
+    deletedRows: 0,
+    blocks: 0,
+    keptTrailingBlanks: keepTrailing,
+    message: ''
+  };
+  if (!sheet) {
+    result.status = 'error';
+    result.message = 'Tab aktif tidak dijumpai.';
+    return result;
+  }
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 3) {
+    result.message = 'Tiada baris kosong untuk dipadam.';
+    return result;
+  }
+  const n = lastRow - 1;
+  result.scannedRows = n;
+  const blankRows = [];
+  for (let startRow = 2; startRow <= lastRow; startRow += COMPACT_SCAN_CHUNK_ROWS) {
+    const count = Math.min(COMPACT_SCAN_CHUNK_ROWS, lastRow - startRow + 1);
+    const values = sheet.getRange(startRow, 1, count, TOTAL_COLUMNS).getValues();
+    const formulas = sheet.getRange(startRow, 1, count, TOTAL_COLUMNS).getFormulas();
+    for (let i = 0; i < count; i++) {
+      let blank = true;
+      for (let c = 0; c < TOTAL_COLUMNS; c++) {
+        const value = values[i][c];
+        if (value !== '' && value !== null && value !== undefined && String(value).trim() !== '') {
+          blank = false;
+          break;
+        }
+        if (formulas[i][c]) {
+          blank = false;
+          break;
+        }
+      }
+      if (blank) blankRows.push(startRow + i);
+    }
+  }
+  result.blankRows = blankRows.length;
+  if (!blankRows.length) {
+    result.message = 'Tiada baris kosong untuk dipadam.';
+    return result;
+  }
+
+  // Kumpulkan baris kosong kepada blok berturut-turut.
+  const blocks = [];
+  let start = blankRows[0];
+  let prev = blankRows[0];
+  for (let i = 1; i < blankRows.length; i++) {
+    if (blankRows[i] === prev + 1) { prev = blankRows[i]; continue; }
+    blocks.push({ start: start, end: prev });
+    start = blankRows[i];
+    prev = blankRows[i];
+  }
+  blocks.push({ start: start, end: prev });
+
+  // Blok terakhir yang menyentuh lastRow: kekalkan N baris kosong di hujung.
+  const lastBlock = blocks[blocks.length - 1];
+  let plannedBlocks = blocks;
+  if (lastBlock.end === lastRow && (lastBlock.end - lastBlock.start + 1) > keepTrailing) {
+    plannedBlocks = blocks.slice(0, -1).concat([{
+      start: lastBlock.start + keepTrailing,
+      end: lastBlock.end
+    }]);
+  }
+  const deletions = plannedBlocks.filter(function (b) { return b.end >= b.start; });
+  result.blocks = deletions.length;
+  result.deletedRows = deletions.reduce(function (sum, b) { return sum + (b.end - b.start + 1); }, 0);
+
+  if (dryRun) {
+    result.message = 'Pratonton: ' + result.deletedRows + ' baris kosong dalam ' +
+      result.blocks + ' blok akan dipadam.';
+    return result;
+  }
+
+  let deleted = 0;
+  for (let i = deletions.length - 1; i >= 0; i--) {
+    const count = deletions[i].end - deletions[i].start + 1;
+    if (count > 0) {
+      sheet.deleteRows(deletions[i].start, count);
+      deleted += count;
+    }
+  }
+  if (sheet.getMaxRows() < 2) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), 2 - sheet.getMaxRows());
+  }
+  try { sheet.getRange('AE:AE').setNumberFormat('yyyy-mm-dd'); } catch (e) {}
+  result.deletedRows = deleted;
+  result.message = deleted + ' baris kosong dipadam (' + result.blocks + ' blok).';
+  return result;
+}
+
+// Bina semula paparan selepas baris aktif dipadatkan.
+function refreshAfterActiveSheetCleanup_(active) {
+  if (!active) return;
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) return;
+    const headerValues = active.getRange(1, 1, 1, TOTAL_COLUMNS).getValues()[0];
+    const focusYear = getSummaryFocusYear_();
+    const rowLimit = computeVirtualTabRowLimit_(ss, active.getName(), String(focusYear));
+    deleteMonthlyViewTabs_(ss);
+    if (ss.getSheetByName('RINGKASAN')) {
+      createRingkasanTab_(ss, focusYear, active.getName(), headerValues, rowLimit);
+    }
+  } catch (e) {
+    Logger.log('[ARKIB] Gagal refresh paparan selepas pembersihan: ' + e.toString());
+  }
+}
+
+// Arkib + pembersihan baris kosong dalam satu aliran.
+// Pembersihan tetap berjalan walaupun tiada rekod baharu diarkibkan, supaya
+// lubang lama (sisa arkib) turut dibersihkan.
+function runArchiveAndCompact_(options) {
+  const result = runArchiveCompletedRecords_(options);
+  if (!result || result.status !== 'success' || result.dryRun) return result;
+  const active = getMainSheet();
+  if (!active) return result;
+  let compact;
+  try {
+    compact = compactActiveSheet_(active, { dryRun: false, keepTrailingBlanks: 1 });
+  } catch (compactError) {
+    compact = {
+      status: 'error',
+      dryRun: false,
+      deletedRows: 0,
+      blocks: 0,
+      message: 'Arkib berjaya, tetapi pembersihan baris kosong gagal: ' + compactError.toString()
+    };
+  }
+  result.compaction = compact;
+  if (compact.status === 'success' && compact.deletedRows > 0) {
+    invalidateDataCache();
+    try {
+      const cache = CacheService.getScriptCache();
+      cache.remove('firstEmptyRow_' + active.getName());
+      cache.remove('firstEmptyRow_' + SHEET_NAME);
+    } catch (e) {}
+    refreshAfterActiveSheetCleanup_(active);
+    logActivity((options && options.adminName) || 'System', 'COMPACT_ACTIVE',
+      'Pembersihan baris kosong: ' + compact.deletedRows + ' baris dipadam (' +
+      compact.blocks + ' blok).', '');
+  }
+  return result;
 }
 
 function runArchiveCompletedRecords_(options) {
@@ -4550,6 +4796,9 @@ function handlePKAUpdateLawatan(data, sheet) {
     const rowNum = parseInt(data.row);
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Nombor baris tidak sah" });
 
+    const staleError = staleRowError_(sheet, rowNum, data);
+    if (staleError) return createJSONOutput(staleError);
+
     // BLOK 3: Update lawatan_tarikh (R/18), lawatan_submit_sptb (S/19), lawatan_syor (T/20)
     if (data.lawatan_tarikh !== undefined || data.lawatan_submit_sptb !== undefined ||
         data.lawatan_syor !== undefined) {
@@ -4670,6 +4919,9 @@ function handleSiasatSahkan(data, sheet) {
   try {
     const rowNum = parseInt(data.row);
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Row tidak sah" });
+
+    const staleError = staleRowError_(sheet, rowNum, data);
+    if (staleError) return createJSONOutput(staleError);
     const justifikasiBaru = data.justifikasi_baru || '';
     const dateSubmit = data.date_submit || Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "yyyy-MM-dd");
     // Update justifikasi L(12) dan date_submit J(10)
@@ -4711,6 +4963,9 @@ function handleSiasatTolak(data, sheet) {
   try {
     const rowNum = parseInt(data.row);
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Row tidak sah" });
+
+    const staleError = staleRowError_(sheet, rowNum, data);
+    if (staleError) return createJSONOutput(staleError);
     const alasanTolak = data.alasan_tolak || '';
     const justifikasiBaru = data.justifikasi_baru || '';
     // Update justifikasi L(12) jika ada edit
@@ -4744,6 +4999,9 @@ function handleSiasatUndo(data, sheet) {
   try {
     const rowNum = parseInt(data.row);
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Row tidak sah" });
+
+    const staleError = staleRowError_(sheet, rowNum, data);
+    if (staleError) return createJSONOutput(staleError);
     const syarikat = data.syarikat || sheet.getRange(rowNum, 1).getValue() || '';
 
     // Tolak undo jika emel ke SPI sudah dihantar

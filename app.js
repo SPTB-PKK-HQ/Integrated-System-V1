@@ -377,7 +377,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
   };
 
-  // --- GLOBAL CHART VARIABLES ---
+  // V7.11.0: Mesej stale-row seragam + muat semula data.
+  async function handleStaleRowResult_(result) {
+    if (!result || result.code !== 'STALE_ROW') return false;
+    await window.CustomAppModal.alert(
+      result.message || 'Rekod ini telah berubah atau barisnya telah dialihkan. Sila muat semula data.',
+      'Data Telah Berubah', 'warning'
+    );
+    try { window.location.reload(); } catch (e) {}
+    return true;
+  }
+
   let dashboardStatusChart = null;
   let dashboardTypeChart = null;
   let dashboardReasonChart = null;
@@ -5643,6 +5653,8 @@ async function handleCredentialResponse(response) {
               action: 'pkaUpdateLawatan',
               email: currentUser.email,
               row: row,
+              expectedSyarikat: item.syarikat || '',
+              expectedCidb: item.cidb || '',
               lawatan_tarikh: lawatanTarikh,
               lawatan_submit_sptb: lawatanSptb,
               lawatan_syor: lawatanSyor,
@@ -5657,6 +5669,7 @@ async function handleCredentialResponse(response) {
             }, 3, 1000);
 
             const res = await result.json();
+            if (await handleStaleRowResult_(res)) return;
             if (res.status !== 'success') {
               if (loadingEl) loadingEl.classList.remove('show');
               await CustomAppModal.alert('Gagal menyimpan: ' + (res.message || 'Ralat tidak diketahui'), 'Ralat', 'error');
@@ -8557,6 +8570,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const payload = {
       action: 'updateRecord',
       row: item.row,
+      expectedSyarikat: item.syarikat || '',
+      expectedCidb: item.cidb || '',
       borang_json: JSON.stringify(pj),
       email: (typeof currentUser !== 'undefined' && currentUser) ? (currentUser.email || '') : ''
     };
@@ -12553,6 +12568,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           row: targetRow,
+          expectedSyarikat: item.syarikat || '',
+          expectedCidb: item.cidb || '',
           borang_json: JSON.stringify(merged),
           email: currentUser ? currentUser.email : '',
           pengesyor: (currentUser && currentUser.name) ? currentUser.name : ''
@@ -16277,6 +16294,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         action: 'updateRecord',
         ...item, // Letakkan di atas supaya ia mudah ditindih oleh nilai baharu di bawah
         row: item.row,
+        expectedSyarikat: item.syarikat || '',
+        expectedCidb: item.cidb || '',
         syor_status: '',
         tarikh_syor: '',
         // WHATSAPP RESET: undo ke Belum Hantar -> jadi macam tak hantar lagi
@@ -16306,6 +16325,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         action: 'updateRecord',
         ...item,
         row: item.row,
+        expectedSyarikat: item.syarikat || '',
+        expectedCidb: item.cidb || '',
         kelulusan: '',
         alasan: '',
         tarikh_lulus: '',
@@ -16324,6 +16345,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       payload = {
         action: 'deleteRecord',
         row: item.row,
+        expectedSyarikat: item.syarikat || '',
+        expectedCidb: item.cidb || '',
         deleteType: action,
         user: currentUser.name,
         email: currentUser ? currentUser.email : '',
@@ -16340,6 +16363,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const result = await response.json();
       
+      if (await handleStaleRowResult_(result)) return;
       if (result.status === 'success') {
         await playSoundEffect('positive_chime.mp3');
         
@@ -18181,7 +18205,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           console.log("V6.5.2 Response is not JSON:", text);
           result = { status: 'success', message: 'Data dihantar (tiada respons JSON)' };
         }
-        
+
+        if (result && result.code === 'STALE_ROW') {
+          completeLoadingAndHide('Data telah berubah', 600).then(() => handleStaleRowResult_(result));
+          return;
+        }
+
         if (progressBar) progressBar.style.width = '100%';
         if (progressPercent) progressPercent.textContent = '100%';
         if (progressLabel) progressLabel.textContent = 'Selesai!';
@@ -18298,6 +18327,11 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           isGapFill = true;
         }
       }
+
+      // Identiti baris asal untuk perlindungan stale-row selepas pemadaman baris.
+      const expectedRowItem = (targetRow && cachedData)
+        ? cachedData.find(d => d.row == targetRow)
+        : null;
 
       // BYPASS SIASAT: rekod sedia ada sudah ada Date Submit ke SPI —
       // Hantar ke Sheet hanya simpan ke sheet (kekalkan syor/tarikh_syor asal),
@@ -18625,6 +18659,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
        
        const payload = {
         row: targetRow,
+        expectedSyarikat: expectedRowItem ? (expectedRowItem.syarikat || '') : undefined,
+        expectedCidb: expectedRowItem ? (expectedRowItem.cidb || '') : undefined,
         syarikat: document.getElementById('db_syarikat')?.value || '',
         cidb: document.getElementById('db_cidb')?.value || '',
         gred: document.getElementById('db_gred')?.value || '',
@@ -18998,6 +19034,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
       const payload = {
         row: pelulusActiveItem.row || '',
+        expectedSyarikat: pelulusActiveItem.syarikat || '',
+        expectedCidb: pelulusActiveItem.cidb || '',
         kelulusan: keputusan !== '' ? keputusan : (pelulusActiveItem.kelulusan || ''),
         alasan: document.getElementById('pelulus_alasan')?.value || '',
         tarikh_lulus: tarikhLulusLocal,
@@ -19145,6 +19183,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         const payload = {
           action: 'siasatSahkan',
           row: pelulusActiveItem.row,
+          expectedSyarikat: pelulusActiveItem.syarikat || '',
+          expectedCidb: pelulusActiveItem.cidb || '',
           justifikasi_baru: justifikasiBaru,
           date_submit: todaySpi,
           pelulus: currentUser ? currentUser.name : '',
@@ -19159,6 +19199,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         try {
           const resp = await fetchWithRetry(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) }, 3, 1000);
           const result = await resp.json();
+          if (await handleStaleRowResult_(result)) return;
           if (result.status === 'success' || result.success) {
             await finishLoadingProgress(true, 'Berjaya dihantar!');
             await playSuccessSound();
@@ -19218,6 +19259,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         const payload2 = {
           action: 'siasatTolak',
           row: pelulusActiveItem.row,
+          expectedSyarikat: pelulusActiveItem.syarikat || '',
+          expectedCidb: pelulusActiveItem.cidb || '',
           alasan_tolak: alasan,
           justifikasi_baru: justBaru2,
           pelulus: currentUser ? currentUser.name : '',
@@ -19230,6 +19273,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         try {
           const resp = await fetchWithRetry(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload2) }, 3, 1000);
           const result = await resp.json();
+          if (await handleStaleRowResult_(result)) return;
           if (result.status === 'success' || result.success) {
             await finishLoadingProgress(true, 'Berjaya ditolak!');
             let pengesyorPhone = '';
@@ -19304,6 +19348,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const payload = {
       action: 'siasatUndo',
       row: item.row,
+      expectedSyarikat: item.syarikat || '',
+      expectedCidb: item.cidb || '',
       pelulus: currentUser ? currentUser.name : '',
       email: currentUser ? currentUser.email : '',
       borang_json: JSON.stringify(borangJsonData),
@@ -19314,6 +19360,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     try {
       const resp = await fetchWithRetry(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) }, 3, 1000);
       const result = await resp.json();
+      if (await handleStaleRowResult_(result)) return;
       if (result.status === 'success' || result.success) {
         await finishLoadingProgress(true, 'Undo berjaya!');
         await playSuccessSound();
@@ -23755,6 +23802,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   const updatePayload = {
                       action: 'updateRecord',
                       row: item.row,
+                      expectedSyarikat: item.syarikat || '',
+                      expectedCidb: item.cidb || '',
                       borang_json: item.borang_json,
                       email: currentUser ? currentUser.email : ''
                   };
@@ -25823,13 +25872,16 @@ async function saveFirebaseRules() {
 
 async function handleArchiveYear() {
   const retentionEl = document.getElementById('archiveRetentionMonths');
-  let retention = retentionEl ? parseInt(retentionEl.value, 10) : 3;
-  if (isNaN(retention) || retention < 0) retention = 3;
+  let retention = retentionEl ? parseInt(retentionEl.value, 10) : 0;
+  if (isNaN(retention) || retention < 0) retention = 0;
 
   const confirmed = await CustomAppModal.confirm(
-    `Pindahkan rekod <b>selesai</b> yang melebihi <b>${retention} bulan</b> ke tab tahun masing-masing?<br><br>` +
-    `<i class="fa-solid fa-circle-info"></i> Rekod belum selesai kekal di tab aktif. RINGKASAN akan dikemas kini automatik; tab bulanan maya lama akan dibuang.<br>` +
-    `<i class="fa-solid fa-triangle-exclamation"></i> Untuk cutover 2026, set bulan = <b>0</b> supaya semua rekod selesai 2026 dipindahkan.`,
+    `Pindahkan rekod <b>selesai</b> ke tab tahun masing-masing?<br><br>` +
+    `<i class="fa-solid fa-circle-info"></i> Rekod belum selesai kekal di tab aktif. Tahun arkib ikut <b>tarikh masuk sheet</b> (AE).<br>` +
+    (retention > 0
+      ? `<i class="fa-solid fa-clock"></i> Hanya rekod selesai yang melebihi <b>${retention} bulan</b> akan dipindahkan.<br>`
+      : `<i class="fa-solid fa-clock"></i> Semua rekod selesai akan dipindahkan.<br>`) +
+    `<i class="fa-solid fa-broom"></i> Baris kosong akan dipadamkan selepas arkib. Semua pengguna perlu muat semula data.`,
     'Arkib Rekod Selesai',
     'info',
     'Ya, Arkibkan'
@@ -25859,13 +25911,74 @@ async function handleArchiveYear() {
         const item = years[y] || {};
         return `${y}: ${item.copied || 0} dipindah` + (item.duplicates ? `, ${item.duplicates} pendua` : '');
       }).join('<br>');
+      const compactInfo = result.compaction ? `<br><br><i class="fa-solid fa-broom"></i> ${result.compaction.message}` : '';
       await CustomAppModal.alert(
-        `<i class="fa-solid fa-check"></i> ${result.message}` + (details ? `<br><br>${details}` : ''),
+        `<i class="fa-solid fa-check"></i> ${result.message}` + (details ? `<br><br>${details}` : '') + compactInfo,
         'Arkib Selesai', 'success'
       );
       if (typeof triggerAutoRefresh === 'function') triggerAutoRefresh();
     } else {
       if (statusEl) statusEl.textContent = `${result.message}`;
+      await CustomAppModal.alert(result.message || 'Ralat', 'Ralat', 'error');
+    }
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'Ralat rangkaian';
+    await CustomAppModal.alert('Ralat rangkaian: ' + e.message, 'Ralat', 'error');
+  }
+}
+
+async function handleCompactActiveRows() {
+  const statusEl = document.getElementById('archiveStatus');
+  const post = async (dryRun) => {
+    const res = await fetchWithRetry(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'compactActiveSheet',
+        email: currentUser.email,
+        dryRun: dryRun
+      })
+    }, 3, 1000);
+    return await res.json();
+  };
+
+  if (statusEl) statusEl.textContent = 'Menyemak baris kosong...';
+  try {
+    const preview = await post(true);
+    if (preview.status !== 'success') {
+      if (statusEl) statusEl.textContent = preview.message || 'Ralat';
+      await CustomAppModal.alert(preview.message || 'Ralat', 'Ralat', 'error');
+      return;
+    }
+    if (!preview.deletedRows) {
+      if (statusEl) statusEl.textContent = preview.message || 'Tiada baris kosong.';
+      await CustomAppModal.alert('Tiada baris kosong untuk dipadam.', 'Makluman', 'info');
+      return;
+    }
+    const confirmed = await CustomAppModal.confirm(
+      `<i class="fa-solid fa-broom"></i> ${preview.deletedRows} baris kosong dalam ${preview.blocks} blok akan dipadam.<br><br>` +
+      `<i class="fa-solid fa-triangle-exclamation"></i> Nombor baris akan berubah. Semua pengguna perlu muat semula data.<br>` +
+      `<i class="fa-solid fa-shield-halved"></i> Hanya baris kosong A:AF dipadam; satu baris kosong di hujung dikekalkan.`,
+      'Kemas Baris Kosong',
+      'warning',
+      'Ya, Padam'
+    );
+    if (!confirmed) {
+      if (statusEl) statusEl.textContent = 'Pembersihan dibatalkan.';
+      return;
+    }
+    if (statusEl) statusEl.textContent = 'Memadam baris kosong...';
+    const result = await post(false);
+    if (result.status === 'success') {
+      if (statusEl) statusEl.textContent = result.message;
+      await CustomAppModal.alert(
+        `<i class="fa-solid fa-check"></i> ${result.message}<br><br>` +
+        `Satu baris kosong dikekalkan di hujung untuk rekod baharu.`,
+        'Pembersihan Selesai', 'success'
+      );
+      if (typeof triggerAutoRefresh === 'function') triggerAutoRefresh();
+    } else {
+      if (statusEl) statusEl.textContent = result.message || 'Ralat';
       await CustomAppModal.alert(result.message || 'Ralat', 'Ralat', 'error');
     }
   } catch (e) {
@@ -26100,6 +26213,8 @@ function initAdminUserManagement() {
   // Butang arkib rekod selesai
   const btnArchive = document.getElementById('btnArchiveYear');
   if (btnArchive) btnArchive.addEventListener('click', handleArchiveYear);
+  const btnCompactActiveRows = document.getElementById('btnCompactActiveRows');
+  if (btnCompactActiveRows) btnCompactActiveRows.addEventListener('click', handleCompactActiveRows);
 
   // Butang sediakan storan 2027 (tab 2027 + RINGKASAN + trigger; buang tab bulanan)
   const btnSetup2027 = document.getElementById('btnSetup2027');
