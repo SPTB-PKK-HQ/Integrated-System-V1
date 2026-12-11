@@ -3125,6 +3125,7 @@ async function handleCredentialResponse(response) {
     const canvasId = 'chartMonthlyTrend';
     const ctx = document.getElementById(canvasId);
     if (!ctx) return;
+    setTrendChartTitle('Trend Bulanan');
     const isPengesyor = currentUser.role === 'PENGESYOR';
     if (isPengesyor) {
       if (recommenderMonthlyChart) { recommenderMonthlyChart.destroy(); recommenderMonthlyChart = null; }
@@ -4044,11 +4045,108 @@ async function handleCredentialResponse(response) {
     typeStats.innerHTML = badgesHtml;
   }
 
+  // V6.16: Tajuk carta trend dinamik (Bulanan/Harian)
+  function setTrendChartTitle(text) {
+    const el = document.getElementById('chartMonthlyTrendTitle');
+    if (el) el.textContent = text;
+  }
+
+  // V6.16: Trend Harian - bilangan permohonan mengikut hari dalam bulan dipilih.
+  // Digunakan apabila tempoh dashboard = "Harian".
+  function buildDailyTrendChart(ctx, data, isPengesyor) {
+    setTrendChartTitle('Trend Harian');
+    const year = dashboardData.currentYear;
+    const month = dashboardData.currentMonth;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const buckets = Array.from({ length: daysInMonth }, () => ({ total: 0, good: 0, bad: 0 }));
+    const dateResolver = currentUser.role === 'PELULUS' ? resolveApprovalDate : resolveRecordDate;
+
+    (Array.isArray(data) ? data : []).forEach(item => {
+      const dateToUse = dateResolver(item);
+      if (!dateToUse || isNaN(dateToUse)) return;
+      if (dateToUse.getFullYear() !== year || dateToUse.getMonth() + 1 !== month) return;
+      const idx = dateToUse.getDate() - 1;
+      if (idx < 0 || idx >= daysInMonth) return;
+      const bucket = buckets[idx];
+      bucket.total++;
+      if (isPengesyor) {
+        if (item.syor_status && item.syor_status.includes('TIDAK DISOKONG')) bucket.bad++;
+        else if (item.syor_status && item.syor_status.includes('SOKONG')) bucket.good++;
+      } else if (item.kelulusan && item.kelulusan.includes('LULUS')) {
+        bucket.good++;
+      } else if (item.kelulusan && (item.kelulusan.includes('TOLAK') || item.kelulusan.includes('SIASAT'))) {
+        bucket.bad++;
+      }
+    });
+
+    const labels = buckets.map((_, i) => String(i + 1));
+    const monthName = new Date(year, month - 1, 1).toLocaleString('ms-MY', { month: 'long' });
+    const goodLabel = isPengesyor ? 'SOKONG' : 'DILULUSKAN';
+    const badLabel = isPengesyor ? 'TIDAK DISOKONG' : 'DITOLAK/SIASAT';
+
+    return new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: goodLabel,
+            data: buckets.map(b => b.good),
+            backgroundColor: '#10b981',
+            borderRadius: barSegRadius,
+            borderSkipped: barSegSkipped
+          },
+          {
+            label: badLabel,
+            data: buckets.map(b => b.bad),
+            backgroundColor: '#ef4444',
+            borderRadius: barSegRadius,
+            borderSkipped: barSegSkipped
+          },
+          {
+            label: 'DALAM PROSES',
+            data: buckets.map(b => Math.max(0, b.total - b.good - b.bad)),
+            backgroundColor: '#f59e0b',
+            borderRadius: barSegRadius,
+            borderSkipped: barSegSkipped
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 1200, easing: 'easeOutQuart' },
+        datasets: { bar: { barPercentage: 0.7, categoryPercentage: 0.85, maxBarThickness: 18 } },
+        scales: {
+          y: { beginAtZero: true, stacked: true, title: { display: true, text: 'Bilangan Permohonan' }, ticks: { stepSize: 1, precision: 0 }, grid: { color: '#f1f5f9' }, border: { display: false } },
+          x: { stacked: true, title: { display: true, text: 'Hari (' + monthName + ' ' + year + ')' }, grid: { display: false }, border: { display: false } }
+        },
+        plugins: {
+          alive: { enabled: true },
+          legend: { position: 'top' },
+          tooltip: {
+            callbacks: {
+              title: (items) => items.length ? `${items[0].label} ${monthName} ${year}` : '',
+              footer: (items) => items.length ? 'JUMLAH: ' + buckets[items[0].dataIndex].total : ''
+            }
+          }
+        }
+      }
+    });
+  }
+
   function updateRecommenderCharts(userData, filteredData) {
     if (recommenderMonthlyChart) { recommenderMonthlyChart.destroy(); recommenderMonthlyChart = null; }
     const monthlyTrendCanvas = document.getElementById('chartMonthlyTrend');
     if (!monthlyTrendCanvas) return;
     const monthlyCtx = monthlyTrendCanvas.getContext('2d');
+
+    // V6.16: Tempoh Harian -> carta trend mengikut hari dalam bulan dipilih
+    if (dashboardData.currentPeriod === 'daily') {
+      recommenderMonthlyChart = buildDailyTrendChart(monthlyCtx, userData, true);
+      return;
+    }
+    setTrendChartTitle('Trend Bulanan');
     
     monthlyCtx.clearRect(0, 0, monthlyTrendCanvas.width, monthlyTrendCanvas.height);
     const monthlyData = {};
@@ -4134,6 +4232,13 @@ async function handleCredentialResponse(response) {
     const monthlyTrendCanvas = document.getElementById('chartMonthlyTrend');
     if (!monthlyTrendCanvas) return;
     const monthlyCtx = monthlyTrendCanvas.getContext('2d');
+
+    // V6.16: Tempoh Harian -> carta trend mengikut hari dalam bulan dipilih
+    if (dashboardData.currentPeriod === 'daily') {
+      approverMonthlyChart = buildDailyTrendChart(monthlyCtx, userData, false);
+      return;
+    }
+    setTrendChartTitle('Trend Bulanan');
     
     monthlyCtx.clearRect(0, 0, monthlyTrendCanvas.width, monthlyTrendCanvas.height);
     const monthlyData = {};
