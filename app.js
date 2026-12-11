@@ -1384,6 +1384,7 @@ async function handleCredentialResponse(response) {
   ];
   let welcomePosterHideTimer = null;
   let welcomePosterCountdownTimer = null;
+  let welcomePosterRequestSeq = 0;
 
   function welcomePosterForUser(user) {
     if (!user) return null;
@@ -1410,48 +1411,84 @@ async function handleCredentialResponse(response) {
     const overlay = document.getElementById('welcomePosterOverlay');
     if (!overlay) return false;
 
+    // Tutup overlay lama dahulu supaya gambar pengguna sebelumnya tidak
+    // sempat kelihatan kepada pengguna baharu.
+    if (overlay.classList.contains('show')) closeWelcomePoster();
+    const requestId = ++welcomePosterRequestSeq;
+
     const posterImg = document.getElementById('welcomePosterImg');
     if (posterImg) {
-      posterImg.src = poster.src;
+      // Buang src lama serta-merta. Overlay kekal tersembunyi sehingga
+      // gambar pengguna semasa benar-benar selesai dimuatkan.
+      try { posterImg.removeAttribute('src'); } catch (e) {}
       posterImg.alt = poster.alt;
     }
 
-    if (overlay.classList.contains('show')) closeWelcomePoster();
+    const revealPoster = function () {
+      if (requestId !== welcomePosterRequestSeq) return false;
 
-    const countEl = document.getElementById('welcomePosterCount');
-    const closeBtn = document.getElementById('welcomePosterClose');
+      const img = document.getElementById('welcomePosterImg');
+      if (img) {
+        img.src = poster.src;
+        img.alt = poster.alt;
+      }
 
-    if (closeBtn && closeBtn.dataset.bound !== '1') {
-      closeBtn.dataset.bound = '1';
-      closeBtn.addEventListener('click', closeWelcomePoster);
-    }
+      const countEl = document.getElementById('welcomePosterCount');
+      const closeBtn = document.getElementById('welcomePosterClose');
 
-    // Klik latar atau kekunci Escape untuk tutup awal
-    if (overlay.dataset.bound !== '1') {
-      overlay.dataset.bound = '1';
-      overlay.addEventListener('click', function (e) {
-        if (e.target === overlay) closeWelcomePoster();
-      });
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && overlay.classList.contains('show')) closeWelcomePoster();
-      });
-    }
+      if (closeBtn && closeBtn.dataset.bound !== '1') {
+        closeBtn.dataset.bound = '1';
+        closeBtn.addEventListener('click', closeWelcomePoster);
+      }
 
-    let remaining = Math.round(WELCOME_POSTER_DURATION_MS / 1000);
-    if (countEl) countEl.textContent = String(remaining);
-    document.body.style.overflow = 'hidden';
-    overlay.setAttribute('aria-hidden', 'false');
-    void overlay.offsetWidth; // trigger reflow supaya animasi bermula semula
-    overlay.classList.add('show');
-    if (closeBtn) {
-      try { closeBtn.focus({ preventScroll: true }); } catch (e) { closeBtn.focus(); }
-    }
+      // Klik latar atau kekunci Escape untuk tutup awal
+      if (overlay.dataset.bound !== '1') {
+        overlay.dataset.bound = '1';
+        overlay.addEventListener('click', function (e) {
+          if (e.target === overlay) closeWelcomePoster();
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && overlay.classList.contains('show')) closeWelcomePoster();
+        });
+      }
 
-    welcomePosterCountdownTimer = setInterval(function () {
-      remaining -= 1;
-      if (countEl) countEl.textContent = String(Math.max(remaining, 0));
-    }, 1000);
-    welcomePosterHideTimer = setTimeout(closeWelcomePoster, WELCOME_POSTER_DURATION_MS);
+      let remaining = Math.round(WELCOME_POSTER_DURATION_MS / 1000);
+      if (countEl) countEl.textContent = String(remaining);
+      document.body.style.overflow = 'hidden';
+      overlay.setAttribute('aria-hidden', 'false');
+      void overlay.offsetWidth; // trigger reflow supaya animasi bermula semula
+      overlay.classList.add('show');
+      if (closeBtn) {
+        try { closeBtn.focus({ preventScroll: true }); } catch (e) { closeBtn.focus(); }
+      }
+
+      welcomePosterCountdownTimer = setInterval(function () {
+        remaining -= 1;
+        if (countEl) countEl.textContent = String(Math.max(remaining, 0));
+      }, 1000);
+      welcomePosterHideTimer = setTimeout(closeWelcomePoster, WELCOME_POSTER_DURATION_MS);
+      return true;
+    };
+
+    if (!posterImg) return revealPoster();
+
+    // Pra-muat gambar pengguna. Hanya selepas siap dimuatkan overlay dibuka.
+    const loader = new Image();
+    loader.onload = function () {
+      if (requestId !== welcomePosterRequestSeq) return;
+      if (posterImg.decode) {
+        posterImg.src = poster.src;
+        posterImg.alt = poster.alt;
+        posterImg.decode().then(revealPoster).catch(revealPoster);
+      } else {
+        revealPoster();
+      }
+    };
+    loader.onerror = function () {
+      // Jangan papar poster lama/kosong jika gambar gagal dimuatkan.
+      if (requestId === welcomePosterRequestSeq) closeWelcomePoster();
+    };
+    loader.src = poster.src;
     return true;
   }
 
