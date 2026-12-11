@@ -3018,24 +3018,32 @@ async function handleCredentialResponse(response) {
   function getAdminAggregate(month, year) {
     if (!dashboardStatsData || !Array.isArray(dashboardStatsData.months)) return null;
     const monthsArr = dashboardStatsData.months;
-    if (month && year) {
-      const key = String(year) + '-' + String(month).padStart(2, '0');
-      const m = monthsArr.find(x => x.month === key);
-      return m || emptyAgg();
-    }
-    if (year) {
-      const inYear = monthsArr.filter(m => m.month.indexOf(String(year) + '-') === 0);
-      if (inYear.length === 0) return emptyAgg();
+    const sumMonths = (list) => {
       const agg = { total: 0, lulus: 0, tolak: 0, menunggu: 0, jenis: {}, alasan: {} };
-      inYear.forEach(m => {
+      list.forEach(m => {
         agg.total += m.total; agg.lulus += m.lulus; agg.tolak += m.tolak; agg.menunggu += m.menunggu;
         Object.entries(m.jenis || {}).forEach(([k, v]) => { agg.jenis[k] = (agg.jenis[k] || 0) + v; });
         Object.entries(m.alasan || {}).forEach(([k, v]) => { agg.alasan[k] = (agg.alasan[k] || 0) + v; });
       });
       return agg;
+    };
+    if (month && year) {
+      const key = String(year) + '-' + String(month).padStart(2, '0');
+      const m = monthsArr.find(x => x.month === key);
+      return m || emptyAgg();
     }
-    const g = dashboardStatsData.grand;
-    return { total: g.total, lulus: g.lulus, tolak: g.tolak, menunggu: g.menunggu, jenis: null, alasan: null };
+    if (month && !year) {
+      const mm = String(month).padStart(2, '0');
+      const list = monthsArr.filter(m => String(m.month).substring(5, 7) === mm);
+      return list.length ? sumMonths(list) : emptyAgg();
+    }
+    if (year) {
+      const inYear = monthsArr.filter(m => m.month.indexOf(String(year) + '-') === 0);
+      return inYear.length ? sumMonths(inYear) : emptyAgg();
+    }
+    // Semua bulan + semua tahun: pecahan jenis/alasan mesti dijumlahkan,
+    // bukan hanya grand total, supaya jadual admin tidak kosong selepas arkib.
+    return monthsArr.length ? sumMonths(monthsArr) : emptyAgg();
   }
 
   // V6.10.1: Isi pilihan tahun dashboard/admin dari agregat (semua tahun berdata)
@@ -5864,8 +5872,13 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       return;
     }
     
-    const selectedMonth = adminFilterMonth ? parseInt(adminFilterMonth.value) : null;
-    const selectedYear = adminFilterYear ? parseInt(adminFilterYear.value) : dashboardData.currentYear;
+    const adminFilterInt = (el, fallback) => {
+      if (!el) return fallback;
+      const n = parseInt(el.value, 10);
+      return isNaN(n) ? null : n;
+    };
+    const selectedMonth = adminFilterInt(adminFilterMonth, null);
+    const selectedYear = adminFilterInt(adminFilterYear, dashboardData.currentYear);
     
     // V6.10.1: filteredData ialah fallback client (window); kosong jika tiada cache
     let filteredData = Array.isArray(cachedData) ? cachedData : [];
