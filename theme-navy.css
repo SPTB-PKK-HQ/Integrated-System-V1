@@ -4545,26 +4545,82 @@ body.theme-navy #execNavbar .exec-profile {
 }
 
 body.theme-navy #execNavbar .exec-profile .user-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
     color: var(--nv-heading);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.15;
+    max-width: 270px;
+    overflow: hidden;
+}
+
+body.theme-navy #execNavbar .user-badge-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+body.theme-navy #execNavbar .user-badge-name {
+    display: block;
+    max-width: 100%;
+    color: var(--nv-heading);
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+body.theme-navy #execNavbar .user-badge-role {
+    display: block;
+    max-width: 100%;
+    color: var(--nv-muted);
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.55px;
+    line-height: 1.2;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 body.theme-navy #execNavbar .exec-profile .user-badge > .fa-ico {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    flex: 0 0 32px;
+    margin: 0;
+    border-radius: 9px;
     background: var(--nv-surface-3);
     color: var(--nv-royal-700);
+    font-size: 0.86rem;
 }
 
 /* Gambar profil: segi empat bersudut bulat, bukan bulat */
 body.theme-navy #execNavbar .exec-profile .user-badge-avatar {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    margin-right: 0;
-    border-radius: 8px;
+    display: block;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    flex: 0 0 32px;
+    margin: 0;
+    border-radius: 9px;
     object-fit: cover;
+    background: var(--nv-surface-3);
     box-shadow: 0 0 0 1px var(--nv-border-strong);
 }
 
@@ -5371,7 +5427,7 @@ body.theme-navy .dashboard-table-panel #detailedTable {
     }
 
     body.theme-navy #execNavbar .exec-profile .user-badge {
-        max-width: 128px;
+        max-width: 150px;
     }
 
     body.theme-navy .dashboard-analysis-grid,
@@ -5416,7 +5472,7 @@ body.theme-navy .dashboard-table-panel #detailedTable {
     }
 
     body.theme-navy #execNavbar .exec-profile .user-badge {
-        max-width: 104px;
+        max-width: 132px;
     }
 
     body.theme-navy #execNavbar .exec-logout {

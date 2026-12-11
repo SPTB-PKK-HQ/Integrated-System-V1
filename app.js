@@ -993,9 +993,10 @@ async function handleCredentialResponse(response) {
       // Update maklumat profil pengguna
       if (userBadge) {
     const pic = currentUser.picture;
+    const badgeInfo = `<span class="user-badge-info"><span class="user-badge-name">${currentUser.name}</span><span class="user-badge-role">${currentUser.role}</span></span>`;
     userBadge.innerHTML = pic
-      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer"> ${currentUser.name} (${currentUser.role})`
-      : `<i class="fa-solid fa-user fa-ico"></i>${currentUser.name} (${currentUser.role})`;
+      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer">${badgeInfo}`
+      : `<i class="fa-solid fa-user fa-ico"></i>${badgeInfo}`;
     userBadge.title = "Buka Portal YouTube";
     userBadge.style.cursor = "pointer";
     userBadge.onclick = function() {
@@ -13902,9 +13903,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     
     // KEMASKINI: Pastikan fungsi klik YouTube dipasang setiap kali UI dimuatkan (termasuk selepas refresh)
     const pic = currentUser.picture;
+    const badgeInfo = `<span class="user-badge-info"><span class="user-badge-name">${currentUser.name}</span><span class="user-badge-role">${currentUser.role}</span></span>`;
     userBadge.innerHTML = pic
-      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer"> ${currentUser.name} (${currentUser.role})`
-      : `<i class="fa-solid fa-user fa-ico"></i>${currentUser.name} (${currentUser.role})`;
+      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer">${badgeInfo}`
+      : `<i class="fa-solid fa-user fa-ico"></i>${badgeInfo}`;
     userBadge.title = "Buka Portal YouTube";
     userBadge.style.cursor = "pointer";
     userBadge.onclick = function() {
