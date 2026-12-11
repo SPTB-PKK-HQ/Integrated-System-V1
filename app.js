@@ -6,6 +6,20 @@
   try {
     var savedMode = localStorage.getItem('stb_color_mode');
     if (savedMode === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    // Tema premium per pengguna: sapukan palet pengguna terakhir sebelum render.
+    var savedTheme = localStorage.getItem('stb_user_theme');
+    if (savedTheme) {
+      var theme = JSON.parse(savedTheme);
+      if (theme && theme.vars) {
+        Object.keys(theme.vars).forEach(function (key) {
+          document.documentElement.style.setProperty(key, theme.vars[key]);
+        });
+        var metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme && theme.vars['--user-navy-950']) {
+          metaTheme.setAttribute('content', theme.vars['--user-navy-950']);
+        }
+      }
+    }
   } catch (e) {}
 })();
 
@@ -939,6 +953,9 @@ async function handleCredentialResponse(response) {
       }
       currentUser.picture = picUrl;
 
+      // Tema premium per pengguna: sapukan palet warna dari sheet.
+      applyPremiumThemeForUser(currentUser);
+
       // V6.13.2: Log masuk Firebase menggunakan custom token (bukan anonymous).
       // Custom claims (role/firebaseCode) digunakan oleh Firestore rules.
       let firebaseReady = false;
@@ -1438,9 +1455,143 @@ async function handleCredentialResponse(response) {
     if (colorUpper.includes('UNGU')) return '#9333ea';
     if (colorUpper.includes('HITAM')) return '#000000';
     if (colorUpper.includes('PINK')) return '#ec4899';
+    if (colorUpper.includes('MERAH')) return '#dc2626';
+    if (colorUpper.includes('BIRU')) return '#2563eb';
+    if (colorUpper.includes('KUNING')) return '#eab308';
+    if (colorUpper.includes('KELABU')) return '#64748b';
+    if (colorUpper.includes('COKLAT')) return '#92400e';
+    if (colorUpper.includes('EMAS')) return '#d4a017';
     if (colorUpper.startsWith('#')) return colorName;
     
     return '#2563eb';
+  }
+
+  // V6.16: Palet premium per pengguna. Warna dari sheet menjadi warna utama
+  // gelap (nav/ikon/butang), emas kekal aksen premium, kad kekal putih dan
+  // latar halaman ialah tint lembut warna pengguna.
+  function clampColor(n, min, max) {
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function hexToHslParts(hex) {
+    let value = String(hex || '').replace('#', '');
+    if (value.length === 3) value = value.split('').map(c => c + c).join('');
+    const r = parseInt(value.substring(0, 2), 16) / 255;
+    const g = parseInt(value.substring(2, 4), 16) / 255;
+    const b = parseInt(value.substring(4, 6), 16) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    let s = 0;
+    let hue = 0;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) hue = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) hue = (b - r) / d + 2;
+      else hue = (r - g) / d + 4;
+      hue /= 6;
+    }
+    return { h: hue * 360, s: s * 100, l: l * 100, r: r, g: g, b: b };
+  }
+
+  function hslToHex(h, s, l) {
+    const hue = (((h % 360) + 360) % 360) / 360;
+    const sat = clampColor(s, 0, 100) / 100;
+    const lum = clampColor(l, 0, 100) / 100;
+    let r, g, b;
+    if (sat === 0) {
+      r = g = b = lum;
+    } else {
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1 / 6) return p + (q - p) * 6 * t;
+        if (t < 1 / 2) return q;
+        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+        return p;
+      };
+      const q = lum < 0.5 ? lum * (1 + sat) : lum + sat - lum * sat;
+      const p = 2 * lum - q;
+      r = hue2rgb(p, q, hue + 1 / 3);
+      g = hue2rgb(p, q, hue);
+      b = hue2rgb(p, q, hue - 1 / 3);
+    }
+    const toHex = v => Math.round(v * 255).toString(16).padStart(2, '0');
+    return '#' + toHex(r) + toHex(g) + toHex(b);
+  }
+
+  function buildPremiumPalette(baseHex) {
+    let hex = String(baseHex || '#2563eb').trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) hex = '#2563eb';
+    const parts = hexToHslParts(hex);
+
+    // Hitam / hampir hitam -> grafit + emas (premium klasik)
+    if (parts.l < 8 && parts.s < 20) {
+      return {
+        '--user-theme-color': '#334155',
+        '--user-accent': '#334155',
+        '--user-navy-950': '#111827',
+        '--user-navy-900': '#1a2332',
+        '--user-navy-800': '#243044',
+        '--user-navy-700': '#334155',
+        '--user-royal-700': '#334155',
+        '--user-royal-600': '#475569',
+        '--user-royal-500': '#64748b',
+        '--user-heading': '#111827',
+        '--user-page': '#f4f6f9',
+        '--user-surface-2': '#f8fafc',
+        '--user-surface-3': '#edf1f6',
+        '--user-border': '#dce2ea',
+        '--user-border-strong': '#c5cfdb',
+        '--user-focus': 'rgba(51, 65, 85, 0.16)',
+        '--user-focus-dark': 'rgba(148, 163, 184, 0.28)'
+      };
+    }
+
+    let h = parts.h;
+    let s = clampColor(Math.max(parts.s, 38), 38, 92);
+    const deepS = clampColor(s, 48, 82);
+    const accentL = clampColor(parts.l, 42, 56);
+    const accent600 = hslToHex(h, s, accentL);
+    const accent700 = hslToHex(h, s, clampColor(accentL - 6, 36, 50));
+    const accent500 = hslToHex(h, s, clampColor(accentL + 8, 52, 64));
+    const accentRgb = hexToHslParts(accent600);
+    const accentRgbLight = hexToHslParts(accent500);
+
+    return {
+      '--user-theme-color': accent600,
+      '--user-accent': accent600,
+      '--user-navy-950': hslToHex(h, deepS, 20),
+      '--user-navy-900': hslToHex(h, deepS - 4, 27),
+      '--user-navy-800': hslToHex(h, deepS - 8, 35),
+      '--user-navy-700': hslToHex(h, deepS - 10, 43),
+      '--user-royal-700': accent700,
+      '--user-royal-600': accent600,
+      '--user-royal-500': accent500,
+      '--user-heading': hslToHex(h, clampColor(deepS - 2, 45, 80), 22),
+      '--user-page': hslToHex(h, clampColor(s * 0.42, 18, 42), 96),
+      '--user-surface-2': hslToHex(h, clampColor(s * 0.38, 16, 40), 98),
+      '--user-surface-3': hslToHex(h, clampColor(s * 0.4, 18, 42), 95),
+      '--user-border': hslToHex(h, clampColor(s * 0.28, 12, 32), 90),
+      '--user-border-strong': hslToHex(h, clampColor(s * 0.3, 14, 34), 82),
+      '--user-focus': 'rgba(' + Math.round(accentRgb.r * 255) + ', ' + Math.round(accentRgb.g * 255) + ', ' + Math.round(accentRgb.b * 255) + ', 0.16)',
+      '--user-focus-dark': 'rgba(' + Math.round(accentRgbLight.r * 255) + ', ' + Math.round(accentRgbLight.g * 255) + ', ' + Math.round(accentRgbLight.b * 255) + ', 0.28)'
+    };
+  }
+
+  function applyPremiumThemeForUser(user) {
+    if (!user) return;
+    const baseHex = getUserColorHex(user.color);
+    const palette = buildPremiumPalette(baseHex);
+    Object.keys(palette).forEach(key => {
+      document.documentElement.style.setProperty(key, palette[key]);
+    });
+    try {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', palette['--user-navy-950']);
+      localStorage.setItem('stb_user_theme', JSON.stringify({ color: baseHex, vars: palette }));
+    } catch (e) {}
   }
 
   // V6.16: Badge profil menggunakan gaya inline supaya bentuknya tidak
@@ -9597,7 +9748,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         themeColor = getUserColorHex(userPengesyor.color);
       }
     }
-    document.documentElement.style.setProperty('--theme-color', themeColor);
+    document.documentElement.style.setProperty('--user-theme-color', themeColor);
 
     // DISEDIAKAN OLEH - Pengesyor
     setText('lh_nama_pengesyor', namaPengesyor);
@@ -9627,8 +9778,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     setText('lh_disemak_oleh', '');
     setText('lh_tarikh_disemak', '');
 
-    // Simpan warna tema asal untuk dipulihkan selepas cetak
-    const originalThemeColor = currentUser.color ? getUserColorHex(currentUser.color) : '#2563eb';
+    // Simpan warna tema asal (aksen premium pengguna) untuk dipulihkan selepas cetak
+    const originalThemeColor = buildPremiumPalette(getUserColorHex(currentUser.color))['--user-theme-color'];
 
     // Papar laporan dan cetak
     const laporanEl = document.getElementById('printLaporanHarian');
@@ -9644,7 +9795,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         setTimeout(() => {
           laporanEl.style.display = 'none';
           if (printLayoutEl) printLayoutEl.style.display = '';
-          document.documentElement.style.setProperty('--theme-color', originalThemeColor);
+          document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
         }, 500);
       }, 300);
     }
@@ -13929,12 +14080,17 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         switchTab('youtube');
     };
     
-    let themeColor = getUserColorHex(currentUser.color);
-    
-    // --- KOD TAMBAHAN: Terapkan warna pengguna ke seluruh sistem & cetakan ---
-    document.documentElement.style.setProperty('--theme-color', themeColor);
-    // Tema Navy: warna pilihan pengguna kekal sebagai aksen kecil sahaja
-    document.documentElement.style.setProperty('--user-accent', themeColor);
+    // Tema premium per pengguna: palet penuh daripada warna sheet
+    // (nav gelap, aksen, tint halaman dan border mengikut pengguna).
+    let themeUser = currentUser;
+    try {
+      if (Array.isArray(usersList) && usersList.length) {
+        const sheetUser = usersList.find(u => u && u.name && currentUser.name &&
+          u.name.toUpperCase() === currentUser.name.toUpperCase());
+        if (sheetUser && sheetUser.color) themeUser = { color: sheetUser.color };
+      }
+    } catch (e) {}
+    applyPremiumThemeForUser(themeUser);
     
     // Inisialkan aplikasi berdasarkan peranan
     if (!isAppReady) {
@@ -23370,7 +23526,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       if (!item.borang_json) return;
       
       // KOD BARU: Simpan warna tema asal Pelulus sebelum ia diubah
-      const originalThemeColor = document.documentElement.style.getPropertyValue('--theme-color');
+      const originalThemeColor = document.documentElement.style.getPropertyValue('--user-theme-color');
       
       try {
           // KOD BARU: Cari warna Pengesyor di dalam pangkalan data
@@ -23489,10 +23645,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               await CustomAppModal.alert("Keputusan borang ini <b style='color:#2563eb;'>telah dikemaskini ke Drive sebelum ini</b>. Untuk mengelakkan pertindanan, anda hanya dibenarkan membuat cetakan biasa sahaja.", "Makluman", "info");
               
               // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
-              document.documentElement.style.setProperty('--theme-color', userColorHex);
+              document.documentElement.style.setProperty('--user-theme-color', userColorHex);
               hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
               window.print();
-              document.documentElement.style.setProperty('--theme-color', originalThemeColor);
+              document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
               
               return;
           }
@@ -23506,10 +23662,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               );
               if (!updateDrive) {
                   // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
-                  document.documentElement.style.setProperty('--theme-color', userColorHex);
+                  document.documentElement.style.setProperty('--user-theme-color', userColorHex);
                   hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
                   window.print();
-                  document.documentElement.style.setProperty('--theme-color', originalThemeColor);
+                  document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
                   return;
               }
               proceedToDrive = true;
@@ -23522,10 +23678,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               );
               if (!userConfirmed) {
                   // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
-                  document.documentElement.style.setProperty('--theme-color', userColorHex);
+                  document.documentElement.style.setProperty('--user-theme-color', userColorHex);
                   hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
                   window.print();
-                  document.documentElement.style.setProperty('--theme-color', originalThemeColor);
+                  document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
                   return;
               }
               proceedToDrive = true;
@@ -23613,10 +23769,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   await CustomAppModal.alert("Fail PDF berjaya dikemaskini di Drive!" + pelulusInfo + " Pilihan untuk mengemaskini ke Drive bagi rekod ini telah ditutup.", "Berjaya Disimpan", "success");
                   
                   // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
-                  document.documentElement.style.setProperty('--theme-color', userColorHex);
+                  document.documentElement.style.setProperty('--user-theme-color', userColorHex);
                   hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
                   window.print();
-                  document.documentElement.style.setProperty('--theme-color', originalThemeColor);
+                  document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
                   
               } else {
                   hideLoading();
@@ -23719,15 +23875,15 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               }
           }
           const userColorHex = getUserColorHex(pengesyorColor);
-          const originalThemeColor = document.documentElement.style.getPropertyValue('--theme-color');
-          document.documentElement.style.setProperty('--theme-color', userColorHex);
+          const originalThemeColor = document.documentElement.style.getPropertyValue('--user-theme-color');
+          document.documentElement.style.setProperty('--user-theme-color', userColorHex);
           
           // --- 4. TERUS CETAK BIASA ---
           hideLoading(true); // V6.11.2: Pastikan overlay tertutup sebelum cetak
           window.print();
 
           // KOD BARU: Kembalikan warna tema asal Pelulus selepas cetak
-          document.documentElement.style.setProperty('--theme-color', originalThemeColor);
+          document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
 
           // --- 5. RESTORE: KEMBALIKAN BORANG KEPADA KEADAAN ASAL SECARA SEMBUNYI ---
           setTimeout(() => {
