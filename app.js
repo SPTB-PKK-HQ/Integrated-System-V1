@@ -5842,7 +5842,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     
     // Seksyen pengurusan sistem hanya untuk ADMIN (disembunyi dari KETUA SEKSYEN/PENGARAH)
     const isFullAdmin = currentUser && currentUser.role === 'ADMIN';
-    ['adminDeletedRecordsSection', 'adminUsersSection', 'adminArchiveSection', 'adminFirebaseCleanupSection', 'adminSpiCleanupSection'].forEach(id => {
+    ['adminDeletedRecordsSection', 'adminUsersSection', 'adminArchiveSection'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = isFullAdmin ? '' : 'none';
     });
@@ -26235,19 +26235,9 @@ function initAdminUserManagement() {
   const btnCompactActiveRows = document.getElementById('btnCompactActiveRows');
   if (btnCompactActiveRows) btnCompactActiveRows.addEventListener('click', handleCompactActiveRows);
 
-  // Butang sediakan storan 2027 (tab 2027 + RINGKASAN + trigger; buang tab bulanan)
-  const btnSetup2027 = document.getElementById('btnSetup2027');
-  if (btnSetup2027) btnSetup2027.addEventListener('click', handleSetup2027Storage);
+  // V7.11.0: Butang setup 2027 dibuang — tab tahun dicipta automatik oleh enjin arkib.
   const btnCleanupMonthlyTabs = document.getElementById('btnCleanupMonthlyTabs');
   if (btnCleanupMonthlyTabs) btnCleanupMonthlyTabs.addEventListener('click', handleCleanupMonthlyTabsClick);
-  
-  // Butang cleanup firebase codes
-  const btnCleanup = document.getElementById('btnCleanupFirebase');
-  if (btnCleanup) btnCleanup.addEventListener('click', handleCleanupFirebaseCodes);
-
-  // Butang cleanup status SPI tersangkut
-  const btnCleanupSpi = document.getElementById('btnCleanupSpiStatus');
-  if (btnCleanupSpi) btnCleanupSpi.addEventListener('click', handleCleanupSpiStatus);
   
   // Load users
   loadUsers();

@@ -3080,6 +3080,7 @@ function handleArchiveCompletedRecords(data) {
     return createJSONOutput({ status: 'error', message: 'Proses arkib/pembersihan lain sedang berjalan. Cuba lagi sebentar.' });
   }
   try {
+    ensureArchiveTrigger_();
     const payload = data || {};
     let retention = ARCHIVE_RETENTION_MONTHS;
     if (payload.retentionMonths !== undefined && payload.retentionMonths !== null &&
@@ -3166,6 +3167,19 @@ function installArchiveTrigger() {
     .atHour(1)
     .create();
   Logger.log('[ARKIB] Trigger bulanan dipasang: 1 haribulan, 01:00.');
+}
+
+// Pastikan trigger arkib bulanan wujud. Dipanggil semasa arkib manual supaya
+// butang setup tahun tidak lagi diperlukan dalam UI.
+function ensureArchiveTrigger_() {
+  try {
+    const exists = ScriptApp.getProjectTriggers().some(function (t) {
+      return t.getHandlerFunction() === ARCHIVE_TRIGGER_FUNCTION;
+    });
+    if (!exists) installArchiveTrigger();
+  } catch (e) {
+    Logger.log('[ARKIB] Gagal memastikan trigger: ' + e.toString());
+  }
 }
 
 function clearRowsContent_(sheet, rowNumbers) {
