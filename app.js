@@ -16829,7 +16829,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
         
         // --- TAMBAH KOD INI UNTUK BUTANG CETAK ---
-        if (!item.archived && item.borang_json && item.borang_json.trim() !== '') {
+        if (item.borang_json && item.borang_json.trim() !== '') {
             const btnPrint = document.createElement('button');
             btnPrint.className = 'btn-sm';
             btnPrint.style.backgroundColor = '#6366f1';
@@ -16921,12 +16921,16 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           btnContainer.appendChild(btnDrive);
         }
         
-        if (!item.archived && item.borang_json && item.borang_json.trim() !== '') {
+        if (item.borang_json && item.borang_json.trim() !== '') {
             const btnPrint = document.createElement('button');
             btnPrint.className = 'btn-sm';
             btnPrint.style.backgroundColor = '#6366f1';
             btnPrint.innerHTML = '<i class="fa-solid fa-print fa-ico"></i>Cetak';
-            btnPrint.onclick = function() { processPelulusPrint(item); };
+            btnPrint.onclick = function() {
+                // Rekod arkib: cetak tempatan sahaja (tiada kemas kini sheet/Drive).
+                if (item.archived) processCetakBiasa(item);
+                else processPelulusPrint(item);
+            };
             btnContainer.appendChild(btnPrint);
         }
 
@@ -23571,6 +23575,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
   async function processPelulusPrint(item) {
       if (!item.borang_json) return;
+      // Rekod arkib: elak sebarang tulisan ke sheet/Drive - cetak tempatan sahaja.
+      if (item.archived) return processCetakBiasa(item);
       
       // KOD BARU: Simpan warna tema asal Pelulus sebelum ia diubah
       const originalThemeColor = document.documentElement.style.getPropertyValue('--user-theme-color');
