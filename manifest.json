@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Sistem Bersepadu STB (HQ)",
-  "short_name": "STB HQ",
-  "description": "Sistem Bersepadu STB (HQ) - Pusat Khidmat Kontraktor, KUSKOP",
+  "name": "Sistem Pengurusan Permohonan STB (PKK HQ)",
+  "short_name": "STB PKK HQ",
+  "description": "Sistem Pengurusan Permohonan STB (PKK HQ) - Seksyen Penarafan Taraf Bumiputera, Pusat Khidmat Kontraktor",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
