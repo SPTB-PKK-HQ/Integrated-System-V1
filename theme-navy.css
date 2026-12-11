@@ -4536,7 +4536,9 @@ body.theme-navy #execNavbar .exec-link:hover {
     border-color: var(--nv-border);
 }
 
+/* Badge profil: pembalut telus sepenuhnya — tiada kotak/pill */
 body.theme-navy #execNavbar .exec-profile {
+    display: contents !important;
     background: transparent;
     border: 0;
     border-radius: 0;
