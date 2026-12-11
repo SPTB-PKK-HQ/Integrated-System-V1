@@ -992,11 +992,7 @@ async function handleCredentialResponse(response) {
       
       // Update maklumat profil pengguna
       if (userBadge) {
-    const pic = currentUser.picture;
-    const badgeInfo = `<span class="user-badge-info"><span class="user-badge-name">${currentUser.name}</span><span class="user-badge-role">${currentUser.role}</span></span>`;
-    userBadge.innerHTML = pic
-      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer">${badgeInfo}`
-      : `<i class="fa-solid fa-user fa-ico"></i>${badgeInfo}`;
+    setUserBadgeContent(currentUser.picture);
     userBadge.title = "Buka Portal YouTube";
     userBadge.style.cursor = "pointer";
     userBadge.onclick = function() {
@@ -1445,6 +1441,26 @@ async function handleCredentialResponse(response) {
     if (colorUpper.startsWith('#')) return colorName;
     
     return '#2563eb';
+  }
+
+  // V6.16: Badge profil menggunakan gaya inline supaya bentuknya tidak
+  // bergantung pada cache CSS lama - tiada pill, nama dua baris, avatar
+  // segi empat bersudut bulat.
+  function setUserBadgeContent(pic) {
+    if (!userBadge || !currentUser) return;
+    const name = currentUser.name || '';
+    const role = currentUser.role || '';
+    const iconStyle = 'display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;flex:0 0 32px;margin:0;border-radius:9px;background:var(--nv-surface-3,#eef4fb);color:var(--nv-royal-700,#1d4ed8);font-size:0.86rem;';
+    const avatarStyle = 'display:block;width:32px;height:32px;min-width:32px;flex:0 0 32px;margin:0;border-radius:9px;object-fit:cover;background:var(--nv-surface-3,#eef4fb);box-shadow:0 0 0 1px var(--nv-border-strong,#c7d5e6);';
+    const infoStyle = 'display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0;overflow:hidden;';
+    const nameStyle = 'display:block;max-width:100%;color:var(--nv-heading,#0a2a5e);font-size:0.8rem;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    const roleStyle = 'display:block;max-width:100%;color:var(--nv-muted,#64748b);font-size:0.6rem;font-weight:800;letter-spacing:0.55px;line-height:1.2;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    const badgeInfo = `<span class="user-badge-info" style="${infoStyle}"><span class="user-badge-name" style="${nameStyle}">${name}</span><span class="user-badge-role" style="${roleStyle}">${role}</span></span>`;
+    const avatar = pic
+      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer" style="${avatarStyle}">`
+      : `<i class="fa-solid fa-user fa-ico" style="${iconStyle}"></i>`;
+    userBadge.innerHTML = avatar + badgeInfo;
+    userBadge.style.cssText = 'display:inline-flex;align-items:center;gap:9px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;min-width:0;overflow:hidden;';
   }
 
   // --- FUNGSI BANTUAN: MODERN DATE PICKER (FLATPICKR, tema ikut --theme-color) ---
@@ -13903,10 +13919,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     
     // KEMASKINI: Pastikan fungsi klik YouTube dipasang setiap kali UI dimuatkan (termasuk selepas refresh)
     const pic = currentUser.picture;
-    const badgeInfo = `<span class="user-badge-info"><span class="user-badge-name">${currentUser.name}</span><span class="user-badge-role">${currentUser.role}</span></span>`;
-    userBadge.innerHTML = pic
-      ? `<img class="user-badge-avatar" src="${pic}" alt="" referrerpolicy="no-referrer">${badgeInfo}`
-      : `<i class="fa-solid fa-user fa-ico"></i>${badgeInfo}`;
+    setUserBadgeContent(pic);
     userBadge.title = "Buka Portal YouTube";
     userBadge.style.cursor = "pointer";
     userBadge.onclick = function() {
