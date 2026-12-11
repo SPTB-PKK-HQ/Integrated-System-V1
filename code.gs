@@ -651,7 +651,7 @@ const APP_DATA_CACHE_KEY = 'STB_APP_DATA_V3';
 const APP_DATA_VERSION_KEY = 'STB_APP_DATA_VERSION';
 // V7.10.1: Suffix skema cache - memaksa klien memuat semula data selepas
 // perubahan logik tarikh tanpa menukar nama Script Property.
-const APP_DATA_SCHEMA_SUFFIX = '_V7101';
+const APP_DATA_SCHEMA_SUFFIX = '_V7110';
 const APP_DATA_CACHE_TTL = 600; // 10 minit
 
 // V6.14.0: Cache masa untuk dashboard admin/PKA (tidak ikut version).
@@ -4270,8 +4270,11 @@ function transformSheetRows(data, rowNumbers, sheetName, archived) {
       }
     }
 
+    const actualRow = (rowNumbers && rowNumbers[i]) ? rowNumbers[i] : (i + 2);
     allRows.push({
-      row: (rowNumbers && rowNumbers[i]) ? rowNumbers[i] : (i + 2),
+      // Baris arkib diberi nombor negatif supaya tidak bertembung dengan
+      // nombor baris tab aktif (cachedData mengandungi kedua-duanya).
+      row: archived ? -actualRow : actualRow,
       syarikat: row[0], cidb: row[1], gred: row[2], jenis: row[3], negeri: row[4],
       tarikh_surat_terdahulu: row[5], tatatertib: row[6], start_date: row[7],
       syor_lawatan: row[8], date_submit: row[9], pautan: row[10], justifikasi: row[11],
@@ -4480,8 +4483,17 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
     try { cache.put("firstEmptyRow_" + SHEET_NAME, firstEmptyRow.toString(), 300); } catch (e) {}
 
     const tRead = Date.now();
-    const windowRows = filterRowsByWindow(readSheetRowsForWindow_(sheet, windowStart), windowStart);
-    Logger.log('[PERF] getData current rows=' + windowRows.length + ' lastRow=' + lastRow + ' window=' + windowStart + ' ms=' + (Date.now() - tRead));
+    // V7.11.0: Window semasa mesti merangkumi tab aktif + SEMUA tab tahun
+    // (arkib). Jika tidak, rekod yang telah diarkibkan akan hilang daripada
+    // senarai Telah Syor/Sejarah walaupun masih dalam tempoh 3 bulan.
+    const sheetEntries = getSheetsForDateRange_(null, null);
+    let windowRows = [];
+    sheetEntries.forEach(function (entry) {
+      const rows = readSheetRowsForWindow_(entry.sheet, windowStart, entry.archived);
+      windowRows = windowRows.concat(rows);
+    });
+    windowRows = filterRowsByWindow(windowRows, windowStart);
+    Logger.log('[PERF] getData current rows=' + windowRows.length + ' lastRow=' + lastRow + ' window=' + windowStart + ' sheets=' + sheetEntries.length + ' ms=' + (Date.now() - tRead));
 
     // V6.10.0: Simpan chunked cache untuk window semasa sahaja
     try {

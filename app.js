@@ -16829,7 +16829,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
         
         // --- TAMBAH KOD INI UNTUK BUTANG CETAK ---
-        if (item.borang_json && item.borang_json.trim() !== '') {
+        if (!item.archived && item.borang_json && item.borang_json.trim() !== '') {
             const btnPrint = document.createElement('button');
             btnPrint.className = 'btn-sm';
             btnPrint.style.backgroundColor = '#6366f1';
@@ -16856,7 +16856,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
 
         // WHATSAPP ULANGAN KE PELULUS (sekali sahaja) — Telah Syor
-        if (shouldShowWaResend(item, 'submitted')) {
+        if (!item.archived && shouldShowWaResend(item, 'submitted')) {
           const btnWA2 = document.createElement('button');
           btnWA2.className = 'btn-sm';
           btnWA2.style.backgroundColor = '#25D366';
@@ -16921,7 +16921,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           btnContainer.appendChild(btnDrive);
         }
         
-        if (item.borang_json && item.borang_json.trim() !== '') {
+        if (!item.archived && item.borang_json && item.borang_json.trim() !== '') {
             const btnPrint = document.createElement('button');
             btnPrint.className = 'btn-sm';
             btnPrint.style.backgroundColor = '#6366f1';
