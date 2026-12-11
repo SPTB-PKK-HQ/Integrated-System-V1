@@ -14,6 +14,7 @@ files=(
   index.html
   app.js
   style.css
+  theme-navy.css
   manifest.json
   download.html
   banks.js
