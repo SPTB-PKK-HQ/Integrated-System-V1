@@ -277,9 +277,9 @@ Content-Type: text/plain;charset=utf-8
 
 #### B1. `getData` — Ambil permohonan (tetingkap semasa atau sejarah)
 
-* **Kaedah & Path:** `GET /exec?action=getData&role=<ROLE>&userName=<NAMA>&v=<VERSION>&w=<WINDOW>&months=<N>&refresh=<true|1>&from=<YYYY-MM>&to=<YYYY-MM>&slim=<0|1>&t=<timestamp>`
-* **Deskripsi:** Endpoint bacaan utama. Lalai memulangkan tetingkap 3 bulan terkini dari sisi pelayan. Jika `v` sama dengan versi pelayan dan `w` sama dengan `windowStart`, memulangkan `cached:true`. Jika `from` dan `to` dibekalkan, mod sejarah diaktifkan (bacaan terus hamparan, tiada cache tetingkap). Sejak V7.10.1, tetingkap semasa disaring ikut `tarikh_masuk_sheet` (AE); mod sejarah menapis ikut `start_date` (H) dengan fallback AE, dan membaca tab aktif **serta semua tab tahun** (`2026`, `2027`, ...).
-* **Parameter:** `role` (cth `PENGESYOR`), `userName` (nama paparan penuh), `v` (versi klien), `w` (windowStart klien `YYYY-MM-DD`), `months` (lalai `3`), `refresh` (paksa baca hamparan), `from`/`to` (`YYYY-MM`), `slim` (`1` = mod sejarah memulangkan `borang_json` ringan untuk widget dashboard sahaja; medan dokumen/personel dipilih, signature/cop/gambar base64 dibuang).
+* **Kaedah & Path:** `GET /exec?action=getData&role=<ROLE>&userName=<NAMA>&v=<VERSION>&w=<WINDOW>&months=<N>&refresh=<true|1>&from=<YYYY-MM>&to=<YYYY-MM>&slim=<0|1>&gred=<G1..G7|>&t=<timestamp>`
+* **Deskripsi:** Endpoint bacaan utama. Lalai memulangkan tetingkap 3 bulan terkini dari sisi pelayan. Jika `v` sama dengan versi pelayan dan `w` sama dengan `windowStart`, memulangkan `cached:true`. Jika `from` dan `to` dibekalkan, mod sejarah diaktifkan (bacaan terus hamparan, tiada cache tetingkap). Sejak V7.10.1, tetingkap semasa disaring ikut `tarikh_masuk_sheet` (AE); mod sejarah menapis ikut `start_date` (H) dengan fallback AE, dan membaca tab aktif **serta semua tab tahun** (`2026`, `2027`, ...). Sejak V7.12.0, `gred` menapis rekod mengikut gred tertinggi selepas tapisan peranan (cth `G2G2G2G5` → `G5`); `cached:true` dilangkau apabila `gred` diberi.
+* **Parameter:** `role` (cth `PENGESYOR`), `userName` (nama paparan penuh), `v` (versi klien), `w` (windowStart klien `YYYY-MM-DD`), `months` (lalai `3`), `refresh` (paksa baca hamparan), `from`/`to` (`YYYY-MM`), `slim` (`1` = mod sejarah memulangkan `borang_json` ringan untuk widget dashboard sahaja; medan dokumen/personel dipilih, signature/cop/gambar base64 dibuang), `gred` (pilihan `G1`–`G7`; kosong = semua gred).
 * **Response Success — data baharu:**
 
 ```json
@@ -376,8 +376,8 @@ Content-Type: text/plain;charset=utf-8
 
 #### B3. `getDashboardStats` — Agregat papan pemuka
 
-* **Kaedah & Path:** `GET /exec?action=getDashboardStats&role=<ROLE>&userName=<NAMA>`
-* **Deskripsi:** Agregat ringan (<50KB) mengikut bulan/tahun: jumlah, lulus, tolak, menunggu, sokong, tidak sokong, metrik PKA, taburan jenis dan alasan, statistik pengesyor/pelulus (pandangan admin). Cache 1 jam berkunci versi data. Sejak V7.10.0, agregat membaca **tab aktif + semua tab tahun** (`2026`, `2027`, ...) supaya jumlah tahunan penuh termasuk rekod yang telah diarkib; bulan setiap rekod dikira dari `start_date` (H) dengan fallback `tarikh_masuk_sheet` (AE). Kolum `borang_json` (AC) tidak dibaca demi kelajuan.
+* **Kaedah & Path:** `GET /exec?action=getDashboardStats&role=<ROLE>&userName=<NAMA>&gred=<G1..G7|>`
+* **Deskripsi:** Agregat ringan (<50KB) mengikut bulan/tahun: jumlah, lulus, tolak, menunggu, sokong, tidak sokong, metrik PKA, taburan jenis dan alasan, statistik pengesyor/pelulus (pandangan admin). Cache 1 jam berkunci versi data. Sejak V7.10.0, agregat membaca **tab aktif + semua tab tahun** (`2026`, `2027`, ...) supaya jumlah tahunan penuh termasuk rekod yang telah diarkib; bulan setiap rekod dikira dari `start_date` (H) dengan fallback `tarikh_masuk_sheet` (AE). Kolum `borang_json` (AC) tidak dibaca demi kelajuan. Sejak V7.12.0, `gred` (pilihan `G1`–`G7`, kosong = semua) menapis selepas tapisan peranan dan menggunakan gred tertinggi; cache masa 5 minit Admin/PKA tidak digunakan untuk permintaan bergred.
 * **Response Success:**
 
 ```json
@@ -399,6 +399,7 @@ Content-Type: text/plain;charset=utf-8
     }
   ],
   "years": [2026, 2025],
+  "gred": "",
   "grand": { "total": 500, "lulus": 300, "tolak": 50, "menunggu": 150, "sokong": 350, "tidakSokong": 20, "pkaSpi": 40, "pkaSelesai": 30 },
   "pengesyorStats": { "ALI BIN ABU": { "total": 50, "sokong": 40, "tidak_sokong": 2 } },
   "pelulusStats": { "SITI BINTI AHMAD": { "total": 60, "lulus": 45, "tolak": 5 } }
@@ -1705,7 +1706,7 @@ Semua endpoint kumpulan ini memerlukan peranan `ADMIN`. Medan `email` ialah emel
 #### H4B. `setup2027Storage` — Sediakan storan 2027
 
 * **Kaedah & Path:** `POST /exec`
-* **Deskripsi:** Menyediakan storan 2027: mencipta tab tahun `2027` (jika tiada), tab `RINGKASAN`, mengisi `tarikh_masuk_sheet` (AE) untuk rekod lama dari `start_date` (H), dan memasang trigger arkib bulanan (`archiveCompletedRecords`, 1 haribulan 01:00 timezone projek). Tab bulanan maya sedia ada (`Jan27` … `Dis27`) dibuang — analisis bulanan boleh dimuat turun melalui CSV dashboard. Admin sahaja. Selamat dijalankan berulang.
+* **Deskripsi:** Menyediakan storan 2027: mencipta tab tahun `2027` (jika tiada), tab `RINGKASAN`, mengisi `tarikh_masuk_sheet` (AE) untuk rekod lama dari `start_date` (H), dan memasang trigger arkib harian (`archiveCompletedRecords`, setiap hari 01:00 timezone projek). Tab bulanan maya sedia ada (`Jan27` … `Dis27`) dibuang — analisis bulanan boleh dimuat turun melalui CSV dashboard. Admin sahaja. Selamat dijalankan berulang.
 * **Request Body:**
 
 ```json
@@ -1717,7 +1718,7 @@ Semua endpoint kumpulan ini memerlukan peranan `ADMIN`. Medan `email` ialah emel
 ```json
 {
   "status": "success",
-  "message": "Storan 2027 sedia: tab 2027 + RINGKASAN, dan trigger arkib bulanan. Tab bulanan maya dibuang: 12. Tarikh masuk diisi: 0 rekod.",
+  "message": "Storan 2027 sedia: tab 2027 + RINGKASAN, dan trigger arkib harian. Tab bulanan maya dibuang: 12. Tarikh masuk diisi: 0 rekod.",
   "activeSheet": "AKTIF",
   "backfilledActive": 0,
   "backfilledYears": 0,

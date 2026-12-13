@@ -104,25 +104,15 @@
         }
         /* ------------------------------------ */
 
-        /* KOD BARU: Kotak Carta Terapung */
+        /* V7.12.0: Carta kekal statik - tiada animasi terapung. */
         .chart-container {
-            animation: floatingBox 4s ease-in-out infinite;
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-        }
-
-        .chart-container:nth-child(even) {
-            animation-delay: 1s; /* Supaya gerak tak serentak */
-        }
-
-        @keyframes floatingBox {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-10px); }
+            transition: box-shadow 0.2s ease, border-color 0.2s ease;
         }
 
         /* Efek Glow pada carta yang aktif */
         .chart-container:hover {
-            box-shadow: 0 15px 35px rgba(37, 99, 235, 0.2);
-            z-index: 10;
+            box-shadow: 0 12px 28px rgba(37, 99, 235, 0.14);
+            z-index: 2;
         }
 
         /* --- KOD BARU: ANIMASI MORPHING UPLOAD (BULAT -> PETAK) --- */
@@ -502,43 +492,205 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(10px);
-            z-index: 100;
+            background: rgba(247, 250, 255, 0.82);
+            backdrop-filter: blur(5px);
+            z-index: 40;
             justify-content: center;
-            align-items: center;
+            align-items: flex-start;
             flex-direction: column;
-            border-radius: 12px;
+            border-radius: 16px;
+            padding: 8px;
+            box-sizing: border-box;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s ease;
         }
 
         .dashboard-loading.active {
             display: flex;
+            opacity: 1;
         }
 
         .skeleton-dashboard {
             width: 100%;
-            max-width: 900px;
-            padding: 30px;
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 10px 14px;
+            box-sizing: border-box;
+        }
+
+        .skeleton-stats {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 16px;
         }
 
         .skeleton-stat {
-            background: white;
+            background: #ffffff;
             border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 20px;
-            flex: 1;
-            min-width: 120px;
-            text-align: center;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            border-radius: 14px;
+            padding: 18px 16px;
+            min-width: 0;
+            min-height: 102px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+        }
+
+        .skeleton-charts {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
         }
 
         .skeleton-chart {
-            background: white;
+            background: #ffffff;
             border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 20px;
+            border-radius: 14px;
+            padding: 18px 16px;
+            min-height: 250px;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+        }
+
+        .skeleton-box {
+            display: block;
+            border-radius: 7px;
+            background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 50%, #eef2f7 75%);
+            background-size: 200% 100%;
+            animation: dashboardSkeletonShimmer 1.4s linear infinite;
+        }
+
+        .skeleton-value {
+            width: 62px;
+            height: 30px;
+            border-radius: 8px;
+        }
+
+        .skeleton-label {
+            width: 96px;
+            height: 12px;
+        }
+
+        .skeleton-chart-title {
+            width: 42%;
+            height: 16px;
+            margin-bottom: 16px;
+        }
+
+        .skeleton-chart-body {
+            width: 100%;
+            height: 190px;
+            border-radius: 10px;
+        }
+
+        @keyframes dashboardSkeletonShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* V7.12.0: Hormati tetapan kurangkan gerakan - tiada shimmer/transisi. */
+        @media (prefers-reduced-motion: reduce) {
+            .skeleton-box,
+            .spi-skeleton-line {
+                animation: none !important;
+            }
+            .dashboard-loading,
+            .chart-container,
+            .stat-card,
+            .stat-card.stat-card-v2 {
+                transition: none !important;
+            }
+        }
+
+        /* V7.12.0: Chip gred & keadaan kosong dashboard */
+        .dashboard-grade-label {
+            white-space: nowrap;
+        }
+
+        .dashboard-grade-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: 8px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: color-mix(in srgb, var(--user-theme-color, #2563eb) 12%, #ffffff);
+            border: 1px solid color-mix(in srgb, var(--user-theme-color, #2563eb) 32%, #ffffff);
+            color: color-mix(in srgb, var(--user-theme-color, #2563eb) 80%, #0f172a);
+            font-size: 0.7rem;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            vertical-align: middle;
+        }
+
+        .dashboard-grade-chip .fa-solid {
+            font-size: 0.66rem;
+        }
+
+        .dashboard-grade-empty {
+            display: none;
+            align-items: center;
+            gap: 14px;
+            padding: 16px 18px;
+            border-radius: 14px;
+            background: #fff8e6;
+            border: 1px solid #f5d48a;
+            border-left: 4px solid #d4a017;
+            color: #7a4b06;
+        }
+
+        .dashboard-grade-empty-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 40px;
+            flex-shrink: 0;
+            border-radius: 11px;
+            background: rgba(212, 160, 23, 0.14);
+            color: #a36a08;
+            font-size: 1.05rem;
+        }
+
+        .dashboard-grade-empty strong {
+            display: block;
+            font-size: 0.88rem;
+            font-weight: 800;
+        }
+
+        .dashboard-grade-empty p {
+            margin: 4px 0 0;
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: #8a651f;
+            line-height: 1.45;
+        }
+
+        .dashboard-panel.is-empty .chart-canvas-container {
+            opacity: 0.18;
+        }
+
+        .dashboard-panel.is-empty {
+            position: relative;
+        }
+
+        .dashboard-panel.is-empty::after {
+            content: attr(data-empty-label);
+            position: absolute;
+            inset: 44px 18px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             text-align: center;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            color: #64748b;
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            pointer-events: none;
         }
 
         .dashboard-spinner {
@@ -4475,6 +4627,15 @@ input[type="month"].flatpickr-input::-webkit-calendar-picker-indicator { display
   /* Jadual admin: baris zebra */
   html[data-theme="dark"] .admin-stats-table tr:nth-child(even) { background: #1b2740; }
   html[data-theme="dark"] .admin-stats-table tr:hover { background: #1e293b; }
+
+  /* V7.12.0: Skeleton, chip gred & empty state dalam mod gelap */
+  html[data-theme="dark"] .dashboard-loading { background: rgba(10, 18, 32, 0.82); }
+  html[data-theme="dark"] .skeleton-stat,
+  html[data-theme="dark"] .skeleton-chart { background: #16213a; border-color: #26334d; box-shadow: none; }
+  html[data-theme="dark"] .dashboard-grade-empty { background: #2c250f; border-color: #8a6a1f; border-left-color: #d4a017; color: #fde68a; }
+  html[data-theme="dark"] .dashboard-grade-empty-icon { background: rgba(212, 160, 23, 0.18); color: #fbbf24; }
+  html[data-theme="dark"] .dashboard-grade-empty p { color: #e5cf95; }
+  html[data-theme="dark"] .dashboard-panel.is-empty::after { color: #94a3b8; }
 }
 
 /* DARK MODE — FASA 7: kekalkan highlight kad BARU TAMBAH dalam gelap */

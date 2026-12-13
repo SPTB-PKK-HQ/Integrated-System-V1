@@ -262,7 +262,7 @@ Mulai 2027, satu tab aktif menyimpan semua kerja yang belum selesai. Rekod yang 
 | Tarikh masuk sheet | `tarikh_masuk_sheet` (AE) | Medan tambahan (rujukan/arkib tahun). Fallback kiraan jika H kosong. |
 | Tab tahun | `2026`, `2027`, ... | Arkib rekod selesai. Nama tepat 4 digit. |
 | Ringkasan | `RINGKASAN` | COUNTIFS bulanan/tahunan merentas tab aktif + semua tab tahun. |
-| Trigger arkib | `archiveCompletedRecords` | 1 haribulan, 01:00 (timezone projek). Boleh juga dijalankan manual oleh ADMIN. |
+| Trigger arkib | `archiveCompletedRecords` | Setiap hari, 01:00 (timezone projek). Boleh juga dijalankan manual oleh ADMIN. |
 
 Aliran arkib: baca calon (Y diisi, Y lebih lama daripada cutoff) → salin A:AF ke tab tahun → sahkan A/B/AE/Y → kosongkan baris sumber. Kunci identiti `syarikat|CIDB|tarikh masuk|tarikh lulus` menjadikan proses idempotent jika arkib terhenti separuh jalan. Rekod belum selesai (Y kosong) tidak pernah dipindahkan, jadi kerja tergantung kekal boleh diakses dalam tetingkap semasa walaupun umurnya melebihi 3 bulan.
 

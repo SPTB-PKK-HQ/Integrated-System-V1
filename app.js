@@ -2026,6 +2026,7 @@ async function handleCredentialResponse(response) {
     currentYear: new Date().getFullYear(),
     currentMonth: new Date().getMonth() + 1,
     currentDay: new Date().getDate(),
+    currentGrade: '',
     stats: {
       total: 0,
       supported: 0,
@@ -2041,6 +2042,10 @@ async function handleCredentialResponse(response) {
   // V6.10.0: Agregat dashboard dari getDashboardStats (12 bulan, server-side)
   let dashboardStatsData = null;
   let dashboardStatsLoadedAt = 0;
+  // V7.12.0: Agregat mengikut gred - disimpan BERASINGAN daripada
+  // dashboardStatsData supaya dashboard Admin/PKA kekal tanpa tapisan gred.
+  const dashboardGradeStatsCache = new Map(); // grade -> { data, loadedAt }
+  const dashboardGradeStatsInFlight = new Map(); // grade -> promise
   // V6.14.0: Permintaan yang sedang berjalan - elak panggilan duplicate bila
   // initializeDashboard/switchTab dipanggil serentak.
   let dashboardStatsInFlight = null;
@@ -2050,6 +2055,13 @@ async function handleCredentialResponse(response) {
   // dokumen tak lengkap supaya sepadan dengan nombor agregat.
   let dashboardPeriodData = null; // { key, rows }
   let adminPeriodData = null;     // { key, rows } untuk admin dashboard
+  // V7.12.0: Tapisan gred khusus Ketua Seksyen pada Admin Dashboard.
+  // Admin/Pengarah/PKA kekal tanpa tapisan ini.
+  let adminGradeFilter = '';
+  // V7.12.0: Loading skeleton dashboard (elak kelipan untuk muat pantas).
+  let dashboardSkeletonTimer = null;
+  let dashboardSkeletonVisible = false;
+  let dashboardRefreshSeq = 0;
   
   // USER FOLDER SYSTEM VARIABLES
   let mainFolderUrl = 'https://drive.google.com/drive/folders/1-IszGRdSjoJz2oOjUs_KO7HRz7oE2Hzn';
@@ -2184,6 +2196,7 @@ async function handleCredentialResponse(response) {
   const dashboardYear = document.getElementById('dashboardYear');
   const dashboardMonth = document.getElementById('dashboardMonth');
   const dashboardDay = document.getElementById('dashboardDay');
+  const dashboardGradeSelect = document.getElementById('dashboardGrade');
   const detailedTableBody = document.getElementById('detailedTableBody');
   const chartMonthlyTrend = document.getElementById('chartMonthlyTrend');
   const chartStatus = document.getElementById('chartStatus');
@@ -2227,6 +2240,7 @@ async function handleCredentialResponse(response) {
   // Admin Filter Elements
   const adminFilterMonth = document.getElementById('adminFilterMonth');
   const adminFilterYear = document.getElementById('adminFilterYear');
+  const adminFilterGrade = document.getElementById('adminFilterGrade');
   
   // Analisis Penolakan Container
   const adminRejectionReasonStats = document.getElementById('adminRejectionReasonStats');
@@ -2979,16 +2993,176 @@ async function handleCredentialResponse(response) {
   // FUNGSI UPDATE DASHBOARD
   // =========================================================================
 
-  // ----------------------------------------------------------------------
-  // V6.10.0: DASHBOARD AGREGAT (getDashboardStats - 12 bulan server-side)
-  // Dashboard guna agregat kecil (<50KB) daripada action getDashboardStats.
-  // Jika panggilan gagal/offline -> dashboardStatsData=null -> fallback kiraan
-  // client dari cachedData (window semasa) supaya dashboard tidak kosong.
-  // ----------------------------------------------------------------------
+  // V7.12.0: Normalisasi gred dashboard (nilai select = G1..G7).
+  function normalizeDashboardGrade(value) {
+    const raw = String(value || '').trim().toUpperCase();
+    if (!raw || raw === 'SEMUA' || raw === 'SEMUA GRED' || raw === 'ALL') return '';
+    const m = raw.match(/^G\s*([1-7])$/);
+    return m ? 'G' + m[1] : '';
+  }
+
+  function currentDashboardGrade() {
+    return normalizeDashboardGrade(dashboardData.currentGrade);
+  }
+
+  // V7.12.0: Gred khusus Admin Dashboard - hanya Ketua Seksyen.
+  function currentAdminGrade() {
+    if (!currentUser || currentUser.role !== 'KETUA SEKSYEN') return '';
+    return normalizeDashboardGrade(adminGradeFilter);
+  }
+
+  function currentAdminStatsData() {
+    const grade = currentAdminGrade();
+    if (!grade) return dashboardStatsData;
+    return getDashboardGradeStats(grade) || null;
+  }
+
+  // Gred tertinggi bagi satu rekod (selaras dengan getHighestGrade di borang).
+  function dashboardGradeOf(value) {
+    if (value === null || value === undefined) return '';
+    const raw = String(value).trim().toUpperCase();
+    if (!raw) return '';
+    if (/^[1-7]$/.test(raw)) return 'G' + raw;
+    const matches = raw.match(/G\s*([1-7])/g);
+    if (!matches || matches.length === 0) return raw;
+    let max = 0;
+    matches.forEach((x) => {
+      const n = parseInt(String(x).replace(/\D/g, ''), 10);
+      if (!isNaN(n) && n > max) max = n;
+    });
+    return max > 0 ? 'G' + max : raw;
+  }
+
+  function rowMatchesDashboardGrade(item, grade) {
+    const normalized = normalizeDashboardGrade(grade);
+    if (!normalized) return true;
+    return dashboardGradeOf(item && item.gred) === normalized;
+  }
+
+  // Agregat aktif: gred berasingan, semua gred guna cache asas (Admin/PKA selamat).
+  function getActiveDashboardStats() {
+    const grade = currentDashboardGrade();
+    if (!grade) return dashboardStatsData;
+    const entry = dashboardGradeStatsCache.get(grade);
+    return entry ? entry.data : null;
+  }
+
+  function getDashboardGradeStats(grade) {
+    const normalized = normalizeDashboardGrade(grade);
+    if (!normalized) return dashboardStatsData;
+    const entry = dashboardGradeStatsCache.get(normalized);
+    return entry ? entry.data : null;
+  }
+
+  // Skeleton: papar selepas 150ms supaya muat pantas tidak berkelip.
+  function showDashboardSkeleton() {
+    const el = document.getElementById('dashboardLoading');
+    if (!el) return;
+    if (dashboardSkeletonTimer) { clearTimeout(dashboardSkeletonTimer); dashboardSkeletonTimer = null; }
+    dashboardSkeletonTimer = setTimeout(() => {
+      dashboardSkeletonTimer = null;
+      dashboardSkeletonVisible = true;
+      el.classList.add('active');
+      el.setAttribute('aria-hidden', 'false');
+      const container = el.closest('.dashboard-container');
+      if (container) container.setAttribute('aria-busy', 'true');
+    }, 150);
+  }
+
+  function hideDashboardSkeleton() {
+    if (dashboardSkeletonTimer) { clearTimeout(dashboardSkeletonTimer); dashboardSkeletonTimer = null; }
+    const el = document.getElementById('dashboardLoading');
+    if (!el) return;
+    dashboardSkeletonVisible = false;
+    el.classList.remove('active');
+    el.setAttribute('aria-hidden', 'true');
+    const container = el.closest('.dashboard-container');
+    if (container) container.removeAttribute('aria-busy');
+  }
+
+  // Empty state carta bila tapisan gred tiada rekod.
+  function setDashboardChartPanelsEmpty(isEmpty) {
+    const grade = currentDashboardGrade();
+    const label = isEmpty
+      ? (grade ? 'Tiada data untuk Gred ' + grade : 'Tiada data untuk tempoh ini')
+      : '';
+    const panels = [
+      document.querySelector('.dashboard-trend-panel'),
+      document.getElementById('chartStatus') ? document.getElementById('chartStatus').closest('.dashboard-panel') : null,
+      document.getElementById('chartTypeDistContainer'),
+      document.getElementById('chartKonsultansiContainer'),
+      document.getElementById('chartReasonDistContainer'),
+      document.getElementById('chartTypeMonthlyContainer'),
+      document.getElementById('chartTypeYearlyContainer')
+    ];
+    panels.forEach((panel) => {
+      if (!panel) return;
+      panel.classList.toggle('is-empty', !!isEmpty);
+      if (isEmpty) panel.setAttribute('data-empty-label', label);
+      else panel.removeAttribute('data-empty-label');
+    });
+  }
+
+  function updateDashboardGradeUi() {
+    const grade = currentDashboardGrade();
+    const chip = document.getElementById('dashboardGradeChip');
+    if (chip) {
+      chip.style.display = grade ? 'inline-flex' : 'none';
+      const label = document.getElementById('dashboardGradeChipLabel');
+      if (label) label.textContent = grade;
+    }
+    const emptyEl = document.getElementById('dashboardGradeEmpty');
+    const emptyLabel = document.getElementById('dashboardGradeEmptyLabel');
+    if (emptyLabel) emptyLabel.textContent = grade;
+    if (emptyEl && !grade) emptyEl.style.display = 'none';
+    if (dashboardGradeSelect) dashboardGradeSelect.value = grade;
+  }
+
+  function showDashboardGradeEmptyState(show) {
+    const el = document.getElementById('dashboardGradeEmpty');
+    if (!el) return;
+    const grade = currentDashboardGrade();
+    if (el && grade) {
+      const label = document.getElementById('dashboardGradeEmptyLabel');
+      if (label) label.textContent = grade;
+    }
+    el.style.display = (show && grade) ? 'flex' : 'none';
+  }
 
   // Muat agregat dashboard dari getDashboardStats (cache 2 minit client-side)
-  async function loadDashboardStats(force = false) {
+  async function loadDashboardStats(force = false, grade = '') {
     if (!currentUser) return null;
+    const gradeFilter = normalizeDashboardGrade(grade);
+
+    // Tapisan gred: cache/inflight berasingan supaya tidak menimpa data asas.
+    if (gradeFilter) {
+      const entry = dashboardGradeStatsCache.get(gradeFilter);
+      if (!force && entry && (Date.now() - entry.loadedAt) < 120000) return entry.data;
+      if (dashboardGradeStatsInFlight.has(gradeFilter)) return dashboardGradeStatsInFlight.get(gradeFilter);
+      const gradePromise = (async () => {
+        try {
+          const url = SCRIPT_URL + '?action=getDashboardStats&t=' + Date.now()
+            + '&role=' + encodeURIComponent(currentUser.role || '')
+            + '&userName=' + encodeURIComponent(currentUser.name || '')
+            + '&gred=' + encodeURIComponent(gradeFilter);
+          const res = await fetchWithRetry(url, { method: 'GET', redirect: 'follow' }, 2, 1000);
+          const data = await res.json();
+          if (data && !data.error && Array.isArray(data.months)) {
+            dashboardGradeStatsCache.set(gradeFilter, { data: data, loadedAt: Date.now() });
+            return data;
+          }
+          console.warn('V7.12.0 getDashboardStats(gred) respons tidak sah:', data);
+        } catch (e) {
+          console.error('V7.12.0 loadDashboardStats(gred) error:', e);
+        }
+        return null;
+      })();
+      dashboardGradeStatsInFlight.set(gradeFilter, gradePromise);
+      try { return await gradePromise; } finally {
+        if (dashboardGradeStatsInFlight.get(gradeFilter) === gradePromise) dashboardGradeStatsInFlight.delete(gradeFilter);
+      }
+    }
+
     if (!force && dashboardStatsData && (Date.now() - dashboardStatsLoadedAt) < 120000) return dashboardStatsData;
     // V6.14.0: Kongsi permintaan yang sama jika dipanggil serentak.
     if (dashboardStatsInFlight) return dashboardStatsInFlight;
@@ -3026,8 +3200,9 @@ async function handleCredentialResponse(response) {
   // V6.10.1: Pilih data agregat untuk tempoh dipilih. Pulangkan null hanya bila
   // stats TIDAK dimuat (offline/gagal) -> fallback kiraan client.
   function getAggregateForPeriod() {
-    if (!dashboardStatsData || !Array.isArray(dashboardStatsData.months)) return null;
-    const monthsArr = dashboardStatsData.months;
+    const activeStats = getActiveDashboardStats();
+    if (!activeStats || !Array.isArray(activeStats.months)) return null;
+    const monthsArr = activeStats.months;
     const period = dashboardData.currentPeriod;
     const year = dashboardData.currentYear;
     if (period === 'daily') return null;
@@ -3052,9 +3227,11 @@ async function handleCredentialResponse(response) {
   }
 
   // V6.10.1: Agregat admin ikut filter bulan/tahun; null hanya bila stats tidak dimuat.
-  function getAdminAggregate(month, year) {
-    if (!dashboardStatsData || !Array.isArray(dashboardStatsData.months)) return null;
-    const monthsArr = dashboardStatsData.months;
+  // V7.12.0: statsData optional - Ketua Seksyen guna agregat gred berasingan.
+  function getAdminAggregate(month, year, statsData) {
+    const activeStats = statsData || dashboardStatsData;
+    if (!activeStats || !Array.isArray(activeStats.months)) return null;
+    const monthsArr = activeStats.months;
     const sumMonths = (list) => {
       const agg = { total: 0, lulus: 0, tolak: 0, menunggu: 0, jenis: {}, alasan: {} };
       list.forEach(m => {
@@ -3084,14 +3261,26 @@ async function handleCredentialResponse(response) {
   }
 
   // V6.10.1: Isi pilihan tahun dashboard/admin dari agregat (semua tahun berdata)
+  // V7.12.0: dashboardYear ikut gred aktif; adminFilterYear sentiasa guna data
+  // asas supaya dashboard Admin/PKA tidak terkesan dengan tapisan gred.
   function populateYearsFromStats() {
-    const years = dashboardStatsData && dashboardStatsData.years;
-    if (!Array.isArray(years) || years.length === 0) return;
-    [dashboardYear, adminFilterYear].forEach(sel => {
-      if (!sel) return;
+    const grade = currentDashboardGrade();
+    const active = getActiveDashboardStats();
+    const baseYears = (dashboardStatsData && Array.isArray(dashboardStatsData.years)) ? dashboardStatsData.years : [];
+    const gradeYears = (active && Array.isArray(active.years)) ? active.years : [];
+    const dashboardYears = grade ? gradeYears : baseYears;
+    const targets = [
+      { sel: dashboardYear, years: dashboardYears, ensureYear: dashboardData.currentYear },
+      { sel: adminFilterYear, years: baseYears, ensureYear: null }
+    ];
+    targets.forEach(target => {
+      const sel = target.sel;
+      const years = target.years;
+      if (!sel || !Array.isArray(years) || (years.length === 0 && !target.ensureYear)) return;
       const currentVal = sel.value;
       const existing = new Set(Array.from(sel.options).map(o => o.value).filter(v => v !== ''));
       years.forEach(y => existing.add(String(y)));
+      if (target.ensureYear) existing.add(String(target.ensureYear));
       const sorted = Array.from(existing).sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
       const hasAll = sel.querySelector('option[value=""]') !== null;
       sel.innerHTML = '';
@@ -3107,7 +3296,12 @@ async function handleCredentialResponse(response) {
         opt.textContent = y;
         sel.appendChild(opt);
       });
-      if (currentVal && sel.querySelector('option[value="' + currentVal + '"]')) sel.value = currentVal;
+      if (currentVal && sel.querySelector('option[value="' + currentVal + '"]')) {
+        sel.value = currentVal;
+      } else if (target.ensureYear && sel.querySelector('option[value="' + target.ensureYear + '"]')) {
+        // Pastikan nilai select sepadan dengan tahun yang dikira oleh dashboard.
+        sel.value = String(target.ensureYear);
+      }
     });
   }
 
@@ -3116,10 +3310,11 @@ async function handleCredentialResponse(response) {
     if (!currentUser) return null;
     const period = dashboardData.currentPeriod;
     const year = dashboardData.currentYear;
+    const grade = currentDashboardGrade();
     let from, to, key;
     if (period === 'daily') {
-      // Harian kekal guna data window semasa
-      key = 'WINDOW';
+      // Harian kekal guna data window semasa (tapisan gred dibuat client-side)
+      key = grade ? ('WINDOW:' + grade) : 'WINDOW';
       if (!force && dashboardPeriodData && dashboardPeriodData.key === key) return dashboardPeriodData;
       dashboardPeriodData = { key: key, rows: Array.isArray(cachedData) ? cachedData : [] };
       return dashboardPeriodData;
@@ -3133,6 +3328,7 @@ async function handleCredentialResponse(response) {
       to = from;
       key = from;
     }
+    if (grade) key = grade + ':' + key;
     if (!force && dashboardPeriodData && dashboardPeriodData.key === key) return dashboardPeriodData;
     // V6.14.0: Kongsi permintaan yang sama jika dipanggil serentak.
     if (dashboardPeriodInFlight && dashboardPeriodInFlight.key === key) return dashboardPeriodInFlight.promise;
@@ -3141,11 +3337,13 @@ async function handleCredentialResponse(response) {
       try {
         // V6.10.2: Hantar role/userName supaya rekod tempoh ditapis server
         // (selaras dengan kad agregat yang per-pengguna untuk PENGESYOR/PELULUS).
-        const url = SCRIPT_URL + '?action=getData&t=' + Date.now()
+        // V7.12.0: Hantar gred supaya rekod tempoh sepadan dengan agregat.
+        let url = SCRIPT_URL + '?action=getData&t=' + Date.now()
           + '&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)
           + '&role=' + encodeURIComponent(currentUser.role || '')
           + '&userName=' + encodeURIComponent(currentUser.name || '')
           + '&slim=1';
+        if (grade) url += '&gred=' + encodeURIComponent(grade);
         const res = await fetchWithRetry(url, { method: 'GET', redirect: 'follow' }, 2, 1000);
         const data = await res.json();
         const rows = Array.isArray(data) ? data : (Array.isArray(data && data.data) ? data.data : []);
@@ -3167,7 +3365,9 @@ async function handleCredentialResponse(response) {
   }
 
   // V6.10.1: Muat rekod tempoh admin dashboard (from/to)
-  async function loadAdminPeriodData(month, year) {
+  // V7.12.0: gred optional untuk Ketua Seksyen.
+  async function loadAdminPeriodData(month, year, grade = '') {
+    const gradeFilter = normalizeDashboardGrade(grade);
     let from, to, key;
     if (month && year) {
       from = key = String(year) + '-' + String(month).padStart(2, '0');
@@ -3183,10 +3383,12 @@ async function handleCredentialResponse(response) {
       to = String(year || new Date().getFullYear()) + '-12';
       key = 'ALL';
     }
+    if (gradeFilter) key = gradeFilter + ':' + key;
     if (adminPeriodData && adminPeriodData.key === key) return adminPeriodData;
     try {
-      const url = SCRIPT_URL + '?action=getData&t=' + Date.now()
+      let url = SCRIPT_URL + '?action=getData&t=' + Date.now()
         + '&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to);
+      if (gradeFilter) url += '&gred=' + encodeURIComponent(gradeFilter);
       const res = await fetchWithRetry(url, { method: 'GET', redirect: 'follow' }, 2, 1000);
       const data = await res.json();
       const rows = Array.isArray(data) ? data : (Array.isArray(data && data.data) ? data.data : []);
@@ -3207,14 +3409,15 @@ async function handleCredentialResponse(response) {
     const srcRows = (dashboardPeriodData && dashboardPeriodData.rows)
       ? dashboardPeriodData.rows
       : (Array.isArray(cachedData) ? cachedData : []);
-    if (srcRows.length === 0) return;
+    const grade = currentDashboardGrade();
     const roleFilter = (item) => {
       if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') return true;
       if (currentUser.role === 'PENGESYOR') return item.pengesyor && item.pengesyor.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
       if (currentUser.role === 'PELULUS') return item.pelulus && item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
       return false;
     };
-    const userData = srcRows.filter(roleFilter);
+    // V7.12.0: tapisan gred juga dibuat client-side (mod Harian guna cachedData).
+    const userData = srcRows.filter(roleFilter).filter(item => rowMatchesDashboardGrade(item, grade));
     const dCardSuccess = currentUser.role === 'PENGESYOR'
       ? userData.filter(d => d.syor_status === 'SOKONG')
       : userData.filter(d => d.kelulusan && d.kelulusan.includes('LULUS'));
@@ -3249,41 +3452,354 @@ async function handleCredentialResponse(response) {
     }
   }
 
+  // V7.12.0: Palet & gaya carta moden (tiada animasi, ikut warna tema individu).
+  function dashboardCssVar(name, fallback) {
+    try {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(name);
+      return (v && v.trim()) || fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function normalizeHexColor(value, fallback) {
+    const raw = String(value || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+    if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+      return '#' + raw[1] + raw[1] + raw[2] + raw[2] + raw[3] + raw[3];
+    }
+    return fallback || '#2563eb';
+  }
+
+  function hexToRgba(hex, alpha) {
+    const h = normalizeHexColor(hex, '#2563eb').substring(1);
+    const r = parseInt(h.substring(0, 2), 16);
+    const g = parseInt(h.substring(2, 4), 16);
+    const b = parseInt(h.substring(4, 6), 16);
+    const a = Math.max(0, Math.min(1, Number(alpha)));
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  }
+
+  function dashboardChartTheme() {
+    const isDark = (typeof currentColorMode === 'function') && currentColorMode() === 'dark';
+    const accent = normalizeHexColor(dashboardCssVar('--user-theme-color', '#2563eb'), '#2563eb');
+    const accentDeep = normalizeHexColor(dashboardCssVar('--user-navy-700', accent), accent);
+    return {
+      isDark: isDark,
+      accent: accent,
+      accentDeep: accentDeep,
+      text: isDark ? '#cbd5e1' : '#475569',
+      muted: isDark ? '#94a3b8' : '#64748b',
+      grid: isDark ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.22)',
+      surface: isDark ? '#0f1b2d' : '#ffffff',
+      tooltipBg: isDark ? 'rgba(8,15,28,0.97)' : 'rgba(15,23,42,0.94)',
+      tooltipBorder: hexToRgba(accent, 0.38),
+      status: { good: '#16a34a', bad: '#dc2626', process: '#d97706' }
+    };
+  }
+
+  function dashboardLegendConfig(display) {
+    const th = dashboardChartTheme();
+    return {
+      display: display !== false,
+      position: 'bottom',
+      align: 'center',
+      labels: {
+        usePointStyle: true,
+        pointStyle: 'circle',
+        boxWidth: 7,
+        boxHeight: 7,
+        padding: 14,
+        color: th.text,
+        font: { size: 10, weight: '600' }
+      }
+    };
+  }
+
+  function dashboardTooltipConfig() {
+    const th = dashboardChartTheme();
+    return {
+      backgroundColor: th.tooltipBg,
+      titleColor: '#f8fafc',
+      bodyColor: '#e2e8f0',
+      borderColor: th.tooltipBorder,
+      borderWidth: 1,
+      padding: 10,
+      cornerRadius: 10,
+      displayColors: true,
+      usePointStyle: true,
+      boxPadding: 4,
+      titleFont: { size: 11, weight: '700' },
+      bodyFont: { size: 11, weight: '500' }
+    };
+  }
+
+  function dashboardGridScale(horizontal) {
+    const th = dashboardChartTheme();
+    return {
+      border: { display: false },
+      grid: { color: th.grid, drawTicks: false, lineWidth: 1 },
+      ticks: {
+        color: th.muted,
+        padding: 8,
+        maxTicksLimit: horizontal ? 5 : 6,
+        precision: 0,
+        font: { size: 10, weight: '600' }
+      }
+    };
+  }
+
+  function dashboardCategoryScale() {
+    const th = dashboardChartTheme();
+    return {
+      border: { display: false },
+      grid: { display: false },
+      ticks: {
+        color: th.muted,
+        padding: 6,
+        autoSkip: true,
+        maxRotation: 0,
+        maxTicksLimit: 8,
+        font: { size: 10, weight: '600' }
+      }
+    };
+  }
+
+  function dashboardAreaGradient(context, color) {
+    const chart = context.chart;
+    const area = chart.chartArea;
+    if (!area) return hexToRgba(color, 0.1);
+    const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+    g.addColorStop(0, hexToRgba(color, 0.22));
+    g.addColorStop(0.72, hexToRgba(color, 0.06));
+    g.addColorStop(1, hexToRgba(color, 0));
+    return g;
+  }
+
+  function dashboardBarGradient(context, color, horizontal) {
+    const chart = context.chart;
+    const area = chart.chartArea;
+    if (!area) return hexToRgba(color, 0.85);
+    const g = horizontal
+      ? chart.ctx.createLinearGradient(area.left, 0, area.right, 0)
+      : chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
+    g.addColorStop(0, hexToRgba(color, 0.68));
+    g.addColorStop(1, hexToRgba(color, 0.98));
+    return g;
+  }
+
+  // Pusat doughnut: jumlah besar + label kecil.
+  const dashboardCenterTextPlugin = {
+    id: 'dashboardCenterText',
+    afterDraw(chart) {
+      const opts = chart.options && chart.options.plugins && chart.options.plugins.dashboardCenterText;
+      if (!opts || !opts.main) return;
+      const area = chart.chartArea;
+      if (!area || area.width <= 0 || area.height <= 0) return;
+      const th = dashboardChartTheme();
+      const ctx = chart.ctx;
+      const cx = (area.left + area.right) / 2;
+      const cy = (area.top + area.bottom) / 2;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = th.isDark ? '#f8fafc' : '#0f172a';
+      ctx.font = '800 24px "Segoe UI", Tahoma, sans-serif';
+      ctx.fillText(String(opts.main), cx, cy - (opts.sub ? 7 : 0));
+      if (opts.sub) {
+        ctx.fillStyle = th.muted;
+        ctx.font = '700 9px "Segoe UI", Tahoma, sans-serif';
+        ctx.fillText(String(opts.sub).toUpperCase(), cx, cy + 14);
+      }
+      ctx.restore();
+    }
+  };
+
+  // Label nilai di hujung bar mendatar.
+  const dashboardValueLabelsPlugin = {
+    id: 'dashboardValueLabels',
+    afterDatasetsDraw(chart) {
+      const opts = chart.options && chart.options.plugins && chart.options.plugins.dashboardValueLabels;
+      if (!opts || !opts.enabled) return;
+      const th = dashboardChartTheme();
+      const ctx = chart.ctx;
+      const meta = chart.getDatasetMeta(0);
+      const area = chart.chartArea;
+      if (!meta || !meta.data || !area) return;
+      ctx.save();
+      ctx.font = '700 10px "Segoe UI", Tahoma, sans-serif';
+      ctx.textBaseline = 'middle';
+      meta.data.forEach((bar, i) => {
+        const value = chart.data.datasets[0].data[i];
+        if (!value) return;
+        const x = bar.x;
+        const y = bar.y;
+        const text = String(value);
+        const width = ctx.measureText(text).width;
+        const inside = (area.right - x) < (width + 12);
+        ctx.fillStyle = inside ? '#ffffff' : (th.isDark ? '#cbd5e1' : '#334155');
+        ctx.textAlign = inside ? 'right' : 'left';
+        ctx.fillText(text, inside ? x - 6 : x + 6, y);
+      });
+      ctx.restore();
+    }
+  };
+
+  Chart.register(dashboardCenterTextPlugin, dashboardValueLabelsPlugin);
+
+  function renderModernDoughnut(ctx, labels, values, colors, centerLabel) {
+    const th = dashboardChartTheme();
+    const total = values.reduce((a, b) => a + (Number(b) || 0), 0);
+    return new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: labels,
+        datasets: [{
+          data: values,
+          backgroundColor: colors,
+          borderColor: th.surface,
+          borderWidth: 2,
+          hoverOffset: 4,
+          borderRadius: 6,
+          spacing: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        animations: { colors: false, x: false, y: false },
+        cutout: '64%',
+        layout: { padding: 6 },
+        plugins: {
+          legend: dashboardLegendConfig(true),
+          tooltip: Object.assign(dashboardTooltipConfig(), {
+            callbacks: {
+              label: (item) => {
+                const value = Number(item.parsed) || 0;
+                const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+                return ' ' + item.label + ': ' + value + ' (' + pct + '%)';
+              }
+            }
+          }),
+          dashboardCenterText: { main: total, sub: centerLabel || 'permohonan' }
+        }
+      }
+    });
+  }
+
+  function renderModernHorizontalBar(ctx, labels, values, colors) {
+    const th = dashboardChartTheme();
+    const palette = Array.isArray(colors) ? colors : [colors];
+    return new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Jumlah',
+          data: values,
+          backgroundColor: (context) => dashboardBarGradient(context, palette[context.dataIndex % palette.length], true),
+          borderRadius: 8,
+          borderSkipped: false,
+          barPercentage: 0.72,
+          categoryPercentage: 0.82,
+          maxBarThickness: 22
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        animations: { colors: false, x: false, y: false },
+        layout: { padding: { top: 2, right: 30, bottom: 0, left: 0 } },
+        plugins: {
+          legend: { display: false },
+          tooltip: Object.assign(dashboardTooltipConfig(), {
+            callbacks: {
+              label: (item) => ' ' + (Number(item.parsed.x) || 0) + ' permohonan'
+            }
+          }),
+          dashboardValueLabels: { enabled: true }
+        },
+        scales: {
+          x: Object.assign(dashboardGridScale(true), { beginAtZero: true }),
+          y: Object.assign(dashboardCategoryScale(), { grid: { display: false } })
+        }
+      }
+    });
+  }
+
+  function renderModernTrendChart(ctx, labels, series, totalData, totalLabel) {
+    const th = dashboardChartTheme();
+    const datasets = series.map((s) => ({
+      label: s.label,
+      data: s.data,
+      borderColor: s.color,
+      backgroundColor: (context) => dashboardAreaGradient(context, s.color),
+      fill: true,
+      tension: 0.38,
+      borderWidth: 2.2,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      pointHoverBackgroundColor: s.color,
+      pointHoverBorderColor: th.surface,
+      pointHoverBorderWidth: 2,
+      pointHitRadius: 14
+    }));
+    return new Chart(ctx, {
+      type: 'line',
+      data: { labels: labels, datasets: datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        animations: { colors: false, x: false, y: false },
+        interaction: { mode: 'index', intersect: false },
+        layout: { padding: { top: 4, right: 8, bottom: 0, left: 0 } },
+        plugins: {
+          legend: dashboardLegendConfig(true),
+          tooltip: Object.assign(dashboardTooltipConfig(), {
+            callbacks: {
+              label: (item) => ' ' + item.dataset.label + ': ' + (Number(item.parsed.y) || 0),
+              footer: (items) => {
+                if (!items.length) return '';
+                return (totalLabel || 'JUMLAH') + ': ' + (totalData[items[0].dataIndex] || 0);
+              }
+            }
+          })
+        },
+        scales: {
+          x: dashboardCategoryScale(),
+          y: Object.assign(dashboardGridScale(false), { beginAtZero: true, stacked: false })
+        }
+      }
+    });
+  }
+
   function updateStatusChartFromAgg(agg) {
     const canvasId = 'chartStatus';
     const ctx = document.getElementById(canvasId);
     if (!ctx) return;
     dashboardStatusChart = safeDestroyChart(dashboardStatusChart, canvasId);
+    const th = dashboardChartTheme();
     let labels = [], counts = [], colors = [];
     if (currentUser.role === 'PENGESYOR') {
       const sokong = agg.sokong || 0;
       const tidak = agg.tidakSokong || 0;
-      const proses = agg.total - sokong - tidak;
+      const proses = Math.max(0, agg.total - sokong - tidak);
       labels = ['SOKONG', 'TIDAK SOKONG', 'DALAM PROSES'];
       counts = [sokong, tidak, proses];
-      colors = ['#22c55e', '#ef4444', '#f59e0b'];
     } else {
       labels = ['LULUS', 'TOLAK/SIASAT', 'DALAM PROSES'];
       counts = [agg.lulus, agg.tolak, agg.menunggu];
-      colors = ['#22c55e', '#ef4444', '#f59e0b'];
     }
-    dashboardStatusChart = new Chart(ctx, {
-      type: 'doughnut',
-      data: {
-        labels: labels,
-        datasets: [{ data: counts, backgroundColor: colors, borderWidth: 3, borderColor: '#ffffff', hoverOffset: 15, borderRadius: 8 }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: 0,
-        animation: { animateScale: true, animateRotate: true, duration: 2000, easing: 'easeOutElastic' },
-        plugins: {
-          title: { display: true, text: currentUser.role === 'PENGESYOR' ? 'Status Syor' : 'Status Permohonan', font: { size: 14, weight: 'bold' } },
-          legend: { position: 'bottom' }
-        }
-      }
-    });
+    colors = [th.status.good, th.status.bad, th.status.process];
+    if (counts.reduce((a, b) => a + (Number(b) || 0), 0) === 0) return;
+    dashboardStatusChart = renderModernDoughnut(
+      ctx, labels, counts, colors,
+      currentUser.role === 'PENGESYOR' ? 'jumlah syor' : 'jumlah permohonan'
+    );
   }
 
   function updateTypeChartFromAgg(agg) {
@@ -3294,56 +3810,23 @@ async function handleCredentialResponse(response) {
     const jenis = (agg && agg.jenis) || {};
     const labels = Object.keys(jenis);
     const values = Object.values(jenis);
-    if (labels.length === 0) return;
-    dashboardTypeChart = new Chart(ctx, {
-      type: 'doughnut',
-      data: {
-        labels: labels,
-        datasets: [{ data: values, backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#64748b'], borderWidth: 3, borderColor: '#ffffff', hoverOffset: 15, borderRadius: 8 }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: 0,
-        animation: { animateScale: true, animateRotate: true, duration: 2000, easing: 'easeOutElastic' },
-        plugins: {
-          title: { display: true, text: 'Jenis Permohonan', font: { size: 14, weight: 'bold' } },
-          legend: { position: 'bottom' }
-        }
-      }
-    });
+    if (labels.length === 0 || values.reduce((a, b) => a + (Number(b) || 0), 0) === 0) return;
+    const th = dashboardChartTheme();
+    const colors = [
+      hexToRgba(th.accent, 0.92),
+      hexToRgba(th.status.good, 0.9),
+      hexToRgba(th.status.process, 0.9),
+      hexToRgba('#7c3aed', 0.9),
+      hexToRgba(th.accentDeep, 0.55)
+    ];
+    dashboardTypeChart = renderModernDoughnut(ctx, labels, values, colors, 'jenis permohonan');
   }
 
-  // V6.10.5: Segmen bar dinamik - puncak sentiasa melengkung walaupun DALAM PROSES kosong
-  function barSegTopmost(ctx) {
-    const i = ctx.dataIndex, di = ctx.datasetIndex;
-    const ds = ctx.chart.data.datasets;
-    for (let d = ds.length - 1; d > di; d--) if (ds[d].data[i]) return false;
-    return true;
-  }
-  function barSegBottommost(ctx) {
-    const i = ctx.dataIndex, di = ctx.datasetIndex;
-    const ds = ctx.chart.data.datasets;
-    for (let d = 0; d < di; d++) if (ds[d].data[i]) return false;
-    return true;
-  }
-  function barSegRadius(ctx) {
-    const top = barSegTopmost(ctx), bottom = barSegBottommost(ctx);
-    if (top) return 6;
-    if (bottom) return 4;
-    return 0;
-  }
-  function barSegSkipped(ctx) {
-    const top = barSegTopmost(ctx), bottom = barSegBottommost(ctx);
-    if (top && bottom) return false;
-    if (top) return 'start';
-    if (bottom) return 'end';
-    return false;
-  }
-
-  // V6.10.0: Trend bulanan 12 bulan terkini dari agregat (bukan data rekod penuh)
+  // V6.10.0: Trend 12 bulan terkini dari agregat (bukan data rekod penuh)
+  // V7.12.0: Gaya area/line moden, tiada animasi berterusan.
   function updateTrendChartFromAgg() {
-    const monthsArr = dashboardStatsData && dashboardStatsData.months;
+    const activeStats = getActiveDashboardStats();
+    const monthsArr = activeStats && activeStats.months;
     if (!Array.isArray(monthsArr)) return;
     const canvasId = 'chartMonthlyTrend';
     const ctx = document.getElementById(canvasId);
@@ -3355,9 +3838,7 @@ async function handleCredentialResponse(response) {
     } else {
       if (approverMonthlyChart) { approverMonthlyChart.destroy(); approverMonthlyChart = null; }
     }
-    // V6.10.2: Bina siri 12 bulan terkini secara KRONOLOGI (lama di kiri, baru di kanan).
-    // Bulan tanpa data diisi 0 supaya label siri berurutan tanpa lompang, dan label
-    // sertakan tahun (cth "Ogo '26") kerana siri merentas dua tahun kalendar.
+    // Bina siri 12 bulan terkini secara kronologi (lama di kiri, baru di kanan).
     const monthMap = {};
     monthsArr.forEach(m => { monthMap[m.month] = m; });
     const now = new Date();
@@ -3381,40 +3862,14 @@ async function handleCredentialResponse(response) {
     const inProc = keys.map(k => isPengesyor
       ? (monthMap[k] ? Math.max(0, monthMap[k].total - (monthMap[k].sokong || 0) - (monthMap[k].tidakSokong || 0)) : 0)
       : (monthMap[k] ? (monthMap[k].menunggu != null ? monthMap[k].menunggu : Math.max(0, monthMap[k].total - monthMap[k].lulus - monthMap[k].tolak)) : 0));
-    // V6.10.3: Bar bertindan - satu bar per bulan; segmen SOKONG/LULUS + TIDAK DISOKONG/TOLAK + DALAM PROSES.
-    // Tinggi bar penuh = JUMLAH PERMOHONAN (dipaparkan dalam tooltip).
-    // V6.10.4: Kemas - hanya hujung atas bar bulat, lebar bar seragam terkawal.
-    const datasets = [
-      { label: isPengesyor ? 'SOKONG' : 'DILULUSKAN', data: good, backgroundColor: '#10b981', borderRadius: barSegRadius, borderSkipped: barSegSkipped },
-      { label: isPengesyor ? 'TIDAK DISOKONG' : 'DITOLAK/SIASAT', data: bad, backgroundColor: '#ef4444', borderRadius: barSegRadius, borderSkipped: barSegSkipped },
-      { label: 'DALAM PROSES', data: inProc, backgroundColor: '#f59e0b', borderRadius: barSegRadius, borderSkipped: barSegSkipped }
+    if (totalData.reduce((a, b) => a + (Number(b) || 0), 0) === 0) return;
+    const th = dashboardChartTheme();
+    const series = [
+      { label: isPengesyor ? 'SOKONG' : 'DILULUSKAN', data: good, color: th.status.good },
+      { label: isPengesyor ? 'TIDAK DISOKONG' : 'DITOLAK/SIASAT', data: bad, color: th.status.bad },
+      { label: 'DALAM PROSES', data: inProc, color: th.status.process }
     ];
-    const newChart = new Chart(ctx, {
-      type: 'bar',
-      data: { labels: labels, datasets: datasets },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 1500, easing: 'easeOutQuart' },
-        datasets: { bar: { barPercentage: 0.65, categoryPercentage: 0.8, maxBarThickness: 30 } },
-        scales: {
-          y: { beginAtZero: true, stacked: true, title: { display: true, text: 'Bilangan Permohonan' }, ticks: { stepSize: 1 }, grid: { color: '#f1f5f9' }, border: { display: false } },
-          x: { stacked: true, title: { display: true, text: 'Bulan' }, grid: { display: false }, border: { display: false } }
-        },
-        plugins: {
-          alive: { enabled: true },
-          legend: { position: 'top' },
-          tooltip: {
-            callbacks: {
-              footer: (items) => {
-                if (!items.length) return '';
-                return 'JUMLAH: ' + totalData[items[0].dataIndex];
-              }
-            }
-          }
-        }
-      }
-    });
+    const newChart = renderModernTrendChart(ctx, labels, series, totalData, 'JUMLAH');
     if (isPengesyor) recommenderMonthlyChart = newChart;
     else approverMonthlyChart = newChart;
   }
@@ -3423,7 +3878,8 @@ async function handleCredentialResponse(response) {
   // (data agregat lengkap untuk mana-mana tahun).
   function updateDetailedTableFromYear(year) {
     if (!detailedTableBody) return;
-    const monthsArr = (dashboardStatsData && dashboardStatsData.months) || [];
+    const activeStats = getActiveDashboardStats();
+    const monthsArr = (activeStats && activeStats.months) || [];
     const isPengesyor = currentUser.role === 'PENGESYOR';
     const monthNames = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogos', 'Sep', 'Okt', 'Nov', 'Dis'];
     let rowsHtml = '';
@@ -3452,10 +3908,11 @@ async function handleCredentialResponse(response) {
     const rows = (dashboardPeriodData && dashboardPeriodData.rows) || [];
     const y = dashboardData.currentYear, m = dashboardData.currentMonth, d = dashboardData.currentDay;
     const dateResolver = currentUser.role === 'PELULUS' ? resolveApprovalDate : resolveRecordDate;
+    const grade = currentDashboardGrade();
     const dayRows = rows.filter(item => {
       const dt = dateResolver(item);
       return dt && !isNaN(dt) && dt.getFullYear() === y && dt.getMonth() + 1 === m && dt.getDate() === d;
-    });
+    }).filter(item => rowMatchesDashboardGrade(item, grade));
     const dayNames = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
     const namaHari = dayNames[new Date(y, m - 1, d).getDay()];
     detailedTableBody.innerHTML =
@@ -3470,7 +3927,9 @@ async function handleCredentialResponse(response) {
   // (sepadan dengan agregat bulan yang dipilih).
   function updateDetailedTableFromPeriod() {
     if (!detailedTableBody) return;
-    const rows = (dashboardPeriodData && dashboardPeriodData.rows) || [];
+    const grade = currentDashboardGrade();
+    const rows = ((dashboardPeriodData && dashboardPeriodData.rows) || [])
+      .filter(item => rowMatchesDashboardGrade(item, grade));
     if (rows.length === 0) {
       detailedTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Tiada data untuk tempoh ini</td></tr>';
       return;
@@ -3528,27 +3987,8 @@ async function handleCredentialResponse(response) {
     if (container) container.style.display = 'block';
     const reasonLabels = entries.map(r => r[0].length > 30 ? r[0].substring(0, 27) + '...' : r[0]);
     const reasonValues = entries.map(r => r[1]);
-    dashboardReasonChart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: reasonLabels,
-        datasets: [{ label: 'Jumlah', data: reasonValues, backgroundColor: '#ef4444', borderRadius: 8, borderSkipped: false, barPercentage: 0.7 }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 1500, easing: 'easeOutQuart' },
-        plugins: {
-          alive: { enabled: true },
-          title: { display: true, text: 'Alasan Penolakan', font: { size: 14, weight: 'bold' } }
-        },
-        scales: {
-          x: { grid: { display: false } },
-          y: { grid: { display: false } }
-        }
-      }
-    });
+    const th = dashboardChartTheme();
+    dashboardReasonChart = renderModernHorizontalBar(ctx, reasonLabels, reasonValues, [th.status.bad]);
   }
 
   function updateReasonStatsFromAgg(agg) {
@@ -3608,7 +4048,9 @@ async function handleCredentialResponse(response) {
   }
 
   // V6.10.0: Render dashboard penuh dari agregat (kad + carta + jadual)
-  function renderDashboardFromAggregate(agg) {
+  // V7.12.0: async supaya skeleton kekal sehingga rekod tempoh siap.
+  async function renderDashboardFromAggregate(agg, options = {}) {
+    const silent = !!options.silent;
     const total = agg.total;
     let success = 0, reject = 0, card4Value = 0;
     let lblSuccess = '', lblReject = '', lblStatus = '';
@@ -3636,7 +4078,10 @@ async function handleCredentialResponse(response) {
     if (processCountElement) processCountElement.textContent = card4Value;
     if (labelStatusElement) labelStatusElement.textContent = lblStatus;
 
-    console.log("V6.10.0 Dashboard agregat:", { total, success, reject, card4Value });
+    // V7.12.0: keadaan kosong + chip gred.
+    updateDashboardGradeUi();
+    setDashboardChartPanelsEmpty(total === 0);
+    showDashboardGradeEmptyState(total === 0);
 
     // Widget rekod (modal popup, dokumen tak lengkap, carta konsultansi) -
     // guna rekod tempoh (dashboardPeriodData) jika sudah dimuat, jika tidak window.
@@ -3665,27 +4110,49 @@ async function handleCredentialResponse(response) {
     }
 
     updateApplicationTypeStatsFromAgg(agg);
-    hideLoading();
 
     // V6.10.2: Muat rekod tempoh (from/to) supaya modal kad & dokumen tak lengkap
-    // sepadan dengan nombor agregat. Re-render selepas siap (force = sentiasa
-    // muat semula bila bulan/tahun ditukar).
-    loadDashboardPeriodData(true).then(() => {
+    // sepadan dengan nombor agregat.
+    try {
+      await loadDashboardPeriodData(true);
       refreshDashboardClientDetails();
       if (dPeriod === 'monthly') updateDetailedTableFromPeriod();
-    });
+      if (total === 0) setDashboardChartPanelsEmpty(true);
+    } finally {
+      if (!silent && (options.seq === undefined || options.seq === dashboardRefreshSeq)) hideDashboardSkeleton();
+    }
   }
 
-  function updateDashboard(showLoading = true) {
+  async function updateDashboard(showLoading = true, options = {}) {
+    const opts = options || {};
+    const seq = ++dashboardRefreshSeq;
+    const silent = !showLoading || !!opts.silent;
+    const grade = currentDashboardGrade();
+    if (showLoading) {
+      showDashboardSkeleton();
+      showDashboardGradeEmptyState(false);
+    }
+    updateDashboardGradeUi();
     console.log("V6.5.2 updateDashboard dipanggil dengan:", {
       currentUser: currentUser?.name,
       cachedDataLength: cachedData?.length,
       period: dashboardData.currentPeriod,
       year: dashboardData.currentYear,
       month: dashboardData.currentMonth,
-      day: dashboardData.currentDay
+      day: dashboardData.currentDay,
+      gred: grade || 'SEMUA'
     });
-    
+
+    // Pastikan agregat yang betul sudah dimuat (gred berasingan daripada asas).
+    if (grade) {
+      if (opts.forceStats || !getDashboardGradeStats(grade)) {
+        await loadDashboardStats(!!opts.forceStats, grade);
+      }
+    } else if (opts.forceStats || !dashboardStatsData) {
+      await loadDashboardStats(!!opts.forceStats);
+    }
+    if (seq !== dashboardRefreshSeq) return;
+
     if (dashboardUserInfo && dashboardUserRole) {
       if (currentUser.role === 'PENGESYOR') {
         dashboardUserRole.textContent = 'Pengesyor';
@@ -3702,40 +4169,22 @@ async function handleCredentialResponse(response) {
       }
     }
 
+    populateYearsFromStats();
+
     // V6.10.0: Mod agregat - kiraan dari getDashboardStats (12 bulan server-side).
     // Jika agregat tiada (panggilan gagal/offline/tempoh luar 12 bulan) -> fallback
     // kiraan client dari cachedData supaya dashboard tidak kosong.
     const aggData = getAggregateForPeriod();
     if (aggData) {
-      if (showLoading) {
-        simulateLoadingWithSteps(
-          ['Menganalisis data...', 'Mengira statistik...', 'Membina carta...', 'Siap!'],
-          'Menjana Dashboard'
-        );
-      } else {
-        if(document.getElementById('loading-overlay')) 
-           document.getElementById('loading-overlay').style.display = 'none';
-      }
-      renderDashboardFromAggregate(aggData);
+      await renderDashboardFromAggregate(aggData, { silent: silent, seq: seq });
       return;
     }
 
     if (!cachedData || cachedData.length === 0) {
       console.warn("V6.5.2 Dashboard: Tiada data cache.");
       showDashboardNoData();
-      if(document.getElementById('loading-overlay')) 
-         document.getElementById('loading-overlay').style.display = 'none';
+      if (seq === dashboardRefreshSeq && !silent) hideDashboardSkeleton();
       return;
-    }
-    
-    if (showLoading) {
-      simulateLoadingWithSteps(
-        ['Menganalisis data...', 'Mengira statistik...', 'Membina carta...', 'Siap!'],
-        'Menjana Dashboard'
-      );
-    } else {
-      if(document.getElementById('loading-overlay')) 
-         document.getElementById('loading-overlay').style.display = 'none';
     }
     
     const currentYear = dashboardData.currentYear;
@@ -3784,18 +4233,22 @@ async function handleCredentialResponse(response) {
       }
       return false;
     };
-    let userSpecificData = filteredData.filter(roleFilter);
+    let userSpecificData = filteredData.filter(roleFilter).filter(item => rowMatchesDashboardGrade(item, grade));
     
     const yearFilteredData = cachedData.filter(item => {
       let dateToUse = dateResolver(item);
       if (!dateToUse || isNaN(dateToUse)) return false;
       return dateToUse.getFullYear() === currentYear;
     });
-    const yearUserData = yearFilteredData.filter(roleFilter);
+    const yearUserData = yearFilteredData.filter(roleFilter).filter(item => rowMatchesDashboardGrade(item, grade));
     
     console.log("V6.5.2 Data user-specific:", userSpecificData.length);
 
     const total = userSpecificData.length;
+    // V7.12.0: state kosong untuk tapisan gred.
+    updateDashboardGradeUi();
+    setDashboardChartPanelsEmpty(total === 0);
+    showDashboardGradeEmptyState(total === 0);
     
     let success = 0;
     let reject = 0;
@@ -3915,7 +4368,7 @@ async function handleCredentialResponse(response) {
       updateRecommenderIncompleteChart(userSpecificData);
     }
     
-    hideLoading();
+    if (seq === dashboardRefreshSeq && !silent) hideDashboardSkeleton();
   }
 
   function updateStatusChart(data) {
@@ -3924,7 +4377,7 @@ async function handleCredentialResponse(response) {
     if (!ctx) return;
     
     dashboardStatusChart = safeDestroyChart(dashboardStatusChart, canvasId);
-    
+    const th = dashboardChartTheme();
     let labels = [], counts = [], colors = [];
     if (currentUser.role === 'PENGESYOR') {
       const sokong = data.filter(d => d.syor_status === 'SOKONG').length;
@@ -3932,45 +4385,19 @@ async function handleCredentialResponse(response) {
       const proses = data.filter(d => !d.syor_status || d.syor_status === '').length;
       labels = ['SOKONG', 'TIDAK SOKONG', 'DALAM PROSES'];
       counts = [sokong, tidak, proses];
-      colors = ['#22c55e', '#ef4444', '#f59e0b'];
     } else {
       const lulus = data.filter(d => d.kelulusan && d.kelulusan.includes('LULUS')).length;
       const tolak = data.filter(d => d.kelulusan && (d.kelulusan.includes('TOLAK') || d.kelulusan.includes('SIASAT'))).length;
       const proses = data.length - (lulus + tolak);
       labels = ['LULUS', 'TOLAK/SIASAT', 'DALAM PROSES'];
       counts = [lulus, tolak, proses];
-      colors = ['#22c55e', '#ef4444', '#f59e0b'];
     }
-    
-    dashboardStatusChart = new Chart(ctx, {
-      type: 'doughnut',
-      data: {
-        labels: labels,
-        datasets: [{
-          data: counts,
-          backgroundColor: colors,
-          borderWidth: 3,           
-          borderColor: '#ffffff',
-          hoverOffset: 15,          
-          borderRadius: 8           
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: 0,              
-        animation: {
-          animateScale: true,
-          animateRotate: true,
-          duration: 2000,
-          easing: 'easeOutElastic'  
-        },
-        plugins: {
-          title: { display: true, text: currentUser.role === 'PENGESYOR' ? 'Status Syor' : 'Status Permohonan', font: { size: 14, weight: 'bold' } },
-          legend: { position: 'bottom' }
-        }
-      }
-    });
+    colors = [th.status.good, th.status.bad, th.status.process];
+    if (counts.reduce((a, b) => a + (Number(b) || 0), 0) === 0) return;
+    dashboardStatusChart = renderModernDoughnut(
+      ctx, labels, counts, colors,
+      currentUser.role === 'PENGESYOR' ? 'jumlah syor' : 'jumlah permohonan'
+    );
   }
 
   function updateApplicationTypeChart(data) {
@@ -3988,37 +4415,16 @@ async function handleCredentialResponse(response) {
     
     const labels = Object.keys(types);
     const values = Object.values(types);
-    if (labels.length === 0) return;
-    
-    dashboardTypeChart = new Chart(ctx, {
-      type: 'doughnut',             
-      data: {
-        labels: labels,
-        datasets: [{
-          data: values,
-          backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#64748b'],
-          borderWidth: 3,
-          borderColor: '#ffffff',
-          hoverOffset: 15,          
-          borderRadius: 8           
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: 0,
-        animation: {
-          animateScale: true,
-          animateRotate: true,
-          duration: 2000,
-          easing: 'easeOutElastic'    
-        },
-        plugins: {
-          title: { display: true, text: 'Jenis Permohonan', font: { size: 14, weight: 'bold' } },
-          legend: { position: 'bottom' }
-        }
-      }
-    });
+    if (labels.length === 0 || values.reduce((a, b) => a + (Number(b) || 0), 0) === 0) return;
+    const th = dashboardChartTheme();
+    const colors = [
+      hexToRgba(th.accent, 0.92),
+      hexToRgba(th.status.good, 0.9),
+      hexToRgba(th.status.process, 0.9),
+      hexToRgba('#7c3aed', 0.9),
+      hexToRgba(th.accentDeep, 0.55)
+    ];
+    dashboardTypeChart = renderModernDoughnut(ctx, labels, values, colors, 'jenis permohonan');
   }
 
   function updateRejectionReasonChart(data) {
@@ -4049,38 +4455,8 @@ async function handleCredentialResponse(response) {
     const sortedReasons = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 10);
     const reasonLabels = sortedReasons.map(r => r[0].length > 30 ? r[0].substring(0, 27) + '...' : r[0]);
     const reasonValues = sortedReasons.map(r => r[1]);
-    
-    dashboardReasonChart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: reasonLabels,
-        datasets: [{
-          label: 'Jumlah',
-          data: reasonValues,
-          backgroundColor: '#ef4444',
-          borderRadius: 8,          
-          borderSkipped: false,
-          barPercentage: 0.7
-        }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: {
-          duration: 1500,
-          easing: 'easeOutQuart'    
-        },
-        plugins: {
-          alive: { enabled: true }, /* KOD BARU: MENGAKTIFKAN NAFAS (ALIVE) */
-          title: { display: true, text: 'Alasan Penolakan', font: { size: 14, weight: 'bold' } }
-        },
-        scales: {
-          x: { grid: { display: false } },
-          y: { grid: { display: false } } 
-        }
-      }
-    });
+    const th = dashboardChartTheme();
+    dashboardReasonChart = renderModernHorizontalBar(ctx, reasonLabels, reasonValues, [th.status.bad]);
   }
 
   function updateKonsultansiChart(data) {
@@ -4100,55 +4476,26 @@ async function handleCredentialResponse(response) {
     
     const labels = Object.keys(counts);
     const values = Object.values(counts);
-    
-    dashboardKonsultansiChart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: labels,
-        datasets: [{
-          label: 'Jumlah Konsultasi',
-          data: values,
-          backgroundColor: ['#3b82f6', '#10b981', '#f59e0b'],
-          borderRadius: 8,          
-          borderSkipped: false,
-          maxBarThickness: 50
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: {
-          duration: 1500,
-          easing: 'easeOutQuart'    
-        },
-        plugins: {
-          alive: { enabled: true }, /* KOD BARU: MENGAKTIFKAN NAFAS (ALIVE) */
-          title: { display: true, text: 'Statistik Jenis Konsultasi', font: { size: 14, weight: 'bold' } },
-          legend: { display: false }
-        },
-        scales: {
-          y: { beginAtZero: true, title: { display: true, text: 'Bilangan' }, ticks: { stepSize: 1 }, border: { display: false } },
-          x: { grid: { display: false }, border: { display: false } }
-        }
-      }
-    });
+    if (values.reduce((a, b) => a + (Number(b) || 0), 0) === 0) return;
+    const th = dashboardChartTheme();
+    dashboardKonsultansiChart = renderModernHorizontalBar(ctx, labels, values, [th.accent, th.status.good, th.status.process]);
   }
 
-  function initializeDashboard() {
+  async function initializeDashboard(options = {}) {
+    const opts = options || {};
+    const silent = !!opts.silent;
+    const force = !!opts.force;
     console.log("V6.5.2 Initializing dashboard...");
-    // V6.10.0: Muat agregat getDashboardStats sebelum render (fallback jika gagal)
-    loadDashboardStats().then(() => {
-      // V6.10.1: Pilihan tahun lengkap dari agregat (semua tahun berdata)
-      populateYearsFromStats();
-      updateDashboard(false);
-    });
+    if (!silent) showDashboardSkeleton();
     if (dashboardDay) {
-      dashboardDay.innerHTML = '';
-      for (let i = 1; i <= 31; i++) {
-        const option = document.createElement('option');
-        option.value = i.toString().padStart(2, '0');
-        option.textContent = i.toString().padStart(2, '0');
-        dashboardDay.appendChild(option);
+      if (dashboardDay.options.length !== 31) {
+        dashboardDay.innerHTML = '';
+        for (let i = 1; i <= 31; i++) {
+          const option = document.createElement('option');
+          option.value = i.toString().padStart(2, '0');
+          option.textContent = i.toString().padStart(2, '0');
+          dashboardDay.appendChild(option);
+        }
       }
     }
     
@@ -4187,6 +4534,19 @@ async function handleCredentialResponse(response) {
         updateDashboard(true);
       });
     }
+
+    // V7.12.0: Tapisan gred - semua kad/carta/jadual/CSV.
+    if (dashboardGradeSelect && !dashboardGradeSelect.hasAttribute('data-listener')) {
+      dashboardGradeSelect.setAttribute('data-listener', 'true');
+      dashboardGradeSelect.addEventListener('change', (e) => {
+        dashboardData.currentGrade = normalizeDashboardGrade(e.target.value);
+        // Buang rekod tempoh lama supaya modal/jadual tidak memaparkan gred sebelumnya.
+        dashboardPeriodData = null;
+        window.__dashboardCardData = null;
+        updateDashboardGradeUi();
+        updateDashboard(true);
+      });
+    }
     
     if (isDashboardFirstLoad) {
       const now = new Date();
@@ -4194,32 +4554,39 @@ async function handleCredentialResponse(response) {
       dashboardData.currentYear = now.getFullYear();
       dashboardData.currentMonth = now.getMonth() + 1;
       dashboardData.currentDay = now.getDate();
+      dashboardData.currentGrade = normalizeDashboardGrade(dashboardData.currentGrade);
       
       isDashboardFirstLoad = false; 
     }
     
     if (dashboardPeriod) dashboardPeriod.value = dashboardData.currentPeriod;
-    
-    if (dashboardYear) {
-       const yearOption = dashboardYear.querySelector(`option[value="${dashboardData.currentYear}"]`);
-       if (yearOption) dashboardYear.value = dashboardData.currentYear;
-    }
-    
     if (dashboardMonth) {
       const monthStr = dashboardData.currentMonth.toString().padStart(2, '0');
       dashboardMonth.value = monthStr;
       dashboardMonth.style.display = (dashboardData.currentPeriod === 'monthly' || dashboardData.currentPeriod === 'daily') ? 'block' : 'none';
     }
-    
     if (dashboardDay) {
       const dayStr = dashboardData.currentDay.toString().padStart(2, '0');
       dashboardDay.value = dayStr;
       dashboardDay.style.display = (dashboardData.currentPeriod === 'daily') ? 'block' : 'none';
     }
+    updateDashboardGradeUi();
     const btnLh = document.getElementById('btnLaporanHarian');
     if (btnLh) btnLh.style.display = (dashboardData.currentPeriod === 'daily') ? 'inline-block' : 'none';
-    
-    // V6.10.0: updateDashboard(false) kini dipanggil dalam loadDashboardStats().then()
+
+    try {
+      // Muat agregat (mengikut gred semasa) dahulu supaya pilihan tahun lengkap
+      // sebelum nilai select dipulihkan.
+      await loadDashboardStats(force, currentDashboardGrade());
+      populateYearsFromStats();
+      if (dashboardYear) {
+        const yearOption = dashboardYear.querySelector(`option[value="${dashboardData.currentYear}"]`);
+        if (yearOption) dashboardYear.value = dashboardData.currentYear;
+      }
+      await updateDashboard(false, { silent: true });
+    } finally {
+      if (!silent) hideDashboardSkeleton();
+    }
   }
 
   function updateApplicationTypeStats(data) {
@@ -4306,56 +4673,15 @@ async function handleCredentialResponse(response) {
     const monthName = new Date(year, month - 1, 1).toLocaleString('ms-MY', { month: 'long' });
     const goodLabel = isPengesyor ? 'SOKONG' : 'DILULUSKAN';
     const badLabel = isPengesyor ? 'TIDAK DISOKONG' : 'DITOLAK/SIASAT';
-
-    return new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: labels,
-        datasets: [
-          {
-            label: goodLabel,
-            data: buckets.map(b => b.good),
-            backgroundColor: '#10b981',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          },
-          {
-            label: badLabel,
-            data: buckets.map(b => b.bad),
-            backgroundColor: '#ef4444',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          },
-          {
-            label: 'DALAM PROSES',
-            data: buckets.map(b => Math.max(0, b.total - b.good - b.bad)),
-            backgroundColor: '#f59e0b',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 1200, easing: 'easeOutQuart' },
-        datasets: { bar: { barPercentage: 0.7, categoryPercentage: 0.85, maxBarThickness: 18 } },
-        scales: {
-          y: { beginAtZero: true, stacked: true, title: { display: true, text: 'Bilangan Permohonan' }, ticks: { stepSize: 1, precision: 0 }, grid: { color: '#f1f5f9' }, border: { display: false } },
-          x: { stacked: true, title: { display: true, text: 'Hari (' + monthName + ' ' + year + ')' }, grid: { display: false }, border: { display: false } }
-        },
-        plugins: {
-          alive: { enabled: true },
-          legend: { position: 'top' },
-          tooltip: {
-            callbacks: {
-              title: (items) => items.length ? `${items[0].label} ${monthName} ${year}` : '',
-              footer: (items) => items.length ? 'JUMLAH: ' + buckets[items[0].dataIndex].total : ''
-            }
-          }
-        }
-      }
-    });
+    const th = dashboardChartTheme();
+    const series = [
+      { label: goodLabel, data: buckets.map(b => b.good), color: th.status.good },
+      { label: badLabel, data: buckets.map(b => b.bad), color: th.status.bad },
+      { label: 'DALAM PROSES', data: buckets.map(b => Math.max(0, b.total - b.good - b.bad)), color: th.status.process }
+    ];
+    const chart = renderModernTrendChart(ctx, labels, series, buckets.map(b => b.total), 'JUMLAH');
+    chart.options.plugins.tooltip.callbacks.title = (items) => items.length ? (items[0].label + ' ' + monthName + ' ' + year) : '';
+    return chart;
   }
 
   function updateRecommenderCharts(userData, filteredData) {
@@ -4397,57 +4723,18 @@ async function handleCredentialResponse(response) {
       }
     });
     
-    recommenderMonthlyChart = new Chart(monthlyCtx, {
-      type: 'bar',
-      data: {
-        labels: monthlyLabels.map(key => monthlyData[key]?.label || key),
-        datasets: [
-          {
-            label: 'SOKONG',
-            data: monthlyLabels.map(key => monthlyData[key]?.supported || 0),
-            backgroundColor: '#10b981',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          },
-          {
-            label: 'TIDAK DISOKONG',
-            data: monthlyLabels.map(key => monthlyData[key]?.notSupported || 0),
-            backgroundColor: '#ef4444',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          },
-          {
-            label: 'DALAM PROSES',
-            data: monthlyLabels.map(key => Math.max(0, (monthlyData[key]?.total || 0) - (monthlyData[key]?.supported || 0) - (monthlyData[key]?.notSupported || 0))),
-            backgroundColor: '#f59e0b',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 1500, easing: 'easeOutQuart' },
-        datasets: { bar: { barPercentage: 0.65, categoryPercentage: 0.8, maxBarThickness: 30 } },
-        scales: {
-          y: { beginAtZero: true, stacked: true, title: { display: true, text: 'Bilangan Permohonan' }, ticks: { stepSize: 1 }, grid: { color: '#f1f5f9' }, border: { display: false } },
-          x: { stacked: true, title: { display: true, text: 'Bulan' }, grid: { display: false }, border: { display: false } }
-        },
-        plugins: {
-          alive: { enabled: true },
-          legend: { position: 'top' },
-          tooltip: {
-            callbacks: {
-              footer: (items) => {
-                if (!items.length) return '';
-                return 'JUMLAH: ' + (monthlyData[monthlyLabels[items[0].dataIndex]]?.total || 0);
-              }
-            }
-          }
-        }
-      }
-    });
+    const th = dashboardChartTheme();
+    recommenderMonthlyChart = renderModernTrendChart(
+      monthlyCtx,
+      monthlyLabels.map(key => monthlyData[key]?.label || key),
+      [
+        { label: 'SOKONG', data: monthlyLabels.map(key => monthlyData[key]?.supported || 0), color: th.status.good },
+        { label: 'TIDAK DISOKONG', data: monthlyLabels.map(key => monthlyData[key]?.notSupported || 0), color: th.status.bad },
+        { label: 'DALAM PROSES', data: monthlyLabels.map(key => Math.max(0, (monthlyData[key]?.total || 0) - (monthlyData[key]?.supported || 0) - (monthlyData[key]?.notSupported || 0))), color: th.status.process }
+      ],
+      monthlyLabels.map(key => monthlyData[key]?.total || 0),
+      'JUMLAH'
+    );
   }
 
   function updateApproverCharts(userData, filteredData) {
@@ -4500,57 +4787,18 @@ async function handleCredentialResponse(response) {
       }
     });
     
-    approverMonthlyChart = new Chart(monthlyCtx, {
-      type: 'bar',
-      data: {
-        labels: monthlyLabels.map(key => monthlyData[key]?.label || key),
-        datasets: [
-          {
-            label: 'DILULUSKAN',
-            data: monthlyLabels.map(key => monthlyData[key]?.approved || 0),
-            backgroundColor: '#10b981',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          },
-          {
-            label: 'DITOLAK/SIASAT',
-            data: monthlyLabels.map(key => monthlyData[key]?.rejected || 0),
-            backgroundColor: '#ef4444',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          },
-          {
-            label: 'DALAM PROSES',
-            data: monthlyLabels.map(key => Math.max(0, (monthlyData[key]?.total || 0) - (monthlyData[key]?.approved || 0) - (monthlyData[key]?.rejected || 0))),
-            backgroundColor: '#f59e0b',
-            borderRadius: barSegRadius,
-            borderSkipped: barSegSkipped
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 1500, easing: 'easeOutQuart' },
-        datasets: { bar: { barPercentage: 0.65, categoryPercentage: 0.8, maxBarThickness: 30 } },
-        scales: {
-          y: { beginAtZero: true, stacked: true, title: { display: true, text: 'Bilangan Permohonan' }, ticks: { stepSize: 1 }, grid: { color: '#f1f5f9' }, border: { display: false } },
-          x: { stacked: true, title: { display: true, text: 'Bulan' }, grid: { display: false }, border: { display: false } }
-        },
-        plugins: {
-          alive: { enabled: true },
-          legend: { position: 'top' },
-          tooltip: {
-            callbacks: {
-              footer: (items) => {
-                if (!items.length) return '';
-                return 'JUMLAH: ' + (monthlyData[monthlyLabels[items[0].dataIndex]]?.total || 0);
-              }
-            }
-          }
-        }
-      }
-    });
+    const th = dashboardChartTheme();
+    approverMonthlyChart = renderModernTrendChart(
+      monthlyCtx,
+      monthlyLabels.map(key => monthlyData[key]?.label || key),
+      [
+        { label: 'DILULUSKAN', data: monthlyLabels.map(key => monthlyData[key]?.approved || 0), color: th.status.good },
+        { label: 'DITOLAK/SIASAT', data: monthlyLabels.map(key => monthlyData[key]?.rejected || 0), color: th.status.bad },
+        { label: 'DALAM PROSES', data: monthlyLabels.map(key => Math.max(0, (monthlyData[key]?.total || 0) - (monthlyData[key]?.approved || 0) - (monthlyData[key]?.rejected || 0))), color: th.status.process }
+      ],
+      monthlyLabels.map(key => monthlyData[key]?.total || 0),
+      'JUMLAH'
+    );
   }
 
   function updateRecommenderIncompleteChart(data) {
@@ -4636,34 +4884,13 @@ async function handleCredentialResponse(response) {
     setIncompleteEmptyState(false);
     container.style.display = 'block';
 
-    dashboardIncompleteChart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: sorted.map(x => x.label),
-        datasets: [{
-          label: 'Bilangan',
-          data: sorted.map(x => x.count),
-          backgroundColor: '#3b82f6',
-          borderRadius: 8,
-          borderSkipped: false,
-          barPercentage: 0.7
-        }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 1500, easing: 'easeOutQuart' },
-        plugins: {
-          alive: { enabled: true },
-          legend: { display: false }
-        },
-        scales: {
-          x: { beginAtZero: true, title: { display: true, text: 'Bilangan' }, ticks: { stepSize: 1 }, grid: { display: false }, border: { display: false } },
-          y: { grid: { display: false }, border: { display: false } }
-        }
-      }
-    });
+    const th = dashboardChartTheme();
+    dashboardIncompleteChart = renderModernHorizontalBar(
+      ctx,
+      sorted.map(x => x.label),
+      sorted.map(x => x.count),
+      [th.accent]
+    );
   }
 
   function updateReasonStats(data) {
@@ -4948,14 +5175,11 @@ async function handleCredentialResponse(response) {
     });
 
     if (dashboardUserInfo) {
-      dashboardUserInfo.innerHTML = `
-        <p style="margin: 0; font-weight: 600; color: #64748b;">
-          <i class="fa-solid fa-chart-column fa-ico"></i>Tiada data untuk dipaparkan
-        </p>
-        <p style="margin: 5px 0 0 0; font-size: 0.9rem; color: #94a3b8;">
-          Sila muat turun data atau hantar permohonan terlebih dahulu
-        </p>
-      `;
+      if (dashboardUserRole) dashboardUserRole.textContent = currentUser ? (currentUser.role || '-') : '-';
+      if (dashboardUserSpecificInfo) {
+        dashboardUserSpecificInfo.innerHTML = '<i class="fa-solid fa-chart-column fa-ico"></i>Tiada data untuk dipaparkan — sila muat turun data atau hantar permohonan terlebih dahulu.';
+      }
+      updateDashboardGradeUi();
     }
     
     if (detailedTableBody) {
@@ -5009,6 +5233,11 @@ async function handleCredentialResponse(response) {
       if (canvasWrap) canvasWrap.style.display = isPengesyor ? 'none' : '';
       if (incompleteDocEmptyNoData) incompleteDocEmptyNoData.style.display = isPengesyor ? 'flex' : 'none';
     }
+
+    // V7.12.0: Kekalkan chip & keadaan kosong khusus gred.
+    updateDashboardGradeUi();
+    setDashboardChartPanelsEmpty(!!currentDashboardGrade());
+    showDashboardGradeEmptyState(!!currentDashboardGrade());
   }
 
   // =========================================================================
@@ -5884,13 +6113,26 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       if (el) el.style.display = isFullAdmin ? '' : 'none';
     });
 
+    // V7.12.0: Tapisan gred Admin Dashboard hanya untuk Ketua Seksyen.
+    const isKetuaSeksyen = currentUser && currentUser.role === 'KETUA SEKSYEN';
+    if (!isKetuaSeksyen) adminGradeFilter = '';
+    const adminGrade = currentAdminGrade();
+    const adminGradeLabelEl = document.getElementById('adminGradeFilterLabel');
+    [adminGradeLabelEl, adminFilterGrade].forEach(el => {
+      if (el) el.style.display = isKetuaSeksyen ? '' : 'none';
+    });
+    if (adminFilterGrade) adminFilterGrade.value = adminGrade;
+
     // V6.10.0: Muat agregat getDashboardStats (12 bulan) - fallback client jika gagal
     await loadDashboardStats();
+    // V7.12.0: Agregat gred berasingan untuk Ketua Seksyen.
+    if (adminGrade) await loadDashboardStats(false, adminGrade);
+    const adminStats = adminGrade ? (getDashboardGradeStats(adminGrade) || null) : dashboardStatsData;
     // V6.10.1: Pilihan tahun lengkap dari agregat
     populateYearsFromStats();
     
     // V6.10.1: Papar kosong hanya jika BOTH tiada cache DAN tiada agregat
-    if ((!cachedData || cachedData.length === 0) && !dashboardStatsData) {
+    if ((!cachedData || cachedData.length === 0) && !adminStats) {
       console.warn("V6.5.2 No data for admin dashboard");
       if (adminTotalCount) adminTotalCount.textContent = '0';
       if (adminApprovedCount) adminApprovedCount.textContent = '0';
@@ -5933,10 +6175,13 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         return dateToUse.getFullYear() === selectedYear;
       });
     }
+
+    // V7.12.0: Tapisan gred Ketua Seksyen pada fallback data client.
+    if (adminGrade) filteredData = filteredData.filter(item => rowMatchesDashboardGrade(item, adminGrade));
     
     // V6.10.0: Agregat server (12 bulan) jika ada; fallback kiraan client dari window.
     // Popup senarai rekod (window.__adminCardData) kekal guna cachedData (window).
-    const ag = getAdminAggregate(selectedMonth, selectedYear);
+    const ag = getAdminAggregate(selectedMonth, selectedYear, adminStats);
     const lulusArr = filteredData.filter(item => item.kelulusan && item.kelulusan.includes('LULUS'));
     const tolakArr = filteredData.filter(item => item.kelulusan && (item.kelulusan.includes('TOLAK') || item.kelulusan.includes('SIASAT')));
     let total, lulus, tolak, proses;
@@ -5994,10 +6239,10 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     let pengesyorStats = {};
     let pelulusStats = {};
     
-    if (dashboardStatsData && dashboardStatsData.pengesyorStats && dashboardStatsData.pelulusStats) {
+    if (adminStats && adminStats.pengesyorStats && adminStats.pelulusStats) {
       // V6.10.0: Jadual per pengguna dari agregat server (keseluruhan)
-      pengesyorStats = dashboardStatsData.pengesyorStats;
-      pelulusStats = dashboardStatsData.pelulusStats;
+      pengesyorStats = adminStats.pengesyorStats;
+      pelulusStats = adminStats.pelulusStats;
     } else {
       filteredData.forEach(item => {
         const pengesyor = item.pengesyor || 'Tiada Pengesyor';
@@ -6033,16 +6278,17 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     // supaya sepadan dengan nombor agregat. Sementara muat, guna data window.
     const adminRowsFallback = (adminPeriodData && adminPeriodData.rows) || filteredData;
     renderAdminIncompleteDocs(adminRowsFallback);
-    loadAdminPeriodData(selectedMonth, selectedYear).then((pd) => {
+    loadAdminPeriodData(selectedMonth, selectedYear, adminGrade).then((pd) => {
       if (!pd || !Array.isArray(pd.rows)) return;
-      renderAdminIncompleteDocs(pd.rows);
-      const lArr = pd.rows.filter(item => item.kelulusan && item.kelulusan.includes('LULUS'));
-      const tArr = pd.rows.filter(item => item.kelulusan && (item.kelulusan.includes('TOLAK') || item.kelulusan.includes('SIASAT')));
+      const pdRows = adminGrade ? pd.rows.filter(item => rowMatchesDashboardGrade(item, adminGrade)) : pd.rows;
+      renderAdminIncompleteDocs(pdRows);
+      const lArr = pdRows.filter(item => item.kelulusan && item.kelulusan.includes('LULUS'));
+      const tArr = pdRows.filter(item => item.kelulusan && (item.kelulusan.includes('TOLAK') || item.kelulusan.includes('SIASAT')));
       window.__adminCardData = {
-        total: pd.rows,
+        total: pdRows,
         lulus: lArr,
         tolak: tArr,
-        proses: pd.rows.filter(item => lArr.indexOf(item) === -1 && tArr.indexOf(item) === -1)
+        proses: pdRows.filter(item => lArr.indexOf(item) === -1 && tArr.indexOf(item) === -1)
       };
     });
     
@@ -6056,8 +6302,8 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     renderAdminPengesyorChart(pengesyorStats);
     renderAdminPelulusChart(pelulusStats);
     // V6.10.0: Carta bulanan 12 bulan dari agregat jika ada; fallback client
-    if (dashboardStatsData && Array.isArray(dashboardStatsData.months)) {
-      renderAdminMonthlyChartFromAgg(dashboardStatsData.months);
+    if (adminStats && Array.isArray(adminStats.months)) {
+      renderAdminMonthlyChartFromAgg(adminStats.months);
     } else {
       renderAdminMonthlyChart(filteredData);
     }
@@ -6177,6 +6423,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         plugins: {
           legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
         },
@@ -6210,6 +6457,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         plugins: {
           legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
         },
@@ -6251,6 +6499,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         plugins: {
           legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
         },
@@ -6374,6 +6623,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         plugins: {
           legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
         },
@@ -6419,6 +6669,10 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         return dateToUse.getFullYear() === selectedYear;
       });
     }
+
+    // V7.12.0: Tapisan gred Ketua Seksyen untuk laporan/cetak admin.
+    const adminGrade = currentAdminGrade();
+    if (adminGrade) filteredData = filteredData.filter(item => rowMatchesDashboardGrade(item, adminGrade));
     
     const pengesyorStats = {};
     const pelulusStats = {};
@@ -6530,9 +6784,10 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     const tolakT = filteredData.filter(item => item.kelulusan && (item.kelulusan.includes('TOLAK') || item.kelulusan.includes('SIASAT'))).length;
     const prosesT = totalT - (lulusT + tolakT);
     
-    const filterInfo = (selectedMonth && selectedYear) 
+    const filterInfoBase = (selectedMonth && selectedYear)
       ? `Bulan: ${new Date(selectedYear, selectedMonth - 1).toLocaleString('ms-MY', { month: 'long' })} ${selectedYear}`
       : (selectedYear ? `Tahun: ${selectedYear}` : 'Semua Data');
+    const filterInfo = adminGrade ? `${filterInfoBase} • Gred: ${adminGrade}` : filterInfoBase;
     
     adminStatsPrintContent.innerHTML = `
       <div style="margin-bottom: 20px;">
@@ -6642,6 +6897,10 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         return dateToUse.getFullYear() === selectedYear;
       });
     }
+
+    // V7.12.0: Tapisan gred Ketua Seksyen untuk CSV admin.
+    const adminGrade = currentAdminGrade();
+    if (adminGrade) filteredData = filteredData.filter(item => rowMatchesDashboardGrade(item, adminGrade));
     
     // --- KIRAAN BARU SEPERTI YANG DIMINTA ---
     const total = filteredData.length;
@@ -6690,7 +6949,8 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     
     let csvContent = "LAPORAN STATISTIK ADMIN\n";
     csvContent += `Tarikh Jana,${new Date().toLocaleString('ms-MY')}\n`;
-    csvContent += `Tempoh,${selectedMonth ? `Bulan ${selectedMonth} ` : ''}Tahun ${selectedYear}\n\n`;
+    csvContent += `Tempoh,${selectedMonth ? `Bulan ${selectedMonth} ` : ''}Tahun ${selectedYear}\n`;
+    csvContent += `Gred,${adminGrade || 'SEMUA GRED'}\n\n`;
     
     // --- FORMAT DATA YANG DITETAPKAN ---
     csvContent += "RINGKASAN KESELURUHAN\n";
@@ -6833,6 +7093,8 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       });
     }
     
+    // V7.12.0: Tapisan gred juga digunakan pada CSV.
+    const grade = currentDashboardGrade();
     let userSpecificData = filteredData.filter(item => {
       if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
         return true;
@@ -6842,7 +7104,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         return item.pelulus && item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
       }
       return false;
-    });
+    }).filter(item => rowMatchesDashboardGrade(item, grade));
 
     // --- KIRAAN BARU SEPERTI YANG DIMINTA ---
     const totalDiproses = userSpecificData.length;
@@ -6868,6 +7130,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     let csvContent = "DATA DASHBOARD INDIVIDU\n";
     csvContent += `Pengguna,${currentUser.name} (${currentUser.role})\n`;
     csvContent += `Tempoh,${period} ${currentYear}${period === 'daily' ? `-${currentMonth}-${currentDay}` : (period === 'monthly' ? `-${currentMonth}` : '')}\n`;
+    csvContent += `Gred,${grade || 'SEMUA GRED'}\n`;
     csvContent += `Tarikh Jana,${new Date().toLocaleString('ms-MY')}\n\n`;
     
     // --- FORMAT DATA YANG DITETAPKAN ---
@@ -6877,17 +7140,18 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     csvContent += `Jumlah permohonan yang ditolak pada ${tempohKini} tersebut,${totalTolak}\n\n`;
     
     csvContent += "SENARAI PERMOHONAN TERPERINCI\n";
-    csvContent += "Nama Syarikat,No. CIDB,Jenis Permohonan,Tarikh Mohon,Nama Pengesyor,Status Syor,Nama Pelulus,Status Kelulusan,Tarikh Masuk Sheet\n";
+    csvContent += "Nama Syarikat,No. CIDB,Gred,Jenis Permohonan,Tarikh Mohon,Nama Pengesyor,Status Syor,Nama Pelulus,Status Kelulusan,Tarikh Masuk Sheet\n";
     
     userSpecificData.forEach(item => {
-      csvContent += `"${item.syarikat || '-'}",${item.cidb || '-'},${item.jenis || '-'},${getRecordDateDisplay(item)},${item.pengesyor || '-'},${item.syor_status || '-'},${item.pelulus || '-'},${item.kelulusan || '-'},${formatRecordDateValue(item.tarikh_masuk_sheet) || '-'}\n`;
+      csvContent += `"${item.syarikat || '-'}",${item.cidb || '-'},${dashboardGradeOf(item.gred) || '-'},${item.jenis || '-'},${getRecordDateDisplay(item)},${item.pengesyor || '-'},${item.syor_status || '-'},${item.pelulus || '-'},${item.kelulusan || '-'},${formatRecordDateValue(item.tarikh_masuk_sheet) || '-'}\n`;
     });
     
     const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.setAttribute('download', `dashboard_${currentUser.name}_${period}_${currentYear}${currentMonth ? '_'+currentMonth : ''}.csv`);
+    const gradeSuffix = grade ? `_${grade}` : '';
+    link.setAttribute('download', `dashboard_${currentUser.name}_${period}_${currentYear}${currentMonth ? '_'+currentMonth : ''}${gradeSuffix}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -9735,6 +9999,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       );
     }
 
+    // V7.12.0: Laporan Harian turut ditapis mengikut gred semasa.
+    const laporanGrade = currentDashboardGrade();
+    userRecords = userRecords.filter(item => rowMatchesDashboardGrade(item, laporanGrade));
+
     // Kira statistik
     const jumlahDisemak = userRecords.length;
     const jumlahLulus = userRecords.filter(item => {
@@ -9767,7 +10035,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       jumlahTolak,
       countEmel,
       countWA,
-      countCall
+      countCall,
+      gred: laporanGrade
     });
   }
 
@@ -9780,7 +10049,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const dateObj = data.tarikh ? new Date(data.tarikh + 'T00:00:00') : new Date();
     const dayName = dateObj.toLocaleDateString('ms-MY', { weekday: 'long' });
     const dateStr = `${dayName.toUpperCase()}, ${data.tarikhLaporan}`;
-    setText('lh_tarikh_laporan', dateStr);
+    setText('lh_tarikh_laporan', data.gred ? `${dateStr} — GRED ${data.gred}` : dateStr);
 
     // MAKLUMAT PEGAWAI - diisi melalui borang sebelum cetak
     setText('lh_nama_pegawai', data.namaPegawai || '');
@@ -20382,6 +20651,15 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       loadAdminDashboard();
     });
   }
+
+  // V7.12.0: Tapisan gred Admin Dashboard (Ketua Seksyen).
+  if (adminFilterGrade) {
+    adminFilterGrade.addEventListener('change', () => {
+      adminGradeFilter = normalizeDashboardGrade(adminFilterGrade.value);
+      adminPeriodData = null;
+      loadAdminDashboard();
+    });
+  }
   
   document.querySelectorAll('.view-toggle').forEach(group => {
     group.addEventListener('click', (e) => {
@@ -20441,7 +20719,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           html += `<tr>
             <td style="padding:8px; text-align:left; font-weight:600;">${item.syarikat || '-'}</td>
             <td style="padding:8px;">${item.cidb || '-'}</td>
-            <td style="padding:8px;">${item.gred || '-'}</td>
+            <td style="padding:8px;">${dashboardGradeOf(item.gred) || '-'}</td>
             <td style="padding:8px;">${getRecordDateDisplay(item)}</td>
             <td style="padding:8px;">${jenisBadge}</td>
             <td style="padding:8px; text-align:left; color:#dc2626; font-size:0.85rem;">${docLabels}</td>
@@ -20485,6 +20763,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           return dateToUse.getFullYear() === selectedYear;
         });
       }
+      const adminGrade = currentAdminGrade();
+      if (adminGrade) filteredData = filteredData.filter(item => rowMatchesDashboardGrade(item, adminGrade));
       incompleteDocFilteredData = filteredData.filter(item => {
         const inc = countIncompleteInRecord(item);
         return Object.values(inc).some(v => v > 0);
@@ -20612,7 +20892,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           html += `<tr>
             <td style="padding:8px; text-align:left; font-weight:600;">${item.syarikat || '-'}</td>
             <td style="padding:8px;">${item.cidb || '-'}</td>
-            <td style="padding:8px;">${item.gred || '-'}</td>
+            <td style="padding:8px;">${dashboardGradeOf(item.gred) || '-'}</td>
             <td style="padding:8px;">${getRecordDateDisplay(item)}</td>
             <td style="padding:8px;">${jenisBadge}</td>
             <td style="padding:8px;">${getDashStatusBadge(getDashStatusLabel(item))}</td>
@@ -21191,167 +21471,6 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   // Mulakan jam sebaik sahaja sistem dimuatkan
   startDigitalClock();
   
-  // --- KOD BARU: Plugin Carta Hidup (Lingkaran berpandu mengikut warna carta) ---
-  function resolveAliveColor(dataset, index) {
-    const c = dataset?.backgroundColor;
-    if (Array.isArray(c)) return c[index] || c[0] || '#3b82f6';
-    return c || '#3b82f6';
-  }
-
-  function drawAliveOverlay(chart) {
-    const now = Date.now();
-    if (chart.$aliveT0 === undefined) chart.$aliveT0 = now;
-    const area = chart.chartArea;
-    if (!area || area.width <= 0 || area.height <= 0) return;
-    const ctx = chart.ctx;
-    const ds = chart.data.datasets[0];
-    if (!ds) return;
-    try {
-      const phase = ((now - chart.$aliveT0) % 5200) / 2600;
-      const p = phase < 1 ? phase : 2 - phase;
-      if (chart.config.type === 'doughnut' || chart.config.type === 'pie') {
-        const meta = chart.getDatasetMeta(0);
-        const els = meta.data;
-        if (!els || !els.length) return;
-        const sp = ((now - chart.$aliveT0) % 2800) / 2800;
-        els.forEach((arc, i) => {
-          const cx = arc.x, cy = arc.y;
-          const outer = arc.outerRadius;
-          const inner = arc.innerRadius;
-          if (!(outer > 0) || !(inner >= 0)) return;
-          const mid = (inner + outer) / 2;
-          const s = arc.startAngle, e = arc.endAngle;
-          const span = e - s;
-          if (!(span > 0.01)) return;
-          const arcLen = Math.min(span * 0.45, 0.7);
-          const a0 = s + sp * (span - arcLen);
-          const color = resolveAliveColor(ds, i);
-          ctx.save();
-          ctx.lineCap = 'round';
-          ctx.lineWidth = Math.max(4, (outer - inner) * 0.4);
-          ctx.globalAlpha = 0.45; ctx.strokeStyle = color;
-          ctx.beginPath(); ctx.arc(cx, cy, mid, a0, a0 + arcLen * 0.6); ctx.stroke();
-          ctx.globalAlpha = 0.85; ctx.lineWidth = Math.max(3, (outer - inner) * 0.24);
-          ctx.strokeStyle = color;
-          ctx.beginPath(); ctx.arc(cx, cy, mid, a0 + arcLen * 0.6, a0 + arcLen); ctx.stroke();
-          ctx.restore();
-        });
-      } else if (chart.config.type === 'bar') {
-        const horiz = chart.options.indexAxis === 'y';
-        const stacked = !!(chart.options.scales?.x?.stacked === true || chart.options.scales?.y?.stacked === true);
-        const drawBand = (left, top, width, height) => {
-          if (!(width > 1) || !(height > 1)) return;
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(left, top, width, height);
-          ctx.clip();
-          if (horiz) {
-            const bandW = Math.max(6, width * 0.35);
-            const bx = left + p * (width - bandW);
-            const g = ctx.createLinearGradient(bx, 0, bx + bandW, 0);
-            g.addColorStop(0, 'rgba(255,255,255,0)');
-            g.addColorStop(0.5, 'rgba(255,255,255,0.65)');
-            g.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(bx, top, bandW, height);
-          } else {
-            const bandH = Math.max(6, height * 0.35);
-            const by = top + (height - bandH) * (1 - p);
-            const g = ctx.createLinearGradient(0, by, 0, by + bandH);
-            g.addColorStop(0, 'rgba(255,255,255,0)');
-            g.addColorStop(0.5, 'rgba(255,255,255,0.65)');
-            g.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(left, by, width, bandH);
-          }
-          ctx.restore();
-        };
-        if (stacked) {
-          const dsCount = chart.data.datasets.length;
-          const labelCount = (chart.data.labels || []).length;
-          for (let i = 0; i < labelCount; i++) {
-            let left = null, top = null, bottom = null, width = null;
-            for (let di = 0; di < dsCount; di++) {
-              const meta = chart.getDatasetMeta(di);
-              const b = meta.data && meta.data[i];
-              if (!b || !isFinite(b.x) || !isFinite(b.y) || !isFinite(b.base)) continue;
-              if (horiz) {
-                const l = Math.min(b.base, b.x);
-                const w = Math.abs(b.x - b.base);
-                const t = b.y - b.height / 2;
-                const bt = b.y + b.height / 2;
-                if (left === null) { left = l; width = w; top = t; bottom = bt; }
-                else { left = Math.min(left, l); width = Math.max(width, w); top = Math.min(top, t); bottom = Math.max(bottom, bt); }
-              } else {
-                const l = b.x - b.width / 2;
-                const w = b.width;
-                const t = Math.min(b.y, b.base);
-                const bt = Math.max(b.y, b.base);
-                if (left === null) { left = l; width = w; top = t; bottom = bt; }
-                else { left = Math.min(left, l); width = Math.max(width, w); top = Math.min(top, t); bottom = Math.max(bottom, bt); }
-              }
-            }
-            if (left === null) continue;
-            drawBand(left, top, width, bottom - top);
-          }
-        } else {
-          for (let di = 0; di < chart.data.datasets.length; di++) {
-            const meta = chart.getDatasetMeta(di);
-            const els = meta.data;
-            if (!els || !els.length) continue;
-            els.forEach((b) => {
-              if (!isFinite(b.x) || !isFinite(b.y) || !isFinite(b.base)) return;
-              if (b.width === undefined || b.height === undefined) return;
-              let left, top, bw, bh;
-              if (horiz) {
-                left = Math.min(b.base, b.x);
-                top = b.y - b.height / 2;
-                bw = Math.abs(b.x - b.base);
-                bh = b.height;
-              } else {
-                left = b.x - b.width / 2;
-                top = Math.min(b.y, b.base);
-                bw = b.width;
-                bh = Math.abs(b.base - b.y);
-              }
-              drawBand(left, top, bw, bh);
-            });
-          }
-        }
-      }
-    } catch (e) { /* gagal senyap */ }
-  }
-
-  const alivePlugin = {
-    id: 'alivePlugin',
-    afterDraw: (chart) => {
-      if (!(chart.options.plugins.alive?.enabled && chart.ctx)) return;
-      drawAliveOverlay(chart);
-      if (chart.$aliveTicker) return;
-      chart.$aliveT0 = Date.now();
-      chart.$aliveLast = Date.now();
-      chart.$aliveTicker = () => {
-        if (!chart || !chart.canvas || !chart.ctx || !chart.options ||
-            !(document.body.contains(chart.canvas)) ||
-            (typeof Chart.getChart === 'function' && Chart.getChart(chart.canvas) !== chart)) {
-          chart.$aliveTicker = null;
-          return;
-        }
-        const now = Date.now();
-        if (now - chart.$aliveLast < 40) { requestAnimationFrame(chart.$aliveTicker); return; }
-        chart.$aliveLast = now;
-        try {
-          chart.render();
-        } catch (e) {
-          chart.$aliveTicker = null;
-          return;
-        }
-        chart.$aliveTicker && requestAnimationFrame(chart.$aliveTicker);
-      };
-      chart.$aliveTicker && requestAnimationFrame(chart.$aliveTicker);
-    }
-  };
-  Chart.register(alivePlugin);
   // =========================================================================
   // FUNGSI WARNA FORM DINAMIK (KOSONG vs DIISI)
   // =========================================================================
@@ -21494,6 +21613,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       if (gradeStr === null || gradeStr === undefined) return '-';
       const raw = String(gradeStr).trim().toUpperCase();
       if (!raw || raw === '-') return '-';
+      if (/^[1-7]$/.test(raw)) return 'G' + raw;
       const matches = raw.match(/G\s*([1-7])/g);
       if (!matches || matches.length === 0) return raw;
       let max = 0;
@@ -24907,6 +25027,12 @@ function applyChartTheme(isDark) {
         if (ch.options && ch.options.plugins && ch.options.plugins.legend && ch.options.plugins.legend.labels) {
           ch.options.plugins.legend.labels.color = Chart.defaults.color;
         }
+        // V7.12.0: Doughnut moden - warna pemisah ikut permukaan tema.
+        if (ch.config && (ch.config.type === 'doughnut' || ch.config.type === 'pie') && ch.data && ch.data.datasets) {
+          ch.data.datasets.forEach(ds => {
+            if (ds && typeof ds.borderColor === 'string') ds.borderColor = isDark ? '#0f1b2d' : '#ffffff';
+          });
+        }
         ch.update('none');
       } catch (e) {}
     });
@@ -25482,8 +25608,9 @@ function startTabAutoRefresh() {
     try {
       if (tabName === 'dashboard') {
         // V6.10.0: Dashboard refresh guna agregat getDashboardStats (bukan getData penuh)
-        await loadDashboardStats(true);
-        if (typeof initializeDashboard === 'function') initializeDashboard();
+        // V7.12.0: Refresh senyap (tanpa skeleton) dan ikut gred semasa.
+        await loadDashboardStats(true, currentDashboardGrade());
+        if (typeof initializeDashboard === 'function') initializeDashboard({ silent: true });
         return;
       }
       // Inbox: tanpa version param (paksa server baca fresh dari sheet)
@@ -26048,7 +26175,7 @@ async function handleSetup2027Storage() {
     `Sediakan storan 2027?<br><br>` +
     `<i class="fa-solid fa-table-columns"></i> Tab <b>2027</b> dan tab <b>RINGKASAN</b> akan dicipta/dikemas kini.<br>` +
     `<i class="fa-solid fa-trash-can"></i> Tab bulanan maya sedia ada (<b>Jan27–Dis27</b>) akan dibuang — data bulanan boleh dimuat turun melalui CSV dashboard.<br>` +
-    `<i class="fa-solid fa-calendar-check"></i> Trigger arkib bulanan (1 haribulan, 01:00) akan dipasang.<br>` +
+    `<i class="fa-solid fa-calendar-check"></i> Trigger arkib harian (setiap hari, 01:00) akan dipasang.<br>` +
     `<i class="fa-solid fa-circle-info"></i> Jalankan semula selepas menukar nama tab aktif kepada <b>AKTIF</b>.`,
     'Sediakan Storan 2027',
     'info',

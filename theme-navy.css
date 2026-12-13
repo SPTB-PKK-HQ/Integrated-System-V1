@@ -4137,6 +4137,42 @@ html[data-theme="dark"] body.theme-navy #dashboardUserInfo p:first-child {
     color: #dbeafe !important;
 }
 
+/* V7.12.0: chip gred, empty state & skeleton (gelap) */
+html[data-theme="dark"] body.theme-navy .dashboard-grade-chip {
+    background: color-mix(in srgb, var(--user-theme-color, #2563eb) 22%, #0f1b2d);
+    border-color: color-mix(in srgb, var(--user-theme-color, #2563eb) 42%, #1e293b);
+    color: #e2e8f0;
+}
+
+html[data-theme="dark"] body.theme-navy .dashboard-grade-empty {
+    background: linear-gradient(135deg, #2a2410, #1b2233);
+    border-color: #6b541c;
+    border-left-color: var(--nv-gold-500);
+    color: #fde68a;
+}
+
+html[data-theme="dark"] body.theme-navy .dashboard-grade-empty strong { color: #fde68a; }
+html[data-theme="dark"] body.theme-navy .dashboard-grade-empty p { color: #d6c08a; }
+html[data-theme="dark"] body.theme-navy .dashboard-grade-empty-icon { background: rgba(212, 160, 23, 0.16); color: #fbbf24; }
+
+html[data-theme="dark"] body.theme-navy .dashboard-loading {
+    background: rgba(8, 17, 31, 0.84);
+}
+
+html[data-theme="dark"] body.theme-navy .skeleton-stat,
+html[data-theme="dark"] body.theme-navy .skeleton-chart {
+    background: var(--nv-surface);
+    border-color: var(--nv-border);
+    box-shadow: none;
+}
+
+html[data-theme="dark"] body.theme-navy .skeleton-box {
+    background: linear-gradient(90deg, #1a2942 25%, #26334d 50%, #1a2942 75%);
+    background-size: 200% 100%;
+}
+
+html[data-theme="dark"] body.theme-navy .dashboard-panel.is-empty::after { color: #94a3b8; }
+
 html[data-theme="dark"] body.theme-navy .filter-section,
 html[data-theme="dark"] body.theme-navy .dashboard-filter,
 html[data-theme="dark"] body.theme-navy .old-data-picker,
@@ -4992,19 +5028,89 @@ body.theme-navy .chart-canvas-trend {
     height: 300px;
 }
 
+/* V7.12.0: Bingkai moden lembut untuk panel carta (statik, tiada animasi). */
 body.theme-navy .dashboard-panel.chart-container {
     display: flex;
     flex-direction: column;
     min-height: 0;
     padding: 16px 16px 11px;
-    background: var(--nv-surface);
+    background: linear-gradient(180deg, var(--nv-surface), var(--nv-surface-2));
     border: 1px solid var(--nv-border);
     border-radius: 14px;
     box-shadow: var(--nv-shadow-panel);
 }
 
+body.theme-navy .dashboard-panel.chart-container::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 18px;
+    right: 18px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(90deg, transparent,
+        color-mix(in srgb, var(--user-theme-color, #2563eb) 55%, transparent),
+        transparent);
+    pointer-events: none;
+}
+
+body.theme-navy .dashboard-trend-panel {
+    box-shadow: var(--nv-shadow-panel), 0 1px 0 rgba(255, 255, 255, 0.65) inset;
+}
+
 body.theme-navy .dashboard-panel.chart-container > .chart-title {
     margin-bottom: 10px;
+}
+
+/* V7.12.0: Chip gred & keadaan kosong */
+body.theme-navy .dashboard-grade-label {
+    color: #64748b;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.45px;
+}
+
+body.theme-navy .dashboard-grade-select {
+    min-width: 126px;
+    font-weight: 700;
+}
+
+body.theme-navy .dashboard-grade-chip {
+    background: color-mix(in srgb, var(--user-theme-color, #2563eb) 10%, #ffffff);
+    border-color: color-mix(in srgb, var(--user-theme-color, #2563eb) 30%, #ffffff);
+    color: color-mix(in srgb, var(--user-theme-color, #2563eb) 78%, #0f172a);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+body.theme-navy .dashboard-grade-empty {
+    background: linear-gradient(135deg, #fff9ea, #fffdf7);
+    border-color: #f0dcae;
+    border-left-color: var(--nv-gold-500);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+body.theme-navy .dashboard-grade-empty strong { color: #7a4b06; }
+body.theme-navy .dashboard-grade-empty p { color: #8a651f; }
+
+/* V7.12.0: Skeleton mengikut tema navy */
+body.theme-navy .dashboard-loading {
+    background: rgba(244, 248, 255, 0.84);
+}
+
+body.theme-navy .skeleton-stat,
+body.theme-navy .skeleton-chart {
+    background: var(--nv-surface);
+    border-color: var(--nv-border);
+    box-shadow: 0 3px 10px rgba(10, 31, 60, 0.05);
+}
+
+body.theme-navy .skeleton-box {
+    background: linear-gradient(90deg, #e8eef7 25%, #f6f9fe 50%, #e8eef7 75%);
+    background-size: 200% 100%;
+}
+
+body.theme-navy .dashboard-panel.is-empty::after {
+    color: #64748b;
 }
 
 body.theme-navy .dashboard-analysis-grid {
@@ -5375,6 +5481,20 @@ body.theme-navy .dashboard-table-panel #detailedTable {
 
     body.theme-navy .dashboard-stats {
         gap: 10px;
+    }
+
+    body.theme-navy .skeleton-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    body.theme-navy .skeleton-charts {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    body.theme-navy .skeleton-chart-body {
+        height: 160px;
     }
 
     body.theme-navy .stat-card.stat-card-v2 {

@@ -31,8 +31,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/plugins/monthSelect/style.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="style.css?v=20261106e">
-    <link rel="stylesheet" href="theme-navy.css?v=20261212g">
+    <link rel="stylesheet" href="style.css?v=20261213b">
+    <link rel="stylesheet" href="theme-navy.css?v=20261213b">
 </head>
 <body class="theme-navy">
 
@@ -560,18 +560,18 @@
         <!-- TAB DASHBOARD -->
         <div id="tab-dashboard" class="tab-content">
             <div class="dashboard-container">
-                <div class="dashboard-loading" id="dashboardLoading">
-                    <div class="skeleton-dashboard">
-                        <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;">
-                            <div class="skeleton-stat"><div class="skeleton-box" style="width:60px; height:32px; margin:0 auto 8px; border-radius:6px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div><div class="skeleton-box" style="width:80px; height:14px; margin:0 auto; border-radius:4px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div></div>
-                            <div class="skeleton-stat"><div class="skeleton-box" style="width:60px; height:32px; margin:0 auto 8px; border-radius:6px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div><div class="skeleton-box" style="width:80px; height:14px; margin:0 auto; border-radius:4px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div></div>
-                            <div class="skeleton-stat"><div class="skeleton-box" style="width:60px; height:32px; margin:0 auto 8px; border-radius:6px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div><div class="skeleton-box" style="width:80px; height:14px; margin:0 auto; border-radius:4px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div></div>
-                            <div class="skeleton-stat"><div class="skeleton-box" style="width:60px; height:32px; margin:0 auto 8px; border-radius:6px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div><div class="skeleton-box" style="width:80px; height:14px; margin:0 auto; border-radius:4px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div></div>
-                            <div class="skeleton-stat"><div class="skeleton-box" style="width:60px; height:32px; margin:0 auto 8px; border-radius:6px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div><div class="skeleton-box" style="width:80px; height:14px; margin:0 auto; border-radius:4px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div></div>
+                <div class="dashboard-loading" id="dashboardLoading" aria-hidden="true">
+                    <div class="skeleton-dashboard" aria-hidden="true">
+                        <div class="skeleton-stats">
+                            <div class="skeleton-stat"><span class="skeleton-box skeleton-value"></span><span class="skeleton-box skeleton-label"></span></div>
+                            <div class="skeleton-stat"><span class="skeleton-box skeleton-value"></span><span class="skeleton-box skeleton-label"></span></div>
+                            <div class="skeleton-stat"><span class="skeleton-box skeleton-value"></span><span class="skeleton-box skeleton-label"></span></div>
+                            <div class="skeleton-stat"><span class="skeleton-box skeleton-value"></span><span class="skeleton-box skeleton-label"></span></div>
+                            <div class="skeleton-stat"><span class="skeleton-box skeleton-value"></span><span class="skeleton-box skeleton-label"></span></div>
                         </div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px;">
-                            <div class="skeleton-chart"><div class="skeleton-box" style="width:50%; height:18px; margin:0 auto 15px; border-radius:4px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div><div class="skeleton-box" style="width:100%; height:200px; border-radius:8px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div></div>
-                            <div class="skeleton-chart"><div class="skeleton-box" style="width:50%; height:18px; margin:0 auto 15px; border-radius:4px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div><div class="skeleton-box" style="width:100%; height:200px; border-radius:8px; background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size:200% 100%; animation: shimmer 1.5s infinite;"></div></div>
+                        <div class="skeleton-charts">
+                            <div class="skeleton-chart"><span class="skeleton-box skeleton-chart-title"></span><span class="skeleton-box skeleton-chart-body"></span></div>
+                            <div class="skeleton-chart"><span class="skeleton-box skeleton-chart-title"></span><span class="skeleton-box skeleton-chart-body"></span></div>
                         </div>
                     </div>
                 </div>
@@ -585,12 +585,25 @@
                             <select id="dashboardYear"><option value="">Semua Tahun</option></select>
                             <select id="dashboardMonth" style="display: none;"><option value="01">Januari</option><option value="02">Februari</option><option value="03">Mac</option><option value="04">April</option><option value="05">Mei</option><option value="06">Jun</option><option value="07">Julai</option><option value="08">Ogos</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Disember</option></select>
                             <select id="dashboardDay" style="display: none;"></select>
+                            <label class="dashboard-grade-label" for="dashboardGrade">Gred:</label>
+                            <select id="dashboardGrade" class="dashboard-grade-select">
+                                <option value="">Semua Gred</option>
+                                <option value="G1">G1</option>
+                                <option value="G2">G2</option>
+                                <option value="G3">G3</option>
+                                <option value="G4">G4</option>
+                                <option value="G5">G5</option>
+                                <option value="G6">G6</option>
+                                <option value="G7">G7</option>
+                            </select>
                             <button id="btnDashboardCsv" class="btn btn-dashboard-csv"><i class="fa-solid fa-download fa-ico"></i>Muat Turun CSV</button>
                             <button id="btnLaporanHarian" class="btn btn-dashboard-report" style="display: none;"><i class="fa-solid fa-file-lines fa-ico"></i>Papar Laporan Harian</button>
                         </div>
                     </div>
                     <div id="dashboardUserInfo" class="dashboard-userinfo">
-                        <p><i class="fa-solid fa-user fa-ico"></i>Anda melihat dashboard sebagai: <span id="dashboardUserRole">Pengesyor</span></p>
+                        <p><i class="fa-solid fa-user fa-ico"></i>Anda melihat dashboard sebagai: <span id="dashboardUserRole">Pengesyor</span>
+                            <span id="dashboardGradeChip" class="dashboard-grade-chip" style="display:none;"><i class="fa-solid fa-filter"></i>Gred <span id="dashboardGradeChipLabel">-</span></span>
+                        </p>
                         <p><span id="dashboardUserSpecificInfo">Statistik berdasarkan syor anda (SOKONG/TIDAK DISOKONG)</span></p>
                     </div>
                 </section>
@@ -615,6 +628,14 @@
                     <div class="stat-card stat-card-v2" id="card-incomplete-doc" title="Klik untuk lihat senarai permohonan">
                         <span class="stat-icon"><i class="fa-solid fa-file-circle-exclamation"></i></span>
                         <span class="stat-copy"><span class="stat-value" id="incomplete-doc-count">0</span><span class="stat-label">DOKUMEN TIDAK LENGKAP</span></span>
+                    </div>
+                </div>
+
+                <div class="dashboard-grade-empty" id="dashboardGradeEmpty" style="display:none;">
+                    <span class="dashboard-grade-empty-icon"><i class="fa-solid fa-filter-circle-xmark"></i></span>
+                    <div>
+                        <strong>Tiada rekod untuk Gred <span id="dashboardGradeEmptyLabel">-</span></strong>
+                        <p>Tiada permohonan bagi gred ini dalam tempoh yang dipilih. Pilih gred lain atau tetapkan semula kepada Semua Gred.</p>
                     </div>
                 </div>
 
@@ -753,7 +774,7 @@
         <div id="tab-admin-dashboard" class="tab-content">
             <div class="dashboard-container">
                 <div class="card">
-                    <div class="dashboard-header"><h2><i class="fa-solid fa-crown"></i>Admin Dashboard - Statistik Keseluruhan</h2><div class="dashboard-filter"><label>Bulan:</label><select id="adminFilterMonth"><option value="">Semua</option><option value="01">Januari</option><option value="02">Februari</option><option value="03">Mac</option><option value="04">April</option><option value="05">Mei</option><option value="06">Jun</option><option value="07">Julai</option><option value="08">Ogos</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Disember</option></select><label>Tahun:</label><select id="adminFilterYear"><option value="">Semua</option></select><button id="btnAdminCsv" class="btn" style="background-color: #10b981; color: white;"><i class="fa-solid fa-download fa-ico"></i>Muat Turun CSV</button><button id="btnPrintAdminStats" class="btn" style="background-color: #f59e0b; color: white;"><i class="fa-solid fa-print fa-ico"></i>Cetak Laporan</button></div></div>
+                    <div class="dashboard-header"><h2><i class="fa-solid fa-crown"></i>Admin Dashboard - Statistik Keseluruhan</h2><div class="dashboard-filter"><label>Bulan:</label><select id="adminFilterMonth"><option value="">Semua</option><option value="01">Januari</option><option value="02">Februari</option><option value="03">Mac</option><option value="04">April</option><option value="05">Mei</option><option value="06">Jun</option><option value="07">Julai</option><option value="08">Ogos</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Disember</option></select><label>Tahun:</label><select id="adminFilterYear"><option value="">Semua</option></select><label id="adminGradeFilterLabel" style="display:none;">Gred:</label><select id="adminFilterGrade" style="display:none;"><option value="">Semua Gred</option><option value="G1">G1</option><option value="G2">G2</option><option value="G3">G3</option><option value="G4">G4</option><option value="G5">G5</option><option value="G6">G6</option><option value="G7">G7</option></select><button id="btnAdminCsv" class="btn" style="background-color: #10b981; color: white;"><i class="fa-solid fa-download fa-ico"></i>Muat Turun CSV</button><button id="btnPrintAdminStats" class="btn" style="background-color: #f59e0b; color: white;"><i class="fa-solid fa-print fa-ico"></i>Cetak Laporan</button></div></div>
                     <div class="dashboard-stats"><div class="stat-card" id="admin-card-total"><div class="stat-value" id="admin-total-count">0</div><div class="stat-label">JUMLAH KESELURUHAN</div></div><div class="stat-card" style="border-top-color: #22c55e;"><div class="stat-value" id="admin-approved-count">0</div><div class="stat-label">LULUS</div></div><div class="stat-card" style="border-top-color: #ef4444;"><div class="stat-value" id="admin-rejected-count">0</div><div class="stat-label">TOLAK</div></div><div class="stat-card" style="border-top-color: #f59e0b;"><div class="stat-value" id="admin-pending-count">0</div><div class="stat-label">DALAM PROSES</div></div><div class="stat-card" style="border-top-color: #f97316;"><div class="stat-value" id="admin-incomplete-doc-count">0</div><div class="stat-label">DOKUMEN TIDAK LENGKAP</div></div></div>
                     <div class="admin-stats-section" id="admin-pengesyor-stats"><h3><i class="fa-solid fa-clipboard-list fa-ico"></i>Statistik Mengikut Pengesyor <span class="view-toggle"><button class="toggle-btn active" data-view="table-pengesyor">Jadual</button><button class="toggle-btn" data-view="chart-pengesyor">Carta</button></span></h3><table class="admin-stats-table" id="admin-pengesyor-table"><thead><tr><th>Pengesyor</th><th>Jumlah Syor</th><th>SOKONG</th><th>TIDAK DISOKONG</th><th>Kadar Sokongan</th></tr></thead><tbody id="admin-pengesyor-tbody"><tr><td colspan="5" style="text-align:center;">Tiada data</td></tr></tbody></table><div class="admin-chart-wrap" id="admin-pengesyor-chart-wrap" style="display:none;"><canvas id="adminPengesyorChart"></canvas></div></div>
                     <div class="admin-stats-section" id="admin-pelulus-stats"><h3><i class="fa-solid fa-scale-balanced fa-ico"></i>Statistik Mengikut Pelulus <span class="view-toggle"><button class="toggle-btn active" data-view="table-pelulus">Jadual</button><button class="toggle-btn" data-view="chart-pelulus">Carta</button></span></h3><table class="admin-stats-table" id="admin-pelulus-table"><thead><tr><th>Pelulus</th><th>Jumlah Diproses</th><th>LULUS</th><th>TOLAK</th><th>Kadar Kelulusan</th></tr></thead><tbody id="admin-pelulus-tbody"><tr><td colspan="5" style="text-align:center;">Tiada data</td></tr></tbody></table><div class="admin-chart-wrap" id="admin-pelulus-chart-wrap" style="display:none;"><canvas id="adminPelulusChart"></canvas></div></div>
@@ -765,7 +786,7 @@
                     
                     <div id="adminUsersSection" style="margin-top: 20px;"><h3 style="color: #7c3aed;"><i class="fa-solid fa-users fa-ico"></i>Pengurusan Pengguna</h3><div style="display:flex; gap:8px; margin-bottom:10px; align-items:center; flex-wrap:wrap;"><button class="btn" id="btnAddUser" style="background-color:#7c3aed; color:white;"><i class="fa-solid fa-plus fa-ico"></i>Tambah Pengguna Baru</button><button class="btn" id="btnRefreshUsers" style="background-color:#6366f1; color:white;"><i class="fa-solid fa-rotate-right fa-ico"></i>Muat Semula</button></div><div style="overflow-x: auto; max-height: 500px; overflow-y: auto;"><table class="admin-stats-table" id="adminUsersTable"><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Firebase Code</th><th>Telefon</th><th>Tandatangan</th><th>Cop</th><th>Tindakan</th></tr></thead><tbody id="adminUsersTbody"><tr><td colspan="8" style="text-align:center;">Tiada data</td></tr></tbody></table></div></div>
                     
-                    <div id="adminArchiveSection" style="margin-top: 20px;"><h3 style="color: #0891b2;"><i class="fa-solid fa-box-archive fa-ico"></i>Storan &amp; Arkib</h3><div style="display:flex; gap:8px; margin-bottom:10px; align-items:center; flex-wrap:wrap;"><label for="archiveRetentionMonths" style="font-size:0.9rem; color:#475569;">Simpan rekod selesai (bulan):</label><input type="number" id="archiveRetentionMonths" value="0" min="0" max="24" style="width:70px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;"><button class="btn" id="btnArchiveYear" style="background-color:#0891b2; color:white;"><i class="fa-solid fa-box-archive fa-ico"></i>Arkib Rekod Selesai</button><button class="btn" id="btnCompactActiveRows" style="background-color:#475569; color:white;"><i class="fa-solid fa-broom fa-ico"></i>Kemas Baris Kosong</button><button class="btn" id="btnCleanupMonthlyTabs" style="background-color:#64748b; color:white;"><i class="fa-solid fa-trash-can fa-ico"></i>Buang Tab Bulanan</button><span id="archiveStatus" style="color:#64748b; font-size:0.9rem;"></span></div><div style="font-size:0.82rem; color:#64748b;">Arkib memindahkan rekod <b>selesai</b> sahaja ke tab tahun mengikut <b>tarikh masuk sheet</b>. Rekod belum selesai kekal di tab aktif. Tempoh <b>0</b> bermaksud rekod selesai diarkibkan pada trigger bulanan berikutnya (1 haribulan, 01:00). Baris kosong akan dipadamkan secara automatik selepas arkib; butang <b>Kemas Baris Kosong</b> untuk pembersihan segera. Rekod arkib masih dipaparkan dalam <b>Telah Syor</b> dan <b>Sejarah</b> (3 bulan terkini) — boleh <b>Lihat/Cetak</b>, tetapi tidak boleh <b>Undo</b>. Tab tahun (2027, 2028, ...) dicipta automatik apabila rekod tahun tersebut mula diarkibkan; trigger bulanan dipasang automatik.</div></div>
+                    <div id="adminArchiveSection" style="margin-top: 20px;"><h3 style="color: #0891b2;"><i class="fa-solid fa-box-archive fa-ico"></i>Storan &amp; Arkib</h3><div style="display:flex; gap:8px; margin-bottom:10px; align-items:center; flex-wrap:wrap;"><label for="archiveRetentionMonths" style="font-size:0.9rem; color:#475569;">Simpan rekod selesai (bulan):</label><input type="number" id="archiveRetentionMonths" value="0" min="0" max="24" style="width:70px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px;"><button class="btn" id="btnArchiveYear" style="background-color:#0891b2; color:white;"><i class="fa-solid fa-box-archive fa-ico"></i>Arkib Rekod Selesai</button><button class="btn" id="btnCompactActiveRows" style="background-color:#475569; color:white;"><i class="fa-solid fa-broom fa-ico"></i>Kemas Baris Kosong</button><button class="btn" id="btnCleanupMonthlyTabs" style="background-color:#64748b; color:white;"><i class="fa-solid fa-trash-can fa-ico"></i>Buang Tab Bulanan</button><span id="archiveStatus" style="color:#64748b; font-size:0.9rem;"></span></div><div style="font-size:0.82rem; color:#64748b;">Arkib memindahkan rekod <b>selesai</b> sahaja ke tab tahun mengikut <b>tarikh masuk sheet</b>. Rekod belum selesai kekal di tab aktif. Tempoh <b>0</b> bermaksud rekod selesai diarkibkan pada trigger harian berikutnya (setiap hari, 01:00). Baris kosong akan dipadamkan secara automatik selepas arkib; butang <b>Kemas Baris Kosong</b> untuk pembersihan segera. Rekod arkib masih dipaparkan dalam <b>Telah Syor</b> dan <b>Sejarah</b> (3 bulan terkini) — boleh <b>Lihat/Cetak</b>, tetapi tidak boleh <b>Undo</b>. Tab tahun (2027, 2028, ...) dicipta automatik apabila rekod tahun tersebut mula diarkibkan; trigger harian dipasang automatik.</div></div>
                     
                 </div>
             </div>
@@ -1475,6 +1496,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/plugins/monthSelect/index.js"></script>
     <script src="banks.js?v=20260714"></script>
-    <script src="app.js?v=20261212l"></script>
+    <script src="app.js?v=20261213b"></script>
 </body>
 </html>

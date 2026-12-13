@@ -685,7 +685,7 @@ const DEFAULT_MONTHS_WINDOW = 3;
 // AE (31) = tarikh_masuk_sheet - medan tambahan (rujukan/arkib). Kiraan
 // dashboard bulanan kekal ikut start_date (H); rekod belum syor fallback AE.
 const TARIKH_MASUK_COLUMN = 31; // AE
-const ARCHIVE_RETENTION_MONTHS = 0; // rekod selesai diarkib pada trigger bulanan berikutnya
+const ARCHIVE_RETENTION_MONTHS = 0; // rekod selesai diarkib pada trigger harian berikutnya
 
 // Email recipients for SPI notifications - disimpan di Script Properties
 // Key: EMAIL_TO_SPI, EMAIL_CC_SPTB
@@ -1218,13 +1218,15 @@ function doGet(e) {
     } else if (action === "getData") {
       // V6.10.0: refresh=true paksa baca semula sheet; months lalai 3 (window bulan semasa);
       // from/to untuk data bulan lama (mod sejarah); w = windowStart client untuk version check.
+      // V7.12.0: gred (G1-G7) menapis selepas tapisan peranan, di server.
       const forceRefresh = params.refresh === 'true' || params.refresh === '1';
       result = getApplicationsData(effectiveRole, effectiveUserName, clientVersion, forceRefresh,
         params.w || '', params.months || DEFAULT_MONTHS_WINDOW,
-        params.from || '', params.to || '', params.slim === '1');
+        params.from || '', params.to || '', params.slim === '1', params.gred || '');
     } else if (action === "getDashboardStats") {
       // V6.10.0: Agregat kecil untuk dashboard (12 bulan, <50KB, cache ScriptCache)
-      result = getDashboardStats(effectiveRole, effectiveUserName);
+      // V7.12.0: gred optional untuk tapisan semua kad/carta/jadual.
+      result = getDashboardStats(effectiveRole, effectiveUserName, params.gred || '');
     } else {
       result = getApplicationsData(effectiveRole, effectiveUserName, clientVersion, false,
         params.w || '', DEFAULT_MONTHS_WINDOW, '', '');
@@ -2995,6 +2997,8 @@ function handleCleanupFirebaseCodes(data) {
 // =========================================================================
 
 const ARCHIVE_TRIGGER_FUNCTION = 'archiveCompletedRecords';
+const ARCHIVE_TRIGGER_VERSION_KEY = 'STB_ARCHIVE_TRIGGER_VERSION';
+const ARCHIVE_TRIGGER_VERSION = 'daily-1';
 const ARCHIVE_COPY_BLOCK_ROWS = 120;
 const ARCHIVE_CLEAR_CHUNK_ROWS = 200;
 const COMPACT_SCAN_CHUNK_ROWS = 1000;
@@ -3134,7 +3138,7 @@ function handleCompactActiveSheet(data) {
   }
 }
 
-// Entry point trigger masa: 1 haribulan, 01:00 (timezone projek).
+// Entry point trigger masa: setiap hari, 01:00 (timezone projek).
 function archiveCompletedRecords() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) {
@@ -3142,6 +3146,9 @@ function archiveCompletedRecords() {
     return;
   }
   try {
+    // V7.12.0: Pastikan trigger harian dipasang walaupun trigger lama (bulanan)
+    // yang memulakan pelaksanaan ini.
+    ensureArchiveTrigger_();
     const result = runArchiveAndCompact_({
       retentionMonths: ARCHIVE_RETENTION_MONTHS,
       dryRun: false,
@@ -3163,20 +3170,26 @@ function installArchiveTrigger() {
   });
   ScriptApp.newTrigger(ARCHIVE_TRIGGER_FUNCTION)
     .timeBased()
-    .onMonthDay(1)
+    .everyDays(1)
     .atHour(1)
     .create();
-  Logger.log('[ARKIB] Trigger bulanan dipasang: 1 haribulan, 01:00.');
+  try {
+    PropertiesService.getScriptProperties().setProperty(ARCHIVE_TRIGGER_VERSION_KEY, ARCHIVE_TRIGGER_VERSION);
+  } catch (e) {}
+  Logger.log('[ARKIB] Trigger harian dipasang: setiap hari, 01:00.');
 }
 
-// Pastikan trigger arkib bulanan wujud. Dipanggil semasa arkib manual supaya
-// butang setup tahun tidak lagi diperlukan dalam UI.
+// Pastikan trigger arkib HARIAN wujud dan menggunakan versi terkini. Dipanggil
+// semasa arkib manual supaya butang setup tahun tidak lagi diperlukan dalam UI.
+// V7.12.0: trigger lama (bulanan) akan diganti secara automatik.
 function ensureArchiveTrigger_() {
   try {
+    const props = PropertiesService.getScriptProperties();
+    const installedVersion = props.getProperty(ARCHIVE_TRIGGER_VERSION_KEY) || '';
     const exists = ScriptApp.getProjectTriggers().some(function (t) {
       return t.getHandlerFunction() === ARCHIVE_TRIGGER_FUNCTION;
     });
-    if (!exists) installArchiveTrigger();
+    if (!exists || installedVersion !== ARCHIVE_TRIGGER_VERSION) installArchiveTrigger();
   } catch (e) {
     Logger.log('[ARKIB] Gagal memastikan trigger: ' + e.toString());
   }
@@ -3784,7 +3797,7 @@ function setup2027Storage() {
   installArchiveTrigger();
   invalidateDataCache();
 
-  const message = 'Storan 2027 sedia: tab 2027 + RINGKASAN, dan trigger arkib bulanan. ' +
+  const message = 'Storan 2027 sedia: tab 2027 + RINGKASAN, dan trigger arkib harian. ' +
     'Tab bulanan maya dibuang: ' + removedMonthlyTabs + '. Tarikh masuk diisi: ' +
     (backfilledActive + backfilledYears) + ' rekod.';
   logActivity('System', 'SETUP_2027', message, '');
@@ -4399,9 +4412,13 @@ function readChunkedAppDataCache(version, windowStart) {
 // - months=N (atau tiada) -> window server-side: AE/H, tarikh syor atau tarikh
 //   lulus >= windowStart, ATAU rekod belum selesai. Filter sebelum role filter.
 // - cache chunked ikut window (key: <version>_<windowStart>); data lama SKIP cache.
-function getApplicationsData(role, userName, clientVersion, forceRefresh, clientWindowStart, months, from, to, slim) {
+// - V7.12.0: gred optional (G1-G7) ditapis SELEPAS tapisan peranan. Gred tertinggi
+//   digunakan ("G2G2G2G5" -> G5), sama seperti getHighestGrade() di frontend.
+function getApplicationsData(role, userName, clientVersion, forceRefresh, clientWindowStart, months, from, to, slim, gred) {
   const props = PropertiesService.getScriptProperties();
   const currentVersion = (props.getProperty(APP_DATA_VERSION_KEY) || '0') + APP_DATA_SCHEMA_SUFFIX;
+  const gredFilter = normalizeGredFilter_(gred);
+  const applyGred = function (rows) { return filterRowsByGred_(rows, gredFilter); };
 
   // ======================
   // V6.10.0: MOD SEJARAH (from/to) - tiada version check, tiada cache window.
@@ -4420,11 +4437,11 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
     sheetEntries.forEach(function (entry) {
       rangeRows = rangeRows.concat(readSheetRowsForMonthRange_(entry.sheet, fromDate, toDate, entry.archived));
     });
-    const filtered = filterRowsByRole(rangeRows, role, userName);
+    const filtered = applyGred(filterRowsByRole(rangeRows, role, userName));
     const output = slim ? filtered.map(slimApplicationForDashboard_) : filtered;
-    Logger.log('[PERF] getData history rows=' + rangeRows.length + ' from=' + fromKey.key + ' to=' + toKey.key + ' slim=' + (!!slim) + ' ms=' + (Date.now() - tRead));
+    Logger.log('[PERF] getData history rows=' + rangeRows.length + ' from=' + fromKey.key + ' to=' + toKey.key + ' slim=' + (!!slim) + ' gred=' + (gredFilter || 'ALL') + ' ms=' + (Date.now() - tRead));
     return createJSONOutput({
-      mode: 'history', from: fromKey.key, to: toKey.key,
+      mode: 'history', from: fromKey.key, to: toKey.key, gred: gredFilter,
       data: output, version: currentVersion, engine: 'v610',
       windowStart: '', months: 0
     });
@@ -4443,7 +4460,7 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
   // Jika window dah berubah (bulan baharu masuk), terus hantar data baharu
   // walaupun versi sama.
   // ======================
-  if (!forceRefresh && clientVersion && clientVersion === currentVersion &&
+  if (!gredFilter && !forceRefresh && clientVersion && clientVersion === currentVersion &&
       (!clientWindowStart || clientWindowStart === windowStart)) {
     return createJSONOutput({ cached: true, version: currentVersion, windowStart: windowStart, months: windowMonths, engine: 'v610' });
   }
@@ -4454,8 +4471,8 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
   if (!forceRefresh) {
     const cachedAllRows = readChunkedAppDataCache(currentVersion, windowStart);
     if (cachedAllRows && Array.isArray(cachedAllRows)) {
-      const filtered = filterRowsByRole(cachedAllRows, role, userName);
-      return createJSONOutput({ cached: false, data: filtered, version: currentVersion, windowStart: windowStart, months: windowMonths, engine: 'v610' });
+      const filtered = applyGred(filterRowsByRole(cachedAllRows, role, userName));
+      return createJSONOutput({ cached: false, data: filtered, version: currentVersion, windowStart: windowStart, months: windowMonths, gred: gredFilter, engine: 'v610' });
     }
   }
 
@@ -4517,8 +4534,8 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
     }
 
     // Filter dan return
-    const filtered = filterRowsByRole(windowRows, role, userName);
-    return createJSONOutput({ cached: false, data: filtered, version: currentVersion, windowStart: windowStart, months: windowMonths, engine: 'v610' });
+    const filtered = applyGred(filterRowsByRole(windowRows, role, userName));
+    return createJSONOutput({ cached: false, data: filtered, version: currentVersion, windowStart: windowStart, months: windowMonths, gred: gredFilter, engine: 'v610' });
   } finally {
     // V6.11.0: Buang rebuild lock supaya eksekusi seterusnya boleh baca cache baru
     if (!forceRefresh) {
@@ -4574,6 +4591,40 @@ function filterRowsByRole(rows, role, userName) {
   return rows;
 }
 
+// V7.12.0: Gred tertinggi daripada nilai bebas ("G2G2G2G5", "G2,G5", "g 5").
+// Diselaraskan dengan getHighestGrade() di app.js.
+function getHighestGradeFromValue_(value) {
+  if (value === null || value === undefined) return '';
+  const raw = String(value).trim().toUpperCase();
+  if (!raw) return '';
+  if (/^[1-7]$/.test(raw)) return 'G' + raw;
+  const matches = raw.match(/G\s*([1-7])/g);
+  if (!matches || matches.length === 0) return raw;
+  let max = 0;
+  matches.forEach(function (m) {
+    const n = parseInt(String(m).replace(/\D/g, ''), 10);
+    if (!isNaN(n) && n > max) max = n;
+  });
+  return max > 0 ? 'G' + max : raw;
+}
+
+// V7.12.0: Terima hanya G1-G7 (atau kosong = semua gred).
+function normalizeGredFilter_(value) {
+  const raw = String(value || '').trim().toUpperCase();
+  if (!raw || raw === 'SEMUA' || raw === 'SEMUA GRED' || raw === 'ALL') return '';
+  const highest = getHighestGradeFromValue_(raw);
+  return /^G[1-7]$/.test(highest) ? highest : '';
+}
+
+// V7.12.0: Tapis baris objek (getApplicationsData) mengikut gred tertinggi.
+function filterRowsByGred_(rows, gred) {
+  const normalized = normalizeGredFilter_(gred);
+  if (!normalized) return rows;
+  return rows.filter(function (row) {
+    return row && getHighestGradeFromValue_(row.gred) === normalized;
+  });
+}
+
 // V6.14.0: Versi ringan borang_json untuk widget dashboard sahaja.
 // Dashboard tidak perlukan signature/cop/gambar base64; hanya medan dokumen
 // dan personel yang digunakan oleh countIncompleteInRecord()/chart.
@@ -4611,14 +4662,15 @@ function slimApplicationForDashboard_(item) {
 // Status: tiada tarikh_lulus = menunggu; tarikh_lulus + kelulusan LULUS = lulus;
 //         tarikh_lulus + TOLAK/SIASAT = tolak; tarikh_lulus tanpa kelulusan = menunggu.
 // =========================================================================
-function getDashboardStats(role, userName) {
+function getDashboardStats(role, userName, gred) {
   try {
     const props = PropertiesService.getScriptProperties();
     const currentVersion = (props.getProperty(APP_DATA_VERSION_KEY) || '0') + APP_DATA_SCHEMA_SUFFIX;
     const roleNorm = normalizeRoleKey(role || '');
     const userKey = (roleNorm === 'PENGESYOR' || roleNorm === 'PELULUS') ? String(userName || '').toUpperCase().trim() : '';
+    const gredFilter = normalizeGredFilter_(gred);
     const cache = CacheService.getScriptCache();
-    const cacheKey = 'STB_DASH_STATS_V7101_' + currentVersion + '_' + roleNorm + '_' + userKey;
+    const cacheKey = 'STB_DASH_STATS_V7101_' + currentVersion + '_' + roleNorm + '_' + userKey + '_' + (gredFilter || 'ALL');
     const cached = cache.get(cacheKey);
     if (cached) {
       try { return createJSONOutput(JSON.parse(cached)); } catch (e) {}
@@ -4627,12 +4679,13 @@ function getDashboardStats(role, userName) {
     // V6.14.0: Dashboard admin/Ketua Seksyen/Pengarah/PKA guna cache masa (5 min)
     // yang TIDAK ikut version. Jadi selepas ada tulis, dashboard kekal laju
     // dan tidak scan 6k baris pada setiap loading. Senarai tetap segar.
+    // V7.12.0: Cache masa hanya untuk paparan TANPA tapisan gred.
     const isAdminStatsView = roleNorm !== normalizeRoleKey(ROLE_PENGESYOR) &&
       roleNorm !== normalizeRoleKey(ROLE_PELULUS) &&
       roleNorm !== normalizeRoleKey(ROLE_PKA);
     const isPKAStatsView = roleNorm === normalizeRoleKey(ROLE_PKA);
-    const timeCacheKey = isAdminStatsView ? DASHBOARD_ADMIN_TIME_CACHE_KEY
-      : (isPKAStatsView ? DASHBOARD_PKA_TIME_CACHE_KEY : '');
+    const timeCacheKey = gredFilter ? '' : (isAdminStatsView ? DASHBOARD_ADMIN_TIME_CACHE_KEY
+      : (isPKAStatsView ? DASHBOARD_PKA_TIME_CACHE_KEY : ''));
     if (timeCacheKey) {
       const timeCached = cache.get(timeCacheKey);
       if (timeCached) {
@@ -4712,6 +4765,9 @@ function getDashboardStats(role, userName) {
       } else if (isPKA) {
         if (row[8] && row[8].toString().toUpperCase().trim() === 'PEMUTIHAN') continue;
       }
+
+      // V7.12.0: Tapisan gred selepas tapisan peranan (guna gred tertinggi).
+      if (gredFilter && getHighestGradeFromValue_(row[2]) !== gredFilter) continue;
 
       const startDate = row[7] ? String(row[7]).trim() : '';
       const monthKey = /^\d{4}-\d{2}/.test(startDate) ? startDate.substring(0, 7) : '';
@@ -4794,6 +4850,7 @@ function getDashboardStats(role, userName) {
       grand: grand,
       pengesyorStats: pengesyorStats,
       pelulusStats: pelulusStats,
+      gred: gredFilter,
       last_updated: Date.now()
     };
     // V6.11.0: TTL 3600 saat (1 jam) - stats jarang berubah, key guna versi data
