@@ -1,4 +1,4 @@
-// app.js - V6.5.2 (WEB APP VERSION)
+// app.js - V7.13.1 (WEB APP VERSION)
 // (UPDATED: Auto Email Authentication, Removed PIN Login, Dynamic URL Routing, Anonymous Access, Mobile UI Polish, Unique ID, Fixed CORS & WhatsApp Popup, Pemutihan Email Confirmation, Ketua Seksyen Tab Fixes, GIS Integration)
 
 // TEMA CERAH/GELAP: baca pilihan tersimpan secara SINKRON sebelum render (elak kilat tema).
@@ -24,8 +24,8 @@
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
-  console.log("STB Web App V6.5.2 Loaded - Auto Email Auth, Separated History Search, Dynamic Routing, Anonymous Access, Mobile Menu, Pemutihan Email & Ketua Seksyen Fixes, GIS Integration");
-  console.log("BUILD TAG: 20261128-dashboard-slim2");
+  console.log("STB Web App V7.13.1 Loaded - Grade filters, modern dashboards, multi-date consultations & landing refresh");
+  console.log("BUILD TAG: 20261213-landing-admin-modern");
   
   // =========================================================================
   // =========================================================================
@@ -1183,11 +1183,11 @@ async function handleCredentialResponse(response) {
       google.accounts.id.renderButton(
         googleButton,
         { 
-          theme: 'filled_blue', // Tukar dari outline ke filled_blue
+          theme: 'outline',
           size: 'large',
           type: 'standard',
-          shape: 'pill',       // Tukar dari rectangular ke pill (bujur)
-          width: '320',        // Lebar yang lebih selesa
+          shape: 'pill',
+          width: '320',
           logo_alignment: 'left'
         }
       );
@@ -1196,7 +1196,8 @@ async function handleCredentialResponse(response) {
       googleButton.style.display = 'flex';
       googleButton.style.justifyContent = 'center';
       googleButton.style.alignItems = 'center';
-      googleButton.style.padding = '10px';
+      googleButton.style.padding = '3px';
+      googleButton.style.borderRadius = '999px';
       
       console.log("V6.5.2 Google Sign-In button rendered successfully");
       
@@ -3017,6 +3018,203 @@ async function handleCredentialResponse(response) {
     return getDashboardGradeStats(grade) || null;
   }
 
+  // =========================================================================
+  // V7.13.0: KONSULTASI BERBILANG ENTRI (Kolum V)
+  // Format disimpan: "Emel, 17/12/2026 | Emel, 27/12/2026 | Due Date: 30/12/2026"
+  // Format lama dengan pemisah " - " masih dibaca.
+  // =========================================================================
+  const KONSULTANSI_LABELS = { emel: 'Emel', whatsapp: 'WhatsApp', call: 'Call' };
+
+  function normalizeKonsultansiJenis(value) {
+    const v = String(value || '').trim().toLowerCase();
+    if (!v) return '';
+    if (v.includes('whats') || v === 'wa') return 'whatsapp';
+    if (v.includes('call') || v.includes('panggilan') || v.includes('telefon')) return 'call';
+    if (v.includes('emel') || v.includes('e-mel') || v.includes('email')) return 'emel';
+    return '';
+  }
+
+  function parseKonsultansiDate(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const m = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    const d = new Date(raw);
+    if (!isNaN(d)) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    return '';
+  }
+
+  function parseKonsultansiEntries(raw) {
+    const result = { entries: [], dueDate: '' };
+    const text = String(raw || '').trim();
+    if (!text) return result;
+    const dueMatch = text.match(/Due\s*Date\s*:\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{4}-\d{2}-\d{2})/i);
+    if (dueMatch) result.dueDate = parseKonsultansiDate(dueMatch[1]);
+    const body = dueMatch ? text.replace(dueMatch[0], ' ') : text;
+    const pattern = /(E-?mel|Email|WhatsApp|WA|Call|Panggilan(?:\s*Telefon)?)\s*[,:\-]?\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{4}-\d{2}-\d{2})/gi;
+    let match;
+    while ((match = pattern.exec(body)) !== null) {
+      const jenis = normalizeKonsultansiJenis(match[1]);
+      const tarikh = parseKonsultansiDate(match[2]);
+      if (jenis && tarikh) result.entries.push({ jenis: jenis, tarikh: tarikh });
+    }
+    return result;
+  }
+
+  function serializeKonsultansiEntries(entries, dueDateIso) {
+    const seen = new Set();
+    const parts = [];
+    (Array.isArray(entries) ? entries : []).forEach(entry => {
+      const jenis = normalizeKonsultansiJenis(entry && entry.jenis);
+      const tarikh = parseKonsultansiDate(entry && entry.tarikh);
+      if (!jenis || !tarikh) return;
+      const key = jenis + '|' + tarikh;
+      if (seen.has(key)) return;
+      seen.add(key);
+      parts.push(KONSULTANSI_LABELS[jenis] + ', ' + formatDateDisplay(tarikh));
+    });
+    const dueDate = parseKonsultansiDate(dueDateIso);
+    if (dueDate) parts.push('Due Date: ' + formatDateDisplay(dueDate));
+    return parts.join(' | ');
+  }
+
+  function getKonsultansiFormEntries() {
+    const container = document.getElementById('konsultansiEntries');
+    if (!container) return [];
+    const entries = [];
+    container.querySelectorAll('.konsultansi-tarikh[data-jenis]').forEach(input => {
+      const jenis = normalizeKonsultansiJenis(input.getAttribute('data-jenis'));
+      const tarikh = parseKonsultansiDate(input.value);
+      if (jenis && tarikh) entries.push({ jenis: jenis, tarikh: tarikh });
+    });
+    return entries;
+  }
+
+  function updateKonsultansiSlotRemoveState(slot) {
+    if (!slot) return;
+    const input = slot.querySelector('.konsultansi-tarikh');
+    const btn = slot.querySelector('.konsultansi-remove-slot');
+    const slotsWrap = slot.parentElement;
+    const slotCount = slotsWrap ? slotsWrap.querySelectorAll('.konsultansi-slot').length : 0;
+    const hasDate = !!(input && parseKonsultansiDate(input.value));
+    const canRemove = !hasDate && slotCount > 1;
+    if (btn) {
+      btn.disabled = !canRemove;
+      btn.classList.toggle('is-disabled', !canRemove);
+      btn.title = hasDate
+        ? 'Kosongkan tarikh sebelum padam'
+        : (slotCount <= 1 ? 'Sekurang-kurangnya satu tarikh diperlukan' : 'Padam tarikh');
+    }
+  }
+
+  function refreshKonsultansiRemoveStates(jenis) {
+    const container = document.getElementById('konsultansiEntries');
+    if (!container) return;
+    if (jenis) {
+      const slotsWrap = container.querySelector('.konsultansi-slots[data-jenis="' + jenis + '"]');
+      if (slotsWrap) slotsWrap.querySelectorAll('.konsultansi-slot').forEach(updateKonsultansiSlotRemoveState);
+      return;
+    }
+    container.querySelectorAll('.konsultansi-slot').forEach(updateKonsultansiSlotRemoveState);
+  }
+
+  function attachKonsultansiSlotHandlers(input, slot) {
+    const handler = () => {
+      updateKonsultansiSlotRemoveState(slot);
+      saveDatabaseFormData();
+    };
+    input.addEventListener('change', handler);
+    input.addEventListener('input', handler);
+    const fp = input._flatpickr;
+    if (fp) {
+      const prev = fp.config.onChange;
+      const onChange = function () { handler(); };
+      if (Array.isArray(prev)) fp.config.onChange = prev.concat(onChange);
+      else if (typeof prev === 'function') fp.config.onChange = [prev, onChange];
+      else fp.config.onChange = [onChange];
+    }
+  }
+
+  // Tambah satu slot tarikh baharu. Tiada had maksimum; butang padam hanya
+  // aktif jika slot kosong dan bukan satu-satunya slot bagi jenis tersebut.
+  function addKonsultansiSlot(jenis, tarikh, focus) {
+    const normalized = normalizeKonsultansiJenis(jenis);
+    if (!normalized) return null;
+    const container = document.getElementById('konsultansiEntries');
+    const slotsWrap = container ? container.querySelector('.konsultansi-slots[data-jenis="' + normalized + '"]') : null;
+    if (!slotsWrap) return null;
+
+    const slot = document.createElement('div');
+    slot.className = 'konsultansi-slot';
+
+    const input = document.createElement('input');
+    input.type = 'date';
+    input.className = 'konsultansi-tarikh';
+    input.setAttribute('data-jenis', normalized);
+    input.setAttribute('aria-label', 'Tarikh ' + (KONSULTANSI_LABELS[normalized] || normalized));
+    input.value = parseKonsultansiDate(tarikh) || '';
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'konsultansi-remove-slot';
+    remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+
+    remove.addEventListener('click', () => {
+      if (remove.disabled) return;
+      if (slotsWrap.querySelectorAll('.konsultansi-slot').length <= 1) return;
+      slot.remove();
+      refreshKonsultansiRemoveStates(normalized);
+      saveDatabaseFormData();
+    });
+
+    slot.appendChild(input);
+    slot.appendChild(remove);
+    slotsWrap.appendChild(slot);
+
+    try {
+      initDatepickers(slot);
+      syncDatepickers(slot);
+    } catch (e) {}
+    attachKonsultansiSlotHandlers(input, slot);
+    updateKonsultansiSlotRemoveState(slot);
+
+    if (focus) {
+      if (input._flatpickr && input._flatpickr.altInput) input._flatpickr.altInput.focus();
+      else input.focus();
+    }
+    return slot;
+  }
+
+  // Isi semula slot tarikh bagi setiap jenis konsultasi.
+  // Rekod lama dengan 1 atau lebih tarikh akan membuka slot secukupnya.
+  function setKonsultansiInputs(entries) {
+    const container = document.getElementById('konsultansiEntries');
+    if (!container) return;
+    const grouped = { emel: [], whatsapp: [], call: [] };
+    (Array.isArray(entries) ? entries : []).forEach(entry => {
+      const jenis = normalizeKonsultansiJenis(entry && entry.jenis);
+      const tarikh = parseKonsultansiDate(entry && entry.tarikh);
+      if (!jenis || !tarikh || !grouped[jenis]) return;
+      if (grouped[jenis].indexOf(tarikh) !== -1) return;
+      grouped[jenis].push(tarikh);
+    });
+    Object.keys(grouped).forEach(jenis => {
+      const slotsWrap = container.querySelector('.konsultansi-slots[data-jenis="' + jenis + '"]');
+      if (!slotsWrap) return;
+      slotsWrap.innerHTML = '';
+      const dates = grouped[jenis];
+      if (dates.length === 0) {
+        addKonsultansiSlot(jenis, '', false);
+      } else {
+        dates.forEach(tarikh => addKonsultansiSlot(jenis, tarikh, false));
+      }
+      refreshKonsultansiRemoveStates(jenis);
+    });
+  }
+
   // Gred tertinggi bagi satu rekod (selaras dengan getHighestGrade di borang).
   function dashboardGradeOf(value) {
     if (value === null || value === undefined) return '';
@@ -4468,10 +4666,13 @@ async function handleCredentialResponse(response) {
     
     const counts = { 'Emel': 0, 'WhatsApp': 0, 'Call': 0 };
     data.forEach(item => {
-      const konsultansi = (item.jenis_konsultansi || '').toLowerCase();
-      if (konsultansi.includes('emel')) counts['Emel']++;
-      if (konsultansi.includes('whatsapp')) counts['WhatsApp']++;
-      if (konsultansi.includes('call') || konsultansi.includes('panggilan')) counts['Call']++;
+      // V7.13.0: Kira setiap entri konsultasi, bukan sekali per rekod.
+      const parsed = parseKonsultansiEntries(item.jenis_konsultansi);
+      parsed.entries.forEach(entry => {
+        if (entry.jenis === 'emel') counts['Emel']++;
+        else if (entry.jenis === 'whatsapp') counts['WhatsApp']++;
+        else if (entry.jenis === 'call') counts['Call']++;
+      });
     });
     
     const labels = Object.keys(counts);
@@ -6410,13 +6611,22 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     const sokong = entries.map(([_, d]) => d.sokong);
     const tidakSokong = entries.map(([_, d]) => d.tidak_sokong);
     const ctx = adminPengesyorChartCanvas.getContext('2d');
+    const th = dashboardChartTheme();
     adminPengesyorChart = new Chart(ctx, {
       type: 'bar',
       data: {
         labels,
         datasets: [
-          { label: 'SOKONG', data: sokong, backgroundColor: '#22c55e', borderRadius: 4 },
-          { label: 'TIDAK DISOKONG', data: tidakSokong, backgroundColor: '#ef4444', borderRadius: 4 }
+          {
+            label: 'SOKONG', data: sokong,
+            backgroundColor: (context) => dashboardBarGradient(context, th.status.good, true),
+            borderRadius: 8, borderSkipped: false, barPercentage: 0.72, categoryPercentage: 0.82, maxBarThickness: 18
+          },
+          {
+            label: 'TIDAK DISOKONG', data: tidakSokong,
+            backgroundColor: (context) => dashboardBarGradient(context, th.status.bad, true),
+            borderRadius: 8, borderSkipped: false, barPercentage: 0.72, categoryPercentage: 0.82, maxBarThickness: 18
+          }
         ]
       },
       options: {
@@ -6424,12 +6634,16 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        layout: { padding: { top: 2, right: 24, bottom: 0, left: 0 } },
         plugins: {
-          legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
+          legend: dashboardLegendConfig(true),
+          tooltip: Object.assign(dashboardTooltipConfig(), {
+            callbacks: { label: (item) => ' ' + item.dataset.label + ': ' + (Number(item.parsed.x) || 0) }
+          })
         },
         scales: {
-          x: { stacked: false, beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } },
-          y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+          x: Object.assign(dashboardGridScale(true), { stacked: false, beginAtZero: true }),
+          y: Object.assign(dashboardCategoryScale(), { grid: { display: false } })
         }
       }
     });
@@ -6444,13 +6658,22 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     const lulus = entries.map(([_, d]) => d.lulus);
     const tolak = entries.map(([_, d]) => d.tolak);
     const ctx = adminPelulusChartCanvas.getContext('2d');
+    const th = dashboardChartTheme();
     adminPelulusChart = new Chart(ctx, {
       type: 'bar',
       data: {
         labels,
         datasets: [
-          { label: 'LULUS', data: lulus, backgroundColor: '#22c55e', borderRadius: 4 },
-          { label: 'TOLAK', data: tolak, backgroundColor: '#ef4444', borderRadius: 4 }
+          {
+            label: 'LULUS', data: lulus,
+            backgroundColor: (context) => dashboardBarGradient(context, th.status.good, true),
+            borderRadius: 8, borderSkipped: false, barPercentage: 0.72, categoryPercentage: 0.82, maxBarThickness: 18
+          },
+          {
+            label: 'TOLAK', data: tolak,
+            backgroundColor: (context) => dashboardBarGradient(context, th.status.bad, true),
+            borderRadius: 8, borderSkipped: false, barPercentage: 0.72, categoryPercentage: 0.82, maxBarThickness: 18
+          }
         ]
       },
       options: {
@@ -6458,15 +6681,39 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        layout: { padding: { top: 2, right: 24, bottom: 0, left: 0 } },
         plugins: {
-          legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
+          legend: dashboardLegendConfig(true),
+          tooltip: Object.assign(dashboardTooltipConfig(), {
+            callbacks: { label: (item) => ' ' + item.dataset.label + ': ' + (Number(item.parsed.x) || 0) }
+          })
         },
         scales: {
-          x: { stacked: false, beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } },
-          y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+          x: Object.assign(dashboardGridScale(true), { stacked: false, beginAtZero: true }),
+          y: Object.assign(dashboardCategoryScale(), { grid: { display: false } })
         }
       }
     });
+  }
+
+  function renderAdminMonthlyTrend(labels, totalByMonth, lulusByMonth, tolakByMonth) {
+    if (!adminMonthlyChartCanvas) return;
+    const ctx = adminMonthlyChartCanvas.getContext('2d');
+    const th = dashboardChartTheme();
+    const prosesByMonth = totalByMonth.map((total, i) => Math.max(0,
+      (Number(total) || 0) - (Number(lulusByMonth[i]) || 0) - (Number(tolakByMonth[i]) || 0)
+    ));
+    adminMonthlyChart = renderModernTrendChart(
+      ctx,
+      labels,
+      [
+        { label: 'DILULUSKAN', data: lulusByMonth, color: th.status.good },
+        { label: 'DITOLAK/SIASAT', data: tolakByMonth, color: th.status.bad },
+        { label: 'DALAM PROSES', data: prosesByMonth, color: th.status.process }
+      ],
+      totalByMonth,
+      'JUMLAH'
+    );
   }
 
   function renderAdminMonthlyChart(filteredData) {
@@ -6485,30 +6732,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       else if (item.kelulusan && (item.kelulusan.includes('TOLAK') || item.kelulusan.includes('SIASAT'))) tolakByMonth[m]++;
     });
     if (totalByMonth.every(v => v === 0)) return;
-    const ctx = adminMonthlyChartCanvas.getContext('2d');
-    adminMonthlyChart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: monthNames,
-        datasets: [
-          { label: 'Jumlah', data: totalByMonth, backgroundColor: '#3b82f6', borderRadius: 4 },
-          { label: 'Lulus', data: lulusByMonth, backgroundColor: '#22c55e', borderRadius: 4 },
-          { label: 'Tolak', data: tolakByMonth, backgroundColor: '#ef4444', borderRadius: 4 }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
-        },
-        scales: {
-          x: { grid: { display: false }, ticks: { font: { size: 10 } } },
-          y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } }
-        }
-      }
-    });
+    renderAdminMonthlyTrend(monthNames, totalByMonth, lulusByMonth, tolakByMonth);
   }
   
   function renderAdminRejectionReasons(data) {
@@ -6609,30 +6833,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     const lulusByMonth = keys.map(k => (monthMap[k] ? monthMap[k].lulus : 0));
     const tolakByMonth = keys.map(k => (monthMap[k] ? monthMap[k].tolak : 0));
     if (totalByMonth.every(v => v === 0)) return;
-    const ctx = adminMonthlyChartCanvas.getContext('2d');
-    adminMonthlyChart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: labels,
-        datasets: [
-          { label: 'Jumlah', data: totalByMonth, backgroundColor: '#3b82f6', borderRadius: 4 },
-          { label: 'Lulus', data: lulusByMonth, backgroundColor: '#22c55e', borderRadius: 4 },
-          { label: 'Tolak', data: tolakByMonth, backgroundColor: '#ef4444', borderRadius: 4 }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { position: 'top', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } }
-        },
-        scales: {
-          x: { grid: { display: false }, ticks: { font: { size: 10 } } },
-          y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } }
-        }
-      }
-    });
+    renderAdminMonthlyTrend(labels, totalByMonth, lulusByMonth, tolakByMonth);
   }
 
   function showAdminStatsModal() {
@@ -10016,12 +10217,15 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const jumlahSelesai = jumlahLulus + jumlahTolak;
 
     // Kira konsultansi (guna method sama seperti dashboard chart)
+    // V7.13.0: Kira setiap entri konsultasi.
     let countEmel = 0, countWA = 0, countCall = 0;
     userRecords.forEach(item => {
-      const konsultansi = (item.jenis_konsultansi || '').toLowerCase();
-      if (konsultansi.includes('emel')) countEmel++;
-      if (konsultansi.includes('whatsapp')) countWA++;
-      if (konsultansi.includes('call') || konsultansi.includes('panggilan')) countCall++;
+      const parsed = parseKonsultansiEntries(item.jenis_konsultansi);
+      parsed.entries.forEach(entry => {
+        if (entry.jenis === 'emel') countEmel++;
+        else if (entry.jenis === 'whatsapp') countWA++;
+        else if (entry.jenis === 'call') countCall++;
+      });
     });
 
     // Buka borang maklumat manual sebelum laporan dicetak
@@ -17493,34 +17697,13 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
     }
 
-    if (item.jenis_konsultansi) {
-      document.querySelectorAll('.konsultansi-checkbox').forEach(cb => { cb.checked = false; });
-      document.querySelectorAll('.konsultansi-date').forEach(d => { d.value = ''; setDatepickerVisible(d, false); });
-      
-      const pattern = /(Emel|WhatsApp|Whatsapp|Call),?\s*(\d{1,2}\/\d{1,2}\/\d{4})/gi;
-      let match;
-      while ((match = pattern.exec(item.jenis_konsultansi)) !== null) {
-        let type = match[1].toLowerCase();
-        if (type === 'whatsapp') type = 'whatsapp';
-        const date = match[2];
-        
-        const cb = document.getElementById(`cb_konsultansi_${type}`);
-        if (cb) {
-          cb.checked = true;
-          const dateInput = document.getElementById(`date_konsultansi_${type}`);
-          if (dateInput) {
-            const parts = date.split('/');
-            dateInput.value = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-            setDatepickerVisible(dateInput, true);
-          }
-        }
-      }
-    }
+    const parsedKonsultansi = parseKonsultansiEntries(item.jenis_konsultansi || '');
+    setKonsultansiInputs(parsedKonsultansi.entries);
     
     // --- KOD BARU: Masukkan Nilai Due Date ke Borang ---
     const dbDueDate = document.getElementById('db_due_date');
     if (dbDueDate) {
-        dbDueDate.value = item.due_date || '';
+        dbDueDate.value = item.due_date || parsedKonsultansi.dueDate || '';
     }
 
     const tarikhSyorInput = document.getElementById('db_tarikh_syor');
@@ -18810,25 +18993,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
       }
       
-      let jenisKonsultansiParts = [];
-      const konsultansiTypes = ['emel', 'whatsapp', 'call'];
-      const namaLabel = { 'emel': 'Emel', 'whatsapp': 'WhatsApp', 'call': 'Call' };
-      konsultansiTypes.forEach(type => {
-        const cb = document.getElementById(`cb_konsultansi_${type}`);
-        const dateInput = document.getElementById(`date_konsultansi_${type}`);
-        if (cb && cb.checked && dateInput && dateInput.value) {
-          const formattedDate = formatDateDisplay(dateInput.value);
-          jenisKonsultansiParts.push(`${namaLabel[type]}, ${formattedDate}`);
-        }
-      });
-      
-      // --- KOD BARU: Cantumkan Due Date bersama Jenis Konsultansi ---
       const dueDateVal = document.getElementById('db_due_date')?.value;
-      if (dueDateVal) {
-          jenisKonsultansiParts.push(`Due Date: ${formatDateDisplay(dueDateVal)}`);
-      }
-      
-      const jenisKonsultansiString = jenisKonsultansiParts.join(' - ');
+      const jenisKonsultansiString = serializeKonsultansiEntries(getKonsultansiFormEntries(), dueDateVal);
       
       const dbJenisValue = document.getElementById('db_jenis')?.value || '';
       let ubahMaklumatVal = '';
@@ -19160,8 +19326,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const statusDisp = document.getElementById('db_status_hantar_display');
     if (statusDisp) statusDisp.style.display = 'none';
     
-    document.querySelectorAll('.konsultansi-checkbox').forEach(cb => { cb.checked = false; });
-    document.querySelectorAll('.konsultansi-date').forEach(d => { d.value = ''; setDatepickerVisible(d, false); });
+    setKonsultansiInputs([]);
     
     syncDatepickers(document.body);
     
@@ -20519,29 +20684,30 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     });
   }
 
-  document.querySelectorAll('.konsultansi-checkbox').forEach(cb => {
-    cb.addEventListener('change', (e) => {
-      const dateInput = document.getElementById(e.target.id.replace('cb_', 'date_'));
-      if (dateInput) {
-        if (e.target.checked) {
-          setDatepickerVisible(dateInput, true);
-          if (!dateInput.value) {
-            const today = new Date();
-            const year = today.getFullYear();
-            const month = String(today.getMonth() + 1).padStart(2, '0');
-            const day = String(today.getDate()).padStart(2, '0');
-            dateInput.value = `${year}-${month}-${day}`;
-            if (dateInput._flatpickr) dateInput._flatpickr.setDate(dateInput.value, false);
-          }
-        } else {
-          setDatepickerVisible(dateInput, false);
-          dateInput.value = '';
-          if (dateInput._flatpickr) dateInput._flatpickr.clear(false, false);
-        }
-      }
-      saveDatabaseFormData();
+  // V7.13.0: Slot tarikh konsultasi dinamik (tiada had maksimum).
+  // Butang padam hanya aktif jika slot kosong dan bukan satu-satunya slot.
+  const konsultansiFixedContainer = document.getElementById('konsultansiEntries');
+  if (konsultansiFixedContainer && !konsultansiFixedContainer.hasAttribute('data-listener')) {
+    konsultansiFixedContainer.setAttribute('data-listener', 'true');
+    konsultansiFixedContainer.addEventListener('input', (e) => {
+      const input = e.target && e.target.closest ? e.target.closest('.konsultansi-tarikh') : null;
+      if (input) updateKonsultansiSlotRemoveState(input.closest('.konsultansi-slot'));
     });
-  });
+    konsultansiFixedContainer.addEventListener('change', (e) => {
+      if (e.target && e.target.classList.contains('konsultansi-tarikh')) {
+        updateKonsultansiSlotRemoveState(e.target.closest('.konsultansi-slot'));
+        saveDatabaseFormData();
+      }
+    });
+    konsultansiFixedContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('.konsultansi-add-btn');
+      if (!btn) return;
+      const jenis = normalizeKonsultansiJenis(btn.getAttribute('data-jenis'));
+      if (!jenis) return;
+      addKonsultansiSlot(jenis, '', true);
+    });
+    setKonsultansiInputs([]);
+  }
 
   function refreshMaps() {
     const dbAlamatPerniagaan = document.getElementById('db_alamat_perniagaan');

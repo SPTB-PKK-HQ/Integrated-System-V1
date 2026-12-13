@@ -693,6 +693,150 @@
             pointer-events: none;
         }
 
+        /* V7.13.0: Slot tarikh konsultasi dinamik */
+        .konsultansi-entries {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .konsultansi-fixed-row {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+            padding: 8px 10px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+        }
+
+        .konsultansi-type-label {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex: 0 0 130px;
+            min-width: 110px;
+            margin: 0;
+            color: #334155;
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+
+        .konsultansi-type-label .fa-solid {
+            color: #1d4ed8;
+            font-size: 0.9rem;
+        }
+
+        .konsultansi-type-label .fa-brands {
+            color: #16a34a;
+            font-size: 0.95rem;
+        }
+
+        .konsultansi-slots {
+            display: flex;
+            gap: 8px;
+            flex: 1 1 260px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+
+        .konsultansi-slot {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex: 0 0 auto;
+        }
+
+        .konsultansi-slots .konsultansi-tarikh,
+        .konsultansi-slots .fp-alt-input {
+            flex: 0 1 150px;
+            width: 150px !important;
+            min-width: 120px;
+            margin: 0;
+        }
+
+        .konsultansi-remove-slot {
+            flex: 0 0 auto;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #dc2626;
+            background: #fff5f5;
+            border: 1px solid #fecaca;
+            border-radius: 7px;
+            font-size: 0.78rem;
+            cursor: pointer;
+        }
+
+        .konsultansi-remove-slot:hover:not(:disabled) {
+            background: #fee2e2;
+        }
+
+        .konsultansi-remove-slot:disabled,
+        .konsultansi-remove-slot.is-disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+            background: #f8fafc;
+            color: #94a3b8;
+            border-color: #e2e8f0;
+        }
+
+        .konsultansi-add-btn {
+            flex: 0 0 auto;
+            padding: 7px 10px;
+            color: #1d4ed8;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .konsultansi-add-btn:hover {
+            background: #dbeafe;
+        }
+
+        .konsultansi-add-btn .fa-solid {
+            margin-right: 4px;
+        }
+
+        @media (max-width: 640px) {
+            .konsultansi-fixed-row {
+                flex-wrap: wrap;
+            }
+
+            .konsultansi-type-label {
+                flex-basis: 100%;
+            }
+
+            .konsultansi-slots {
+                width: 100%;
+                flex-wrap: wrap;
+                flex: 1 1 100%;
+            }
+
+            .konsultansi-slot {
+                flex: 1 1 100%;
+            }
+
+            .konsultansi-slots .konsultansi-tarikh,
+            .konsultansi-slots .fp-alt-input {
+                flex: 1 1 100%;
+                width: 100% !important;
+                max-width: none;
+            }
+
+            .konsultansi-add-btn {
+                width: 100%;
+            }
+        }
+
         .dashboard-spinner {
             width: 50px;
             height: 50px;
@@ -3043,14 +3187,17 @@
         }
 
         /* =========================================================
-           V6.6.0: LANDING PAGE / LOGIN SCREEN
+           V7.13.1: LANDING PAGE / LOGIN SCREEN
         ========================================================= */
 
         #login-screen {
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
-            /* Biru navy solid — selaras dengan kad login */
-            background: #0c2560;
+            /* Navy dengan cahaya aksen tema pengguna terakhir */
+            background:
+                radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--user-theme-color, #2563eb) 32%, transparent), transparent 42%),
+                radial-gradient(circle at 88% 92%, rgba(147,197,253,0.12), transparent 46%),
+                #0c2560;
             background-color: #0c2560;
             z-index: 2000;
             display: flex;
@@ -3257,7 +3404,7 @@
             position: absolute;
             width: 340px; height: 340px;
             border-radius: 50%;
-            background: radial-gradient(circle, rgba(147,197,253,0.35) 0%, transparent 70%);
+            background: radial-gradient(circle, color-mix(in srgb, var(--user-theme-color, #93c5fd) 34%, transparent) 0%, transparent 70%);
             top: -120px; right: -120px;
             pointer-events: none;
         }
@@ -3305,7 +3452,7 @@
         .hero-divider {
             width: 80px;
             height: 3px;
-            background: linear-gradient(90deg, transparent, #fbbf24, transparent);
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent);
             border-radius: 2px;
             margin: 0 auto 18px auto;
             position: relative;
@@ -3340,8 +3487,29 @@
             display: flex;
             justify-content: center;
             align-items: center;
+            position: relative;
+            padding: 4px;
+            border-radius: 999px;
+            background: linear-gradient(135deg,
+                color-mix(in srgb, var(--user-theme-color, #2563eb) 82%, #ffffff),
+                color-mix(in srgb, var(--user-theme-color, #2563eb) 62%, #0f172a));
+            box-shadow: 0 10px 24px color-mix(in srgb, var(--user-theme-color, #2563eb) 30%, transparent);
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
         }
-        .google-btn-wrapper > div { max-width: 100%; }
+        .google-btn-wrapper:hover {
+            box-shadow: 0 14px 30px color-mix(in srgb, var(--user-theme-color, #2563eb) 40%, transparent);
+            transform: translateY(-1px);
+        }
+        .google-btn-wrapper > div {
+            max-width: 100%;
+            border-radius: 999px;
+            overflow: hidden;
+            background: #ffffff;
+        }
+        .google-btn-wrapper iframe {
+            border-radius: 999px;
+            display: block;
+        }
 
         .login-or {
             display: flex;
@@ -4636,6 +4804,43 @@ input[type="month"].flatpickr-input::-webkit-calendar-picker-indicator { display
   html[data-theme="dark"] .dashboard-grade-empty-icon { background: rgba(212, 160, 23, 0.18); color: #fbbf24; }
   html[data-theme="dark"] .dashboard-grade-empty p { color: #e5cf95; }
   html[data-theme="dark"] .dashboard-panel.is-empty::after { color: #94a3b8; }
+
+  /* V7.13.0: Baris konsultasi tetap dalam mod gelap */
+  html[data-theme="dark"] .konsultansi-fixed-row {
+    background: #16213a;
+    border-color: #26334d;
+  }
+
+  html[data-theme="dark"] .konsultansi-type-label {
+    color: #cbd5e1;
+  }
+
+  html[data-theme="dark"] .konsultansi-add-btn {
+    color: #93c5fd;
+    background: #132340;
+    border-color: #334155;
+  }
+
+  html[data-theme="dark"] .konsultansi-add-btn:hover {
+    background: #1a2c48;
+  }
+
+  html[data-theme="dark"] .konsultansi-remove-slot {
+    color: #fca5a5;
+    background: #2a1620;
+    border-color: #7f1d1d;
+  }
+
+  html[data-theme="dark"] .konsultansi-remove-slot:hover:not(:disabled) {
+    background: #3b1b28;
+  }
+
+  html[data-theme="dark"] .konsultansi-remove-slot:disabled,
+  html[data-theme="dark"] .konsultansi-remove-slot.is-disabled {
+    background: #16213a;
+    color: #64748b;
+    border-color: #26334d;
+  }
 }
 
 /* DARK MODE — FASA 7: kekalkan highlight kad BARU TAMBAH dalam gelap */

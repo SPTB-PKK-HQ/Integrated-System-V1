@@ -2397,9 +2397,9 @@ body.theme-navy .hero-badge {
     align-items: center;
     padding: 4px 13px;
     border-radius: 999px;
-    background: rgba(212, 160, 23, 0.16);
-    border: 1px solid rgba(232, 185, 74, 0.5);
-    color: var(--nv-gold-400);
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    color: #ffffff;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.8px;
@@ -2511,7 +2511,7 @@ body.theme-navy .login-panel {
             color-mix(in srgb, var(--nv-royal-600, #2563eb) 82%, transparent) 0%,
             color-mix(in srgb, var(--nv-navy-950, #0c2560) 94%, transparent) 78%);
     border: 1px solid rgba(255, 255, 255, 0.30);
-    border-top: 3px solid var(--nv-gold-500);
+    border-top: 3px solid rgba(255, 255, 255, 0.92);
     border-radius: 18px;
     box-shadow: 0 22px 55px rgba(2, 8, 30, 0.45);
     backdrop-filter: blur(20px) saturate(135%);
@@ -2534,9 +2534,9 @@ body.theme-navy .login-panel-logo {
 
 body.theme-navy .login-panel .hero-badge {
     margin: 2px 0 4px;
-    background: rgba(212, 160, 23, 0.16);
-    border-color: rgba(232, 185, 74, 0.5);
-    color: var(--nv-gold-400);
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #ffffff;
 }
 
 body.theme-navy .login-panel-title {
@@ -2562,7 +2562,7 @@ body.theme-navy .hero-divider {
     width: 64px;
     height: 3px;
     margin: 14px auto 16px;
-    background: linear-gradient(90deg, transparent, var(--nv-gold-500), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent);
 }
 
 body.theme-navy .login-box {
@@ -4456,9 +4456,9 @@ html[data-theme="dark"] body.theme-navy .feature-title {
 }
 
 html[data-theme="dark"] body.theme-navy .login-panel .hero-badge {
-    background: rgba(212, 160, 23, 0.14);
-    border-color: rgba(232, 185, 74, 0.4);
-    color: var(--nv-gold-400);
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.4);
+    color: #ffffff;
 }
 
 html[data-theme="dark"] body.theme-navy .carousel-viewport,
@@ -5814,4 +5814,293 @@ html[data-theme="dark"] body.theme-navy .dashboard-table-panel #detailedTable {
     body.theme-navy .mobile-header {
         display: none !important;
     }
+}
+
+/* =========================================================================
+   20. ADMIN DASHBOARD — MODERN VISUAL (V7.13.1)
+   Gaya diselaraskan dengan dashboard pengguna tanpa mengubah fungsi.
+   ========================================================================= */
+body.theme-navy #tab-admin-dashboard > .dashboard-container > .card {
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-header {
+    margin: 0 0 14px;
+    padding: 16px 20px;
+    background: linear-gradient(180deg, var(--nv-surface), var(--nv-surface-2));
+    border: 1px solid var(--nv-border);
+    border-radius: 16px;
+    box-shadow: var(--nv-shadow-panel);
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-header h2 {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--nv-heading);
+    font-size: 1.08rem;
+    font-weight: 800;
+    letter-spacing: 0.15px;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-header h2 > .fa-crown {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--nv-navy-800), var(--nv-royal-700));
+    color: var(--nv-gold-400);
+    font-size: 0.98rem;
+    box-shadow: 0 4px 10px rgba(10, 31, 60, 0.18);
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-filter {
+    margin-left: auto;
+    gap: 8px;
+    padding: 7px 9px;
+    background: var(--nv-surface);
+    border: 1px solid var(--nv-border);
+    border-radius: 12px;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-filter label {
+    margin: 0 2px 0 3px;
+    color: var(--nv-muted);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.45px;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-filter select {
+    min-height: 36px;
+    padding: 6px 30px 6px 10px;
+    font-size: 0.79rem;
+    border-radius: 9px;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-filter .btn {
+    min-height: 36px;
+    padding: 7px 14px;
+    border-radius: 9px;
+    font-size: 0.77rem;
+    font-weight: 700;
+}
+
+body.theme-navy #tab-admin-dashboard #btnAdminCsv {
+    color: #ffffff !important;
+    background: linear-gradient(135deg, var(--nv-navy-800), var(--nv-royal-700)) !important;
+    border: 1px solid var(--nv-navy-800) !important;
+    box-shadow: 0 4px 10px rgba(10, 31, 60, 0.16) !important;
+}
+
+body.theme-navy #tab-admin-dashboard #btnAdminCsv .fa-ico {
+    color: var(--nv-gold-400);
+}
+
+body.theme-navy #tab-admin-dashboard #btnPrintAdminStats {
+    color: var(--nv-navy-950) !important;
+    background: linear-gradient(135deg, var(--nv-gold-400), var(--nv-gold-500)) !important;
+    border: 1px solid var(--nv-gold-500) !important;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-stats {
+    margin: 0;
+    gap: 14px;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 13px;
+    align-items: center;
+    min-height: 102px;
+    padding: 16px 17px;
+    background: var(--nv-surface);
+    border: 1px solid var(--nv-border);
+    border-top: 3px solid var(--stat-accent);
+    border-radius: 14px;
+    box-shadow: 0 4px 12px rgba(10, 31, 60, 0.05);
+    text-align: left;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card:hover {
+    border-color: var(--nv-border-strong);
+    box-shadow: 0 9px 22px rgba(10, 31, 60, 0.10);
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card::before {
+    position: static;
+    grid-row: 1 / span 2;
+    width: 46px;
+    height: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--stat-accent) 11%, var(--nv-surface));
+    border: 1px solid color-mix(in srgb, var(--stat-accent) 22%, var(--nv-surface));
+    color: var(--stat-accent);
+    font-size: 1.12rem;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card::after {
+    display: none;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card .stat-value {
+    grid-column: 2;
+    margin: 0;
+    color: var(--nv-heading);
+    font-size: 1.85rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.4px;
+    font-variant-numeric: tabular-nums;
+}
+
+body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card .stat-label {
+    grid-column: 2;
+    margin: 0;
+    padding: 0;
+    color: var(--nv-muted);
+    font-size: 0.62rem;
+    font-weight: 800;
+    line-height: 1.28;
+    letter-spacing: 0.48px;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+body.theme-navy #tab-admin-dashboard .admin-stats-section,
+body.theme-navy #tab-admin-dashboard #adminStatsJenisPermohonan,
+body.theme-navy #tab-admin-dashboard #adminRejectionReasonStats,
+body.theme-navy #tab-admin-dashboard #adminIncompleteDocsSection,
+body.theme-navy #tab-admin-dashboard #adminDeletedRecordsSection,
+body.theme-navy #tab-admin-dashboard #adminUsersSection,
+body.theme-navy #tab-admin-dashboard #adminArchiveSection {
+    position: relative;
+    margin: 16px 0 0 !important;
+    padding: 16px 18px !important;
+    background: var(--nv-surface);
+    border: 1px solid var(--nv-border);
+    border-radius: 16px;
+    box-shadow: var(--nv-shadow-panel);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+body.theme-navy #tab-admin-dashboard .admin-stats-section > h3,
+body.theme-navy #tab-admin-dashboard #adminStatsJenisPermohonan > h3,
+body.theme-navy #tab-admin-dashboard #adminRejectionReasonStats > h3,
+body.theme-navy #tab-admin-dashboard #adminIncompleteDocsSection > h3,
+body.theme-navy #tab-admin-dashboard #adminDeletedRecordsSection > h3,
+body.theme-navy #tab-admin-dashboard #adminUsersSection > h3,
+body.theme-navy #tab-admin-dashboard #adminArchiveSection > h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+    margin: 0 0 12px !important;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--nv-border);
+    color: var(--nv-heading) !important;
+    font-size: 0.92rem;
+    font-weight: 800;
+    letter-spacing: 0.1px;
+}
+
+body.theme-navy #tab-admin-dashboard .admin-stats-section > h3 .fa-ico,
+body.theme-navy #tab-admin-dashboard #adminStatsJenisPermohonan > h3 .fa-ico,
+body.theme-navy #tab-admin-dashboard #adminRejectionReasonStats > h3 .fa-ico,
+body.theme-navy #tab-admin-dashboard #adminIncompleteDocsSection > h3 .fa-ico {
+    color: var(--nv-gold-600);
+    font-size: 0.94rem;
+}
+
+body.theme-navy #tab-admin-dashboard #adminRejectionReasonStats > h3 .fa-ico,
+body.theme-navy #tab-admin-dashboard #adminDeletedRecordsSection > h3 .fa-ico {
+    color: #dc2626;
+}
+
+body.theme-navy #tab-admin-dashboard #adminUsersSection > h3 .fa-ico {
+    color: #7c3aed;
+}
+
+body.theme-navy #tab-admin-dashboard #adminArchiveSection > h3 .fa-ico {
+    color: #0891b2;
+}
+
+body.theme-navy #tab-admin-dashboard .admin-stats-section > h3 .view-toggle {
+    margin-left: auto;
+}
+
+body.theme-navy #tab-admin-dashboard .admin-chart-wrap {
+    background: linear-gradient(180deg, var(--nv-surface), var(--nv-surface-2));
+    border: 1px solid var(--nv-border);
+    border-radius: 12px;
+    padding: 12px;
+}
+
+body.theme-navy #tab-admin-dashboard #admin-monthly-chart-section .admin-chart-wrap {
+    height: 300px;
+}
+
+body.theme-navy #tab-admin-dashboard #adminArchiveSection > div:last-child {
+    color: var(--nv-muted) !important;
+    line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+    body.theme-navy #tab-admin-dashboard .dashboard-header {
+        padding: 14px;
+    }
+
+    body.theme-navy #tab-admin-dashboard .dashboard-filter {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card {
+        min-height: 94px;
+        padding: 14px;
+        grid-template-columns: 40px minmax(0, 1fr);
+        column-gap: 10px;
+    }
+
+    body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card::before {
+        width: 40px;
+        height: 40px;
+        font-size: 1rem;
+    }
+
+    body.theme-navy #tab-admin-dashboard .dashboard-stats .stat-card .stat-value {
+        font-size: 1.6rem;
+    }
+
+    body.theme-navy #tab-admin-dashboard .admin-stats-section,
+    body.theme-navy #tab-admin-dashboard #adminStatsJenisPermohonan,
+    body.theme-navy #tab-admin-dashboard #adminRejectionReasonStats,
+    body.theme-navy #tab-admin-dashboard #adminIncompleteDocsSection,
+    body.theme-navy #tab-admin-dashboard #adminDeletedRecordsSection,
+    body.theme-navy #tab-admin-dashboard #adminUsersSection,
+    body.theme-navy #tab-admin-dashboard #adminArchiveSection {
+        padding: 14px 13px !important;
+        border-radius: 14px;
+    }
+}
+
+body.theme-navy #tab-admin-dashboard .admin-chart-wrap {
+    min-height: 280px;
 }
