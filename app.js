@@ -300,16 +300,30 @@ document.addEventListener('DOMContentLoaded', () => {
       show: function(options) {
           return new Promise((resolve) => {
               const overlay = document.getElementById('customModalOverlay');
+              // Modal mesti berada terus di bawah body supaya kelihatan walaupun
+              // app-container masih display:none semasa skrin log masuk.
+              if (overlay && overlay.parentElement !== document.body) {
+                  document.body.appendChild(overlay);
+              }
               const iconBox = document.getElementById('customModalIconBox');
               const iconEl = document.getElementById('customModalIcon');
               const titleEl = document.getElementById('customModalTitle');
               const messageEl = document.getElementById('customModalMessage');
               const actionsEl = document.getElementById('customModalActions');
+              const cardEl = document.getElementById('customModalCard');
+
+              const type = options.type || 'info';
+              if (cardEl) {
+                  cardEl.className = 'custom-modal-card modal-type-' + type +
+                      (options.customClass ? ' ' + options.customClass : '');
+              }
 
               // Set Ikon & Warna
               iconBox.className = 'custom-modal-icon-container';
-              const type = options.type || 'info';
-              if (type === 'success') { iconBox.classList.add('icon-success'); iconEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>'; }
+              if (typeof options.iconClass === 'string' && options.iconClass.trim()) {
+                  iconBox.classList.add('icon-' + type);
+                  iconEl.innerHTML = '<i class="fa-solid ' + options.iconClass.trim() + '"></i>';
+              } else if (type === 'success') { iconBox.classList.add('icon-success'); iconEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>'; }
               else if (type === 'error') { iconBox.classList.add('icon-error'); iconEl.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>'; }
               else if (type === 'warning') { iconBox.classList.add('icon-warning'); iconEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>'; }
               else { iconBox.classList.add('icon-info'); iconEl.innerHTML = '<i class="fa-solid fa-circle-info"></i>'; }
@@ -317,6 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
               titleEl.innerHTML = options.title || 'Makluman';
               messageEl.innerHTML = options.message || '';
               actionsEl.innerHTML = ''; // Clear butang lama
+              actionsEl.className = 'custom-modal-actions';
 
               const close = (result) => {
                   overlay.classList.remove('show');
@@ -326,14 +341,44 @@ document.addEventListener('DOMContentLoaded', () => {
                   }, 300);
               };
 
+              const setBtnContent = (btn, iconClass, label) => {
+                  btn.innerHTML = '';
+                  if (iconClass) {
+                      const icon = document.createElement('i');
+                      icon.className = 'fa-solid ' + iconClass;
+                      btn.appendChild(icon);
+                  }
+                  const span = document.createElement('span');
+                  span.textContent = label;
+                  btn.appendChild(span);
+              };
+
+              // Actions custom (cth: pilihan peranan log masuk)
+              if (Array.isArray(options.actions) && options.actions.length > 0) {
+                  options.actions.forEach(action => {
+                      const btn = document.createElement('button');
+                      btn.type = 'button';
+                      btn.className = action.className || 'custom-modal-btn custom-modal-btn-confirm';
+                      if (action.title) btn.title = action.title;
+                      if (action.html) btn.innerHTML = action.html;
+                      else setBtnContent(btn, action.icon, action.label || 'Teruskan');
+                      btn.onclick = () => {
+                          playSoundEffect('ui_click.mp3');
+                          close(action.value !== undefined ? action.value : true);
+                      };
+                      actionsEl.appendChild(btn);
+                  });
+              }
               // Jika ia adalah Modal CONFIRM
-              if (options.isConfirm) {
+              else if (options.isConfirm) {
                   const cancelBtn = document.createElement('button');
+                  cancelBtn.type = 'button';
                   cancelBtn.className = 'custom-modal-btn custom-modal-btn-cancel';
-                  cancelBtn.innerText = options.cancelText || 'Batal';
+                  setBtnContent(cancelBtn, options.cancelIcon || 'fa-xmark', options.cancelText || 'Batal');
                   cancelBtn.onclick = () => { playSoundEffect('ui_click.mp3'); close(false); };
 
                   const confirmBtn = document.createElement('button');
+                  confirmBtn.type = 'button';
                   confirmBtn.className = `custom-modal-btn ${options.isDanger ? 'custom-modal-btn-danger' : 'custom-modal-btn-confirm'}`;
                   
                   // --- KOD BARU: TEMA HIJAU UNTUK WHATSAPP ---
@@ -345,7 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   }
                   // ------------------------------------------
                   
-                  confirmBtn.innerText = options.confirmText || 'Teruskan';
+                  setBtnContent(confirmBtn, options.confirmIcon || (options.isDanger ? 'fa-triangle-exclamation' : 'fa-check'), options.confirmText || 'Teruskan');
                   confirmBtn.onclick = () => { playSoundEffect('ui_click.mp3'); close(true); };
 
                   actionsEl.appendChild(cancelBtn);
@@ -354,8 +399,9 @@ document.addEventListener('DOMContentLoaded', () => {
               // Jika ia adalah Modal ALERT biasa
               else {
                   const okBtn = document.createElement('button');
+                  okBtn.type = 'button';
                   okBtn.className = 'custom-modal-btn custom-modal-btn-confirm';
-                  okBtn.innerText = 'OK';
+                  setBtnContent(okBtn, options.okIcon || 'fa-check', options.okText || 'OK');
                   okBtn.onclick = () => { playSoundEffect('ui_click.mp3'); close(true); };
                   actionsEl.appendChild(okBtn);
               }
@@ -371,9 +417,9 @@ document.addEventListener('DOMContentLoaded', () => {
           return this.show({ message, title, type, isConfirm: false });
       },
       // KOD BARU: Tambah parameter 'isSuccessBtn = false' pada fungsi confirm
-      confirm: function(message, title = 'Pengesahan Tindakan', type = 'warning', confirmText = 'Teruskan', isDanger = false, isSuccessBtn = false) {
+      confirm: function(message, title = 'Pengesahan Tindakan', type = 'warning', confirmText = 'Teruskan', isDanger = false, isSuccessBtn = false, cancelText = 'Batal') {
           playSoundEffect('minimal alert.mp3');
-          return this.show({ message, title, type, isConfirm: true, confirmText, isDanger, isSuccessBtn });
+          return this.show({ message, title, type, isConfirm: true, confirmText, isDanger, isSuccessBtn, cancelText });
       }
   };
 
@@ -940,10 +986,14 @@ async function handleCredentialResponse(response) {
       currentSessionToken = result.sessionToken;
       
       currentUser = result.user;
-      currentUser.role = result.user.role ? result.user.role.toUpperCase().trim() : "";
+      currentUser.role = result.user.role ? normalizeRoleForCurrentUser_(result.user.role) : "";
       
       // KOD BARU: Simpan emel dalam objek currentUser
       currentUser.email = userEmail.toLowerCase();
+
+      // V7.13.3: KETUA SEKSYEN yang mempunyai tugasan CIDB memilih peranan sesi
+      // (Pelulus atau Ketua Seksyen) semasa log masuk. Tukar peranan = log keluar.
+      currentUser.activeRole = await chooseActiveRoleForLogin_(currentUser);
 
       // Simpan gambar pengguna dari sheet Users, boost resolusi Google-hosted image
       // FIX kabur: s256 (202x256, ~54KB) terlalu kecil -> guna s1024-c (1024x1024 square-crop, tajam untuk avatar 40px & popup 80px termasuk retina/zoom)
@@ -991,17 +1041,24 @@ async function handleCredentialResponse(response) {
       }
 
       // Sambungkan ke Firebase Bakul HANYA jika peranan adalah PENGESYOR
-      if (firebaseReady && currentUser.role === 'PENGESYOR') {
-          currentUserFirebaseCode = String(result.user.firebaseCode || '').trim() || null;
-          if (currentUserFirebaseCode) {
-              console.log("Menyambung ke Firebase Bakul dengan kod:", currentUserFirebaseCode);
-              dbFirestore.collection("users").doc(currentUserFirebaseCode).get().then(doc => {
-                  if (doc.exists) {
-                      firebaseUserRules = doc.data();
-                      console.log("Peraturan Tapisan Firebase dimuatkan.");
-                      subscribeToBakulFirebase();
-                  }
-              }).catch(err => console.error("Gagal baca peraturan Firebase:", err));
+      if (currentUser.role === 'PENGESYOR') {
+          if (!firebaseReady) {
+              showBakulPlaceholder_('Firebase tidak tersedia. Bakul tidak dapat dimuatkan.');
+          } else {
+              currentUserFirebaseCode = String(result.user.firebaseCode || '').trim() || null;
+              if (currentUserFirebaseCode) {
+                  console.log("Menyambung ke Firebase Bakul dengan kod:", currentUserFirebaseCode);
+                  // Listener Bakul tidak perlu menunggu dokumen users/{code} wujud.
+                  subscribeToBakulFirebase();
+                  dbFirestore.collection("users").doc(currentUserFirebaseCode).get().then(doc => {
+                      if (doc.exists) {
+                          firebaseUserRules = doc.data();
+                          console.log("Peraturan Tapisan Firebase dimuatkan.");
+                      }
+                  }).catch(err => console.error("Gagal baca peraturan Firebase:", err));
+              } else {
+                  showBakulPlaceholder_('Kod Firebase belum ditetapkan. Sila hubungi Pentadbir.');
+              }
           }
       }
 
@@ -1993,6 +2050,86 @@ async function handleCredentialResponse(response) {
   let usersList = []; 
   let currentUser = null;
   let currentSessionToken = null;
+
+  // V7.13.3: Normalisasi peranan & helper approver (PELULUS / KETUA SEKSYEN ber-CIDB)
+  function normalizeAppRole_(role) {
+    return String(role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  }
+  function normalizeRoleForCurrentUser_(role) {
+    return normalizeAppRole_(role) === 'KETUA_SEKSYEN' ? 'KETUA SEKSYEN' : String(role || '').trim().toUpperCase();
+  }
+  function normalizeRoleSelectValue_(role) {
+    return normalizeAppRole_(role) === 'KETUA_SEKSYEN' ? 'KETUA SEKSYEN' : String(role || '').trim().toUpperCase();
+  }
+  function isKetuaSeksyenRole_(role) {
+    return normalizeAppRole_(role) === 'KETUA_SEKSYEN';
+  }
+  function isPelulusRole_(role) {
+    return normalizeAppRole_(role) === 'PELULUS';
+  }
+  function isApproverCandidate_(user) {
+    // Calon Pelulus/WhatsApp: PELULUS atau KETUA SEKSYEN yang mempunyai tugasan CIDB.
+    return !!(user && (isPelulusRole_(user.role) || (isKetuaSeksyenRole_(user.role) && userHasCidbAssignment_(user))));
+  }
+  function isPelulusViewUser_(user) {
+    if (!user) return false;
+    if (isPelulusRole_(user.role)) return true;
+    if (isKetuaSeksyenRole_(user.role)) {
+      const active = String(user.activeRole || '').toUpperCase().trim();
+      return active === 'PELULUS' && userHasCidbAssignment_(user);
+    }
+    return false;
+  }
+  function isKetuaSeksyenApprover_(user) {
+    // Untuk penapisan paparan Pelulus aktif (bukan sekadar calon).
+    return isPelulusViewUser_(user);
+  }
+  function isKetuaSeksyenOversightUser_(user) {
+    return !!(user && isKetuaSeksyenRole_(user.role) && !isPelulusViewUser_(user));
+  }
+  function getActiveRoleForRequest_(user) {
+    if (!user) return '';
+    return String(user.activeRole || user.role || '').toUpperCase().trim();
+  }
+  function isCidbAssignmentRoleUi_(role) {
+    return normalizeAppRole_(role) === 'PENGESYOR' ||
+      normalizeAppRole_(role) === 'PELULUS' ||
+      isKetuaSeksyenRole_(role);
+  }
+  async function chooseActiveRoleForLogin_(user) {
+    const normalRole = normalizeRoleForCurrentUser_(user && user.role);
+    if (!user || !isKetuaSeksyenRole_(user.role)) return normalRole;
+    if (!userHasCidbAssignment_(user)) return 'KETUA SEKSYEN';
+    playSoundEffect('minimal alert.mp3');
+    const pilihan = await CustomAppModal.show({
+      title: 'Pilih Peranan Log Masuk',
+      type: 'info',
+      iconClass: 'fa-user-shield',
+      customClass: 'role-choice-modal',
+      message:
+        `<div class="role-choice-intro">Akaun anda berdaftar sebagai <b>KETUA SEKSYEN</b> dan mempunyai tugasan CIDB. Pilih paparan untuk sesi log masuk ini:</div>` +
+        `<div class="role-choice-note"><i class="fa-solid fa-circle-info"></i> Untuk menukar peranan, sila log keluar dan log masuk semula.</div>`,
+      actions: [
+        {
+          className: 'custom-modal-btn role-option-btn role-option-pelulus',
+          value: 'PELULUS',
+          html:
+            `<span class="role-option-icon"><i class="fa-solid fa-scale-balanced"></i></span>` +
+            `<span class="role-option-text"><strong>Masuk Sebagai Pelulus</strong>` +
+            `<small>Dashboard, Inbox, Semakan &amp; Keputusan kelulusan permohonan</small></span>`
+        },
+        {
+          className: 'custom-modal-btn role-option-btn role-option-ketua',
+          value: 'KETUA SEKSYEN',
+          html:
+            `<span class="role-option-icon"><i class="fa-solid fa-user-tie"></i></span>` +
+            `<span class="role-option-text"><strong>Masuk Sebagai Ketua Seksyen</strong>` +
+            `<small>Paparan pemantauan, Belum Syor, Telah Syor &amp; Sejarah</small></span>`
+        }
+      ]
+    });
+    return pilihan === 'PELULUS' ? 'PELULUS' : 'KETUA SEKSYEN';
+  }
   let cachedData = [];
   let pelulusActiveItem = null;
   let isRestoring = false; 
@@ -3008,7 +3145,7 @@ async function handleCredentialResponse(response) {
 
   // V7.12.0: Gred khusus Admin Dashboard - hanya Ketua Seksyen.
   function currentAdminGrade() {
-    if (!currentUser || currentUser.role !== 'KETUA SEKSYEN') return '';
+    if (!currentUser || !isKetuaSeksyenOversightUser_(currentUser)) return '';
     return normalizeDashboardGrade(adminGradeFilter);
   }
 
@@ -3342,6 +3479,7 @@ async function handleCredentialResponse(response) {
           const url = SCRIPT_URL + '?action=getDashboardStats&t=' + Date.now()
             + '&role=' + encodeURIComponent(currentUser.role || '')
             + '&userName=' + encodeURIComponent(currentUser.name || '')
+            + '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser))
             + '&gred=' + encodeURIComponent(gradeFilter);
           const res = await fetchWithRetry(url, { method: 'GET', redirect: 'follow' }, 2, 1000);
           const data = await res.json();
@@ -3368,7 +3506,8 @@ async function handleCredentialResponse(response) {
       try {
         const url = SCRIPT_URL + '?action=getDashboardStats&t=' + Date.now()
           + '&role=' + encodeURIComponent(currentUser.role || '')
-          + '&userName=' + encodeURIComponent(currentUser.name || '');
+          + '&userName=' + encodeURIComponent(currentUser.name || '')
+          + '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser));
         const res = await fetchWithRetry(url, { method: 'GET', redirect: 'follow' }, 2, 1000);
         const data = await res.json();
         if (data && !data.error && Array.isArray(data.months)) {
@@ -3516,7 +3655,7 @@ async function handleCredentialResponse(response) {
       key = grade ? ('WINDOW:' + grade) : 'WINDOW';
       if (!force && dashboardPeriodData && dashboardPeriodData.key === key) return dashboardPeriodData;
       const windowRows = Array.isArray(cachedData) ? cachedData : [];
-      const actorRows = (currentUser.role === 'PENGESYOR' || currentUser.role === 'PELULUS')
+      const actorRows = (currentUser.role === 'PENGESYOR' || isPelulusViewUser_(currentUser))
         ? windowRows.filter(item => {
             const nameUpper = String(currentUser.name || '').trim().toUpperCase();
             const field = currentUser.role === 'PENGESYOR' ? item.pengesyor : item.pelulus;
@@ -3549,6 +3688,7 @@ async function handleCredentialResponse(response) {
           + '&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)
           + '&role=' + encodeURIComponent(currentUser.role || '')
           + '&userName=' + encodeURIComponent(currentUser.name || '')
+          + '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser))
           + '&slim=1';
         if (grade) url += '&gred=' + encodeURIComponent(grade);
         const res = await fetchWithRetry(url, { method: 'GET', redirect: 'follow' }, 2, 1000);
@@ -3594,7 +3734,8 @@ async function handleCredentialResponse(response) {
     if (adminPeriodData && adminPeriodData.key === key) return adminPeriodData;
     try {
       let url = SCRIPT_URL + '?action=getData&t=' + Date.now()
-        + '&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to);
+        + '&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)
+        + '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser));
       if (gradeFilter) url += '&gred=' + encodeURIComponent(gradeFilter);
       const res = await fetchWithRetry(url, { method: 'GET', redirect: 'follow' }, 2, 1000);
       const data = await res.json();
@@ -3618,9 +3759,9 @@ async function handleCredentialResponse(response) {
       : (Array.isArray(cachedData) ? cachedData : []);
     const grade = currentDashboardGrade();
     const roleFilter = (item) => {
-      if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') return true;
+      if (currentUser.role === 'ADMIN' || isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') return true;
       if (currentUser.role === 'PENGESYOR') return item.pengesyor && item.pengesyor.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
-      if (currentUser.role === 'PELULUS') return item.pelulus && item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
+      if (isPelulusViewUser_(currentUser)) return item.pelulus && item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
       return false;
     };
     // V7.12.0: tapisan gred juga dibuat client-side (mod Harian guna cachedData).
@@ -3638,7 +3779,7 @@ async function handleCredentialResponse(response) {
       reject: currentUser.role === 'PENGESYOR' ? 'TOLAK' : 'TOLAK',
       status: currentUser.role === 'PENGESYOR' ? 'PROSES' : 'PROSES'
     };
-    window.__dashboardCardRole = currentUser.role;
+    window.__dashboardCardRole = isPelulusViewUser_(currentUser) ? 'PELULUS' : currentUser.role;
 
     const userIncData = userData.filter(item => {
       const inc = countIncompleteInRecord(item);
@@ -4114,7 +4255,7 @@ async function handleCredentialResponse(response) {
     if (!detailedTableBody) return;
     const rows = (dashboardPeriodData && dashboardPeriodData.rows) || [];
     const y = dashboardData.currentYear, m = dashboardData.currentMonth, d = dashboardData.currentDay;
-    const dateResolver = currentUser.role === 'PELULUS' ? resolveApprovalDate : resolveRecordDate;
+    const dateResolver = isPelulusViewUser_(currentUser) ? resolveApprovalDate : resolveRecordDate;
     const grade = currentDashboardGrade();
     const dayRows = rows.filter(item => {
       const dt = dateResolver(item);
@@ -4181,7 +4322,7 @@ async function handleCredentialResponse(response) {
     const canvasId = 'chartReasonDist';
     const ctx = document.getElementById(canvasId);
     dashboardReasonChart = safeDestroyChart(dashboardReasonChart, canvasId);
-    if (!ctx || (currentUser.role !== 'PELULUS' && currentUser.role !== 'ADMIN' && currentUser.role !== 'KETUA SEKSYEN')) {
+    if (!ctx || (!isPelulusViewUser_(currentUser) && currentUser.role !== 'ADMIN' && !isKetuaSeksyenRole_(currentUser.role))) {
       if (container) container.style.display = 'none';
       return;
     }
@@ -4267,7 +4408,7 @@ async function handleCredentialResponse(response) {
       reject = agg.tidakSokong || 0;
       card4Value = total - success - reject;
       lblSuccess = 'SOKONG'; lblReject = 'TOLAK'; lblStatus = 'PROSES';
-    } else if (currentUser.role === 'PELULUS') {
+    } else if (isPelulusViewUser_(currentUser)) {
       success = agg.lulus; reject = agg.tolak;
       card4Value = total > 0 ? Math.round((success / total) * 100) + '%' : '0%';
       lblSuccess = 'LULUS'; lblReject = 'GAGAL'; lblStatus = 'PERATUS';
@@ -4308,7 +4449,7 @@ async function handleCredentialResponse(response) {
       updateDetailedTableDaily();
     }
 
-    if (currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN') {
+    if (isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role)) {
       updateRejectionReasonChartFromAgg(agg);
       if (rejectionReasonChartContainer) rejectionReasonChartContainer.style.display = 'block';
       updateReasonStatsFromAgg(agg);
@@ -4364,10 +4505,10 @@ async function handleCredentialResponse(response) {
       if (currentUser.role === 'PENGESYOR') {
         dashboardUserRole.textContent = 'Pengesyor';
         if(dashboardUserSpecificInfo) dashboardUserSpecificInfo.textContent = 'Statistik berdasarkan syor anda (SOKONG/TIDAK DISOKONG)';
-      } else if (currentUser.role === 'PELULUS') {
+      } else if (isPelulusViewUser_(currentUser)) {
         dashboardUserRole.textContent = 'Pelulus';
         if(dashboardUserSpecificInfo) dashboardUserSpecificInfo.textContent = 'Statistik berdasarkan keputusan anda (LULUS/TOLAK)';
-      } else if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN') {
+      } else if (currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role)) {
         dashboardUserRole.textContent = currentUser.role === 'ADMIN' ? 'Admin' : 'Ketua Seksyen';
         if(dashboardUserSpecificInfo) dashboardUserSpecificInfo.textContent = 'Statistik keseluruhan sistem';
       } else if (currentUser.role === 'PENGARAH') {
@@ -4399,7 +4540,7 @@ async function handleCredentialResponse(response) {
     const currentDay = dashboardData.currentDay;
     const period = dashboardData.currentPeriod;
     // V6.9.2: PELULUS dikira ikut hari pemprosesan (tarikh_lulus); role lain ikut tarikh tetap
-    const dateResolver = currentUser.role === 'PELULUS' ? resolveApprovalDate : resolveRecordDate;
+    const dateResolver = isPelulusViewUser_(currentUser) ? resolveApprovalDate : resolveRecordDate;
     
     let filteredData = [];
     
@@ -4431,11 +4572,11 @@ async function handleCredentialResponse(response) {
     console.log("V6.5.2 Data setelah filter:", filteredData.length);
 
     const roleFilter = (item) => {
-      if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+      if (currentUser.role === 'ADMIN' || isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
         return true;
       } else if (currentUser.role === 'PENGESYOR') {
         return item.pengesyor && item.pengesyor.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
-      } else if (currentUser.role === 'PELULUS') {
+      } else if (isPelulusViewUser_(currentUser)) {
         return item.pelulus && item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
       }
       return false;
@@ -4472,7 +4613,7 @@ async function handleCredentialResponse(response) {
       lblSuccess = 'SOKONG';
       lblReject = 'TOLAK';
       lblStatus = 'PROSES';
-    } else if (currentUser.role === 'PELULUS') {
+    } else if (isPelulusViewUser_(currentUser)) {
       success = userSpecificData.filter(d => d.kelulusan && d.kelulusan.includes('LULUS')).length;
       reject = userSpecificData.filter(d => d.kelulusan && (d.kelulusan.includes('TOLAK') || d.kelulusan.includes('SIASAT'))).length;
       let percent = total > 0 ? Math.round((success / total) * 100) : 0;
@@ -4481,7 +4622,7 @@ async function handleCredentialResponse(response) {
       lblSuccess = 'LULUS';
       lblReject = 'GAGAL';
       lblStatus = 'PERATUS';
-    } else if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+    } else if (currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH') {
       success = userSpecificData.filter(d => d.kelulusan && d.kelulusan.includes('LULUS')).length;
       reject = userSpecificData.filter(d => d.kelulusan && (d.kelulusan.includes('TOLAK') || d.kelulusan.includes('SIASAT'))).length;
       card4Value = userSpecificData.filter(d => !d.kelulusan || d.kelulusan === '').length;
@@ -4516,7 +4657,7 @@ async function handleCredentialResponse(response) {
       proses: dCardProses
     };
     window.__dashboardCardLabels = { success: lblSuccess, reject: lblReject, status: lblStatus };
-    window.__dashboardCardRole = currentUser.role;
+    window.__dashboardCardRole = isPelulusViewUser_(currentUser) ? 'PELULUS' : currentUser.role;
     
     // Kira dokumen tidak lengkap untuk pengguna ini
     const userIncData = userSpecificData.filter(item => {
@@ -4536,7 +4677,7 @@ async function handleCredentialResponse(response) {
     updateApplicationTypeChart(userSpecificData);
     updateStatusChart(userSpecificData);
     
-    if (currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN') {
+    if (isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role)) {
       updateRejectionReasonChart(userSpecificData);
       if (rejectionReasonChartContainer) {
         rejectionReasonChartContainer.style.display = 'block';
@@ -4551,7 +4692,7 @@ async function handleCredentialResponse(response) {
        if (typeof updateRecommenderCharts === 'function') {
            updateRecommenderCharts(yearUserData, yearFilteredData);
        }
-    } else if (currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+    } else if (isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH') {
        if (typeof updateApproverCharts === 'function') {
            updateApproverCharts(yearUserData, yearFilteredData);
        }
@@ -4565,7 +4706,7 @@ async function handleCredentialResponse(response) {
       updateApplicationTypeStats(userSpecificData);
     }
     
-    if ((currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN') && typeof updateReasonStats === 'function') {
+    if ((isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role)) && typeof updateReasonStats === 'function') {
       updateReasonStats(userSpecificData);
     }
     
@@ -4641,7 +4782,7 @@ async function handleCredentialResponse(response) {
     
     dashboardReasonChart = safeDestroyChart(dashboardReasonChart, canvasId);
     
-    if (!ctx || (currentUser.role !== 'PELULUS' && currentUser.role !== 'ADMIN' && currentUser.role !== 'KETUA SEKSYEN')) {
+    if (!ctx || (!isPelulusViewUser_(currentUser) && currentUser.role !== 'ADMIN' && !isKetuaSeksyenRole_(currentUser.role))) {
       if (container) container.style.display = 'none';
       return;
     }
@@ -4859,7 +5000,7 @@ async function handleCredentialResponse(response) {
     const month = dashboardData.currentMonth;
     const daysInMonth = new Date(year, month, 0).getDate();
     const buckets = Array.from({ length: daysInMonth }, () => ({ total: 0, good: 0, bad: 0 }));
-    const dateResolver = currentUser.role === 'PELULUS' ? resolveApprovalDate : resolveRecordDate;
+    const dateResolver = isPelulusViewUser_(currentUser) ? resolveApprovalDate : resolveRecordDate;
 
     (Array.isArray(data) ? data : []).forEach(item => {
       const dateToUse = dateResolver(item);
@@ -5247,7 +5388,7 @@ async function handleCredentialResponse(response) {
     } else {
       const daysInMonth = new Date(dashboardData.currentYear, dashboardData.currentMonth, 0).getDate();
       const lastWeek = Math.ceil(daysInMonth / 7);
-      const dateResolver = currentUser.role === 'PELULUS' ? resolveApprovalDate : resolveRecordDate;
+      const dateResolver = isPelulusViewUser_(currentUser) ? resolveApprovalDate : resolveRecordDate;
 
       const weeks = [];
       data.forEach(item => {
@@ -5685,7 +5826,8 @@ async function handleCredentialResponse(response) {
     try {
       // V6.10.0: months=3 (window bulan semasa) + w (windowStart untuk version check)
       const res = await fetchWithRetry(SCRIPT_URL + '?action=getData&t=' + Date.now()
-        + '&months=3&w=' + encodeURIComponent(dataWindowStart || ''), {
+        + '&months=3&w=' + encodeURIComponent(dataWindowStart || '')
+        + '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser)), {
         method: 'GET',
         redirect: 'follow'
       }, 3, 1000);
@@ -6323,8 +6465,8 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       if (el) el.style.display = isFullAdmin ? '' : 'none';
     });
 
-    // V7.12.0: Tapisan gred Admin Dashboard hanya untuk Ketua Seksyen.
-    const isKetuaSeksyen = currentUser && currentUser.role === 'KETUA SEKSYEN';
+    // V7.12.0: Tapisan gred Admin Dashboard hanya untuk Ketua Seksyen (paparan oversight).
+    const isKetuaSeksyen = isKetuaSeksyenOversightUser_(currentUser);
     if (!isKetuaSeksyen) adminGradeFilter = '';
     const adminGrade = currentAdminGrade();
     const adminGradeLabelEl = document.getElementById('adminGradeFilterLabel');
@@ -7279,7 +7421,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     const currentDay = dashboardData.currentDay;
     const period = dashboardData.currentPeriod;
     // V7.10.1: Pelulus pada paparan Harian dikira ikut tarikh_lulus, selaras kad dashboard.
-    const dateResolver = (currentUser.role === 'PELULUS' && period === 'daily') ? resolveApprovalDate : resolveRecordDate;
+    const dateResolver = (isPelulusViewUser_(currentUser) && period === 'daily') ? resolveApprovalDate : resolveRecordDate;
     
     let filteredData = [];
     
@@ -7306,11 +7448,11 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     // V7.12.0: Tapisan gred juga digunakan pada CSV.
     const grade = currentDashboardGrade();
     let userSpecificData = filteredData.filter(item => {
-      if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+      if (currentUser.role === 'ADMIN' || isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
         return true;
       } else if (currentUser.role === 'PENGESYOR') {
         return item.pengesyor && item.pengesyor.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
-      } else if (currentUser.role === 'PELULUS') {
+      } else if (isPelulusViewUser_(currentUser)) {
         return item.pelulus && item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
       }
       return false;
@@ -8552,6 +8694,19 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       if (currentUser && currentUser.email) {
           currentUser.email = String(currentUser.email).toLowerCase().trim();
       }
+      if (currentUser && currentUser.role) {
+          currentUser.role = normalizeRoleForCurrentUser_(currentUser.role);
+      }
+      if (currentUser) {
+          const storedActive = String(currentUser.activeRole || '').toUpperCase().trim();
+          if (isKetuaSeksyenRole_(currentUser.role)) {
+              currentUser.activeRole = (storedActive === 'PELULUS' && userHasCidbAssignment_(currentUser))
+                ? 'PELULUS'
+                : 'KETUA SEKSYEN';
+          } else {
+              currentUser.activeRole = currentUser.role;
+          }
+      }
 
       // V6.13.2: Pulihkan sesi Firebase dengan custom token baru daripada backend.
       // Ini juga menyegarkan custom claims jika role/firebaseCode telah berubah.
@@ -8560,12 +8715,21 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
               .then(function(result) {
                   // Selaraskan role/firebaseCode dengan claims terkini daripada pelayan.
                   if (result.claims) {
-                      if (result.claims.role) currentUser.role = String(result.claims.role).toUpperCase().trim();
+                      if (result.claims.role) currentUser.role = normalizeRoleForCurrentUser_(result.claims.role);
                       if (result.claims.userId) currentUser.userId = String(result.claims.userId).trim();
                       currentUser.firebaseCode = result.claims.firebaseCode || '';
                       if (Array.isArray(result.cidbAkhir)) currentUser.cidbAkhir = result.cidbAkhir;
                       if (result.cidbAlpha && typeof result.cidbAlpha === 'object') currentUser.cidbAlpha = result.cidbAlpha;
                       if (typeof result.cidbConfigured === 'boolean') currentUser.cidbConfigured = result.cidbConfigured;
+                      if (isKetuaSeksyenRole_(currentUser.role)) {
+                          if (String(currentUser.activeRole || '').toUpperCase() === 'PELULUS' && !userHasCidbAssignment_(currentUser)) {
+                              currentUser.activeRole = 'KETUA SEKSYEN';
+                          } else if (String(currentUser.activeRole || '').toUpperCase() !== 'PELULUS') {
+                              currentUser.activeRole = 'KETUA SEKSYEN';
+                          }
+                      } else {
+                          currentUser.activeRole = currentUser.role;
+                      }
                       storageWrapper.set({ 'stb_session': currentUser });
                   }
                   return signInFirebaseWithToken_(result.firebaseToken);
@@ -8575,17 +8739,22 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
                   if (currentUser.role === 'PENGESYOR') {
                       currentUserFirebaseCode = String(currentUser.firebaseCode || '').trim() || null;
                       if (currentUserFirebaseCode) {
-                          return dbFirestore.collection("users").doc(currentUserFirebaseCode).get().then(doc => {
+                          subscribeToBakulFirebase();
+                          dbFirestore.collection("users").doc(currentUserFirebaseCode).get().then(doc => {
                               if (doc.exists) {
                                   firebaseUserRules = doc.data();
-                                  subscribeToBakulFirebase();
                               }
-                          });
+                          }).catch(err => console.error("Gagal baca peraturan Firebase:", err));
+                      } else {
+                          showBakulPlaceholder_('Kod Firebase belum ditetapkan. Sila hubungi Pentadbir.');
                       }
                   }
               })
               .catch(function(err) {
                   console.error("Gagal memulihkan sesi Firebase:", err);
+                  if (currentUser && currentUser.role === 'PENGESYOR') {
+                      showBakulPlaceholder_('Firebase tidak tersedia. Bakul tidak dapat dimuatkan.');
+                  }
               });
       }
       setupUserUI();
@@ -8770,7 +8939,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     const buttonGroup = document.getElementById('pelulus_button_group');
     if (!buttonGroup) return;
 
-    const pelulusList = usersList.filter(user => user.role === 'PELULUS');
+    const pelulusList = usersList.filter(user => isApproverCandidate_(user));
     const hiddenPhone = document.getElementById('db_pelulus_whatsapp');
     const hiddenName = document.getElementById('db_pelulus_name');
 
@@ -8919,15 +9088,14 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
   function isHistoryVisibleToUser_(item, user) {
     if (!user || !item) return false;
     const role = String(user.role || '').toUpperCase();
-    if ((role === 'PENGESYOR' || role === 'PELULUS') && userUsesCidbAssignment_(user)) {
-      return recordMatchesUserCidb_(item, user);
-    }
-    if (role === 'PENGESYOR') {
-      return !!(item.pengesyor && String(item.pengesyor).trim().toUpperCase() === String(user.name || '').trim().toUpperCase());
-    }
-    if (role === 'PELULUS') {
+    if (role === 'PENGESYOR' || role === 'PELULUS') {
+      if (userUsesCidbAssignment_(user)) return recordMatchesUserCidb_(item, user);
+      if (role === 'PENGESYOR') {
+        return !!(item.pengesyor && String(item.pengesyor).trim().toUpperCase() === String(user.name || '').trim().toUpperCase());
+      }
       return !!(item.pelulus && String(item.pelulus).trim().toUpperCase() === String(user.name || '').trim().toUpperCase());
     }
+    if (isKetuaSeksyenApprover_(user)) return recordMatchesUserCidb_(item, user);
     return true;
   }
 
@@ -8952,33 +9120,19 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       const firstLetter = getCidbFirstLetter_(syarikatEl ? syarikatEl.value : '');
 
       let targetName = '';
-      const pelulusUsers = (usersList || []).filter(u => u && u.role === 'PELULUS');
-      const configuredPelulus = pelulusUsers.filter(u => userUsesCidbAssignment_(u));
-
-      if (configuredPelulus.length > 0) {
-        const matches = configuredPelulus.filter(u => matchesCidbAssignment_(u, lastDigit, firstLetter));
-        if (matches.length > 1) {
-          setAutoSelectStatus(`Auto-pilih: ${matches.length} pelulus sepadan dengan tugasan CIDB ini — pilih manual`, true);
-          return;
-        }
-        if (matches.length === 0) {
-          setAutoSelectStatus(`Auto-pilih: tiada pelulus ditugaskan untuk CIDB akhir ${lastDigit}${firstLetter ? ', huruf ' + firstLetter : ''} — pilih manual`, true);
-          return;
-        }
-        targetName = matches[0].name || '';
-      } else {
-        // Fallback nama lama untuk pelulus yang belum mempunyai tugasan CIDB.
-        if (['4', '5', '6'].includes(lastDigit)) {
-          targetName = 'ROZAAN';
-        } else if (['0', '1', '2'].includes(lastDigit)) {
-          targetName = 'NOORAIN';
-        } else if (['3', '7'].includes(lastDigit)) {
-          targetName = 'NORHAFIDAH';
-        } else if (lastDigit === '8' || lastDigit === '9') {
-          if (/^[A-M]$/.test(firstLetter)) targetName = 'NOORAIN';
-          else if (/^[N-Z]$/.test(firstLetter)) targetName = 'NORHAFIDAH';
-        }
+      // V7.13.3: Hanya tugasan CIDB dalam Users digunakan (Pelulus atau Ketua Seksyen
+      // yang diberi tugasan). Tiada fallback nama hardcoded lagi.
+      const approverUsers = (usersList || []).filter(u => isApproverCandidate_(u));
+      const matches = approverUsers.filter(u => matchesCidbAssignment_(u, lastDigit, firstLetter));
+      if (matches.length > 1) {
+        setAutoSelectStatus(`Auto-pilih: ${matches.length} pegawai sepadan dengan tugasan CIDB ini — pilih manual`, true);
+        return;
       }
+      if (matches.length === 0) {
+        setAutoSelectStatus(`Auto-pilih: tiada Pelulus/Ketua Seksyen ditugaskan untuk CIDB akhir ${lastDigit}${firstLetter ? ', huruf ' + firstLetter : ''} — pilih manual`, true);
+        return;
+      }
+      targetName = matches[0].name || '';
       if (!targetName) {
         setAutoSelectStatus(`Auto-pilih: tiada padanan (digit akhir ${lastDigit}, huruf awal '${firstLetter || '-'}') — pilih manual`, true);
         return;
@@ -8996,7 +9150,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         return nameMatches(label);
       });
 
-      const pelulus = (usersList || []).find(u => u.role === 'PELULUS' && nameMatches(u.name));
+      const pelulus = (usersList || []).find(u => isApproverCandidate_(u) && nameMatches(u.name));
       console.log('Auto-select pelulus -> target:', targetName, '| butang dijumpai:', !!btn, '| pelulus dijumpai:', !!pelulus, '| CIDB:', cidb, '| Syarikat:', syarikatEl ? syarikatEl.value : '');
       if (btn) {
         btn.click();
@@ -10021,7 +10175,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     
     // KOD KEMASKINI: Pastikan data Pelulus HANYA dipanggil jika borang sudah diluluskan/dipreviu 
     // (Elakkan 'ghosting' data pada borang draf Pengesyor di tab Borang Semakan)
-    const isBolehCetakPelulus = currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH' || currentUser.role === 'PENGESYOR';
+    const isBolehCetakPelulus = isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH' || currentUser.role === 'PENGESYOR';
     let namaPelulus = '';
     let keputusanPelulus = '';
     
@@ -10221,7 +10375,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
 
     laporanHarianPendingData = data;
-    const roleLabel = currentUser?.role === 'PELULUS' ? 'Pelulus' : currentUser?.role === 'PENGESYOR' ? 'Pengesyor' : (currentUser?.role || '');
+    const roleLabel = isPelulusViewUser_(currentUser) ? 'Pelulus' : currentUser?.role === 'PENGESYOR' ? 'Pengesyor' : isKetuaSeksyenRole_(currentUser?.role) ? 'Ketua Seksyen' : (currentUser?.role || '');
     const setValue = (id, value) => {
       const el = document.getElementById(id);
       if (el) el.value = value ?? '';
@@ -10292,7 +10446,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     // V7.10.1: Pelulus ikut tarikh_lulus; pengesyor/admin ikut tarikh syor
     // (rekod belum syor fallback ke tarikh masuk sheet).
     const availableData = Array.isArray(cachedData) ? cachedData : [];
-    const dailyDateResolver = currentUser.role === 'PELULUS' ? resolveApprovalDate : resolveRecordDate;
+    const dailyDateResolver = isPelulusViewUser_(currentUser) ? resolveApprovalDate : resolveRecordDate;
     const dailyRecords = availableData.filter(item => {
       let dateToUse = dailyDateResolver(item);
       if (!dateToUse || isNaN(dateToUse)) return false;
@@ -10307,7 +10461,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       userRecords = dailyRecords.filter(item =>
         item.pengesyor && item.pengesyor.trim().toUpperCase() === currentUser.name.trim().toUpperCase()
       );
-    } else if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+    } else if (currentUser.role === 'ADMIN' || isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
       userRecords = dailyRecords;
     } else {
       userRecords = dailyRecords.filter(item =>
@@ -10811,8 +10965,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     if (role === 'PENGESYOR' && item.pengesyor && currentUser.name) {
       return item.pengesyor.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
     }
-    if (role === 'PELULUS' && item.pelulus && currentUser.name) {
-      return item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase();
+    if ((isPelulusViewUser_(currentUser) || isKetuaSeksyenRole_(currentUser.role)) && item.pelulus && currentUser.name) {
+      if (item.pelulus.trim().toUpperCase() === currentUser.name.trim().toUpperCase()) return true;
+      if (userUsesCidbAssignment_(currentUser) && recordMatchesUserCidb_(item, currentUser)) return true;
     }
     return false;
   }
@@ -14822,13 +14977,13 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     if (!activeTab) {
       if (currentUser.role === 'PENGESYOR') {
         activeTab = 'dashboard';
-      } else if (currentUser.role === 'PELULUS') {
+      } else if (isPelulusViewUser_(currentUser)) {
         activeTab = 'dashboard';
       } else if (currentUser.role === 'ADMIN') {
         activeTab = 'dashboard';
       } else if (currentUser.role === 'PENGARAH') {
         activeTab = 'admin-dashboard';
-      } else if (currentUser.role === 'KETUA SEKSYEN') {
+      } else if (isKetuaSeksyenRole_(currentUser.role)) {
         activeTab = 'admin-dashboard';
       }
     }
@@ -14857,7 +15012,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
       switchTab(activeTab);
 
-    } else if (currentUser.role === 'PELULUS') {
+    } else if (isPelulusViewUser_(currentUser)) {
       tabsContainer.innerHTML = `
         <button class="tab-btn" data-target="dashboard"><span class="tab-icon"><i class="fa-solid fa-chart-column"></i></span><span class="tab-text">Dashboard</span></button>
         <button class="tab-btn" data-target="inbox"><span class="tab-icon"><i class="fa-solid fa-inbox"></i></span><span class="tab-text">1. Inbox</span></button>
@@ -14905,7 +15060,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       
       switchTab(activeTab);
       
-    } else if (currentUser.role === 'PENGARAH' || currentUser.role === 'KETUA SEKSYEN') {
+    } else if (currentUser.role === 'PENGARAH' || isKetuaSeksyenOversightUser_(currentUser)) {
       tabsContainer.innerHTML = `
         <button class="tab-btn" data-target="admin-dashboard"><span class="tab-icon"><i class="fa-solid fa-crown"></i></span><span class="tab-text">Admin Dashboard</span></button>
         <button class="tab-btn" data-target="inbox"><span class="tab-icon"><i class="fa-solid fa-inbox"></i></span><span class="tab-text">Belum Syor</span></button>
@@ -15099,7 +15254,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
       
       let isReadOnly = true;
-      if (currentUser.role === 'PELULUS' && !pelulusActiveItem.tarikh_lulus) {
+      if (isPelulusViewUser_(currentUser) && !pelulusActiveItem.tarikh_lulus) {
         isReadOnly = false; 
       }
       renderPelulusView(isReadOnly);
@@ -15233,7 +15388,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     // =========================================================
     // TAMAT KOD BARU
     // =========================================================
-    else if (currentUser.role === 'PENGESYOR' || currentUser.role === 'ADMIN' || currentUser.role === 'PENGARAH' || currentUser.role === 'KETUA SEKSYEN') {
+    else if (currentUser.role === 'PENGESYOR' || currentUser.role === 'ADMIN' || currentUser.role === 'PENGARAH' || isKetuaSeksyenOversightUser_(currentUser)) {
       if (tabName === 'stb' && (currentUser.role === 'PENGESYOR' || currentUser.role === 'ADMIN')) {
         const tabChecker = document.getElementById('tab-checker');
         if (tabChecker) {
@@ -15300,8 +15455,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           submittedFiltersContainer.style.display = 'flex';
         }
         
-        // For KETUA SEKSYEN/PENGARAH, show pelulus filter for Telah Syor
-        if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+        // For KETUA SEKSYEN (oversight)/PENGARAH, show pelulus filter for Telah Syor
+        if (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
           if (pelulusFilterSection) {
             pelulusFilterSection.style.display = 'flex';
             updatePelulusFilter();
@@ -15317,7 +15472,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             tabList.classList.add('active');
         }
         
-        if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+        if (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
           if (filterSection) {
             filterSection.style.display = 'flex';
             updatePengesyorFilter();
@@ -15328,7 +15483,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           if (submittedFiltersContainer) {
             submittedFiltersContainer.style.display = 'none';
           }
-        } else if (currentUser.role !== 'PELULUS' && filterSection) {
+        } else if (!isPelulusViewUser_(currentUser) && filterSection) {
             filterSection.style.display = 'flex';
             updatePengesyorFilter();
         }
@@ -15349,8 +15504,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           pelulusFilterSection.style.display = 'flex';
           updatePelulusFilter();
         }
-        // For KETUA SEKSYEN/PENGARAH, also show pengesyor filter in Sejarah
-        if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+        // For KETUA SEKSYEN (oversight)/PENGARAH, also show pengesyor filter in Sejarah
+        if (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
           if (filterSection) {
             filterSection.style.display = 'flex';
             updatePengesyorFilter();
@@ -15360,7 +15515,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         fetchAndRenderList('history');
       }
     } 
-    else if (currentUser.role === 'PELULUS') {
+    else if (isPelulusViewUser_(currentUser)) {
       if (tabName === 'inbox') {
         const tabList = document.getElementById('tab-list');
         if (tabList) {
@@ -15894,7 +16049,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     btnViewBack.addEventListener('click', () => {
       if (currentUser.role === 'PENGESYOR') {
         switchTab('submitted');
-      } else if (currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+      } else if (currentUser.role === 'ADMIN' || isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
         switchTab('inbox');
       } else {
         if (pelulusActiveItem && pelulusActiveItem.tarikh_lulus) {
@@ -16368,7 +16523,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     if (listType === 'history') return true;
     if (listType === 'submitted') {
       const r = currentUser && currentUser.role;
-      return r === 'PENGESYOR' || r === 'PELULUS';
+      return r === 'PENGESYOR' || isPelulusViewUser_(currentUser);
     }
     return false;
   }
@@ -16404,7 +16559,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       'Muat turun data'
     );
 
-    const isInboxPelulus = listType === 'inbox' && currentUser && currentUser.role === 'PELULUS';
+    const isInboxPelulus = listType === 'inbox' && currentUser && isPelulusViewUser_(currentUser);
 
     if (!isInboxPelulus && cachedData.length > 0) {
       renderFilteredList(listType);
@@ -16424,6 +16579,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       url = SCRIPT_URL + '?action=getData&t=' + Date.now() + versionParam
         + '&months=3&w=' + encodeURIComponent(dataWindowStart || '');
     }
+    url += '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser));
 
     return fetchWithRetry(url, {
       method: 'GET',
@@ -16507,7 +16663,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         
         updateDynamicYears(newData);
         
-        if (currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+        if (isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH') {
           updatePengesyorFilter();
         }
         
@@ -16527,7 +16683,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       .catch(err => {
         console.error("V6.5.2 Fetch list error:", err);
         if (cachedData.length > 0) {
-          if (currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+          if (isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH') {
             updatePengesyorFilter();
           }
           
@@ -16610,7 +16766,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           // Fasa 2A: Telah Syor juga ikut tugasan CIDB semasa (fallback nama).
           return isHistoryVisibleToUser_(i, currentUser);
         });
-      } else if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+      } else if (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
         // Telah disyor, ada pelulus assigned, tetapi belum diluluskan
         filtered = cachedData.filter(i => i.tarikh_syor && String(i.tarikh_syor).trim() !== ''
           && i.pelulus && String(i.pelulus).trim() !== ''
@@ -16621,18 +16777,20 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
      else if (type === 'inbox') {
        	// Filter logic for inbox
-      if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+      if (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
         filtered = cachedData.filter(i => !i.tarikh_syor);
-      } else if (currentUser.role === 'PELULUS') {
-        // V6.6.0: Pelulus hanya nampak permohonan yang diassign kepadanya
+      } else if (isPelulusViewUser_(currentUser)) {
+        // V6.6.0: Pelulus/approver hanya nampak permohonan yang diassign kepadanya
         // SIASAT: SAHKAN_KE_SPI + DALAM QUEUE kekal untuk tab "Selesai Semakan Siasat" (boleh Undo)
         filtered = cachedData.filter(i => {
           if (!i.tarikh_syor || String(i.tarikh_syor).trim() === '') return false;
           const isSiasat = (i.syor_status || '').toUpperCase() === 'SIASAT';
-          // Fasa 2A: SIASAT ikut tugasan CIDB semasa; rekod lain ikut nama pelulus.
-          let assignedToMe = !!(i.pelulus && String(i.pelulus).trim().toUpperCase() === user);
-          if (isSiasat && userUsesCidbAssignment_(currentUser)) {
+          // Pelulus/Ketua approver ikut tugasan CIDB semasa; fallback nama untuk legacy.
+          let assignedToMe;
+          if (userUsesCidbAssignment_(currentUser)) {
             assignedToMe = recordMatchesUserCidb_(i, currentUser);
+          } else {
+            assignedToMe = !!(i.pelulus && String(i.pelulus).trim().toUpperCase() === user);
           }
           if (!assignedToMe) return false;
           if (i.tarikh_lulus && String(i.tarikh_lulus).trim() !== '') return false;
@@ -16651,7 +16809,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         filtered = cachedData.filter(i => i.tarikh_syor && (!i.tarikh_lulus || i.tarikh_lulus === ''));
       }
     } else if (type === 'history') {
-      if (currentUser.role === 'PELULUS' || currentUser.role === 'PENGESYOR') {
+      if (isPelulusViewUser_(currentUser) || currentUser.role === 'PENGESYOR') {
         // Fasa 2A: sejarah ikut tugasan CIDB semasa (fallback nama jika tiada tugasan).
         filtered = cachedData.filter(i => i.tarikh_lulus && String(i.tarikh_lulus).trim() !== ''
           && isHistoryVisibleToUser_(i, currentUser));
@@ -16685,7 +16843,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       updateSubmittedBadges(filtered);
     }
     
-    if (type === 'drafts' || (type === 'inbox' && currentUser.role !== 'PELULUS')) {
+    if (type === 'drafts' || (type === 'inbox' && !isPelulusViewUser_(currentUser))) {
       const countAll = filtered.length;
       const countBaru = filtered.filter(item => item.jenis === 'BARU').length;
       const countPembaharuan = filtered.filter(item => item.jenis === 'PEMBAHARUAN').length;
@@ -16788,7 +16946,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
     }
     
-    if (!isSearching && (type === 'inbox') && (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH')) {
+    if (!isSearching && (type === 'inbox') && (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH')) {
       if (currentDraftFilter !== 'ALL' && currentDraftFilter !== 'SEMAKAN_PELULUS') {
         if (currentDraftFilter === 'SPI') {
           filtered = filtered.filter(item => item.date_submit && item.date_submit.trim() !== '');
@@ -16813,14 +16971,14 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
     }
 
-    if ((type === 'inbox' || type === 'submitted' || type === 'history') && (currentUser.role === 'PELULUS' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH')) {
+    if ((type === 'inbox' || type === 'submitted' || type === 'history') && (isPelulusViewUser_(currentUser) || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH')) {
       storageWrapper.get(['stb_filter_pengesyor', 'stb_filter_pelulus']).then(result => {
         if (!isSearching) {
-          if (type === 'inbox' && result.stb_filter_pengesyor) {
+          if (type === 'inbox' && result.stb_filter_pengesyor && !isPelulusViewUser_(currentUser)) {
             filtered = filtered.filter(item => item.pengesyor && item.pengesyor.toUpperCase() === result.stb_filter_pengesyor.toUpperCase());
           }
           if (type === 'submitted') {
-            if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+            if (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
               if (result.stb_filter_pelulus) {
                 filtered = filtered.filter(item => item.pelulus && item.pelulus.toUpperCase() === result.stb_filter_pelulus.toUpperCase());
               }
@@ -17073,12 +17231,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const list = document.getElementById(listId);
     if (!list) return;
 
-    if (type === 'inbox' && currentUser.role === 'PELULUS' && listTitle) {
+    if (type === 'inbox' && isPelulusViewUser_(currentUser) && listTitle) {
       listTitle.innerHTML = `<i class="fa-solid fa-inbox fa-ico"></i>Inbox Pelulus (${filtered.length})`;
     }
 
     // === PELULUS INBOX 3 BAHAGIAN: Biasa vs Siasat vs Selesai Semakan Siasat (butang kiri-kanan dengan badge) ===
-    if (type === 'inbox' && currentUser && currentUser.role === 'PELULUS') {
+    if (type === 'inbox' && currentUser && isPelulusViewUser_(currentUser)) {
       const getSiasatStage = (it) => { try { const pj = it.borang_json ? JSON.parse(it.borang_json) : {}; return pj.siasat_workflow ? (pj.siasat_workflow.stage || '') : ''; } catch(e) { return ''; } };
       const biasaList = filtered.filter(i => (i.syor_status || '').toUpperCase() !== 'SIASAT');
       const selesaiList = filtered.filter(i => (i.syor_status || '').toUpperCase() === 'SIASAT'
@@ -17333,7 +17491,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         div.classList.add('blue-bg');
       } else if (item.status_hantar_spi === 'TELAH DIHANTAR' && currentUser && currentUser.role === 'PENGESYOR') {
         div.classList.add('blue-bg');
-      } else if (item.date_submit && type === 'drafts' && currentUser && currentUser.role !== 'PELULUS') {
+      } else if (item.date_submit && type === 'drafts' && currentUser && !isPelulusViewUser_(currentUser)) {
         // legacy biru untuk drafts dengan date, tapi bukan untuk pelulus
         div.classList.add('blue-bg');
       }
@@ -17419,7 +17577,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
       } else if (type === 'inbox') {
         const btn = document.createElement('button');
-        if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
+        if (isKetuaSeksyenOversightUser_(currentUser) || currentUser.role === 'PENGARAH') {
           btn.className = 'btn-sm btn-view-pending';
           btn.innerText = 'Lihat';
           btn.onclick = function() { viewRecordOnly(item); };
@@ -17584,7 +17742,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             btnContainer.appendChild(btnPrint);
         }
 
-        if (currentUser.role === 'PELULUS' && !item.archived) {
+        if (isPelulusViewUser_(currentUser) && !item.archived) {
           const btnUndo = document.createElement('button');
           btnUndo.className = 'btn-sm';
           btnUndo.innerText = 'Undo';
@@ -17640,7 +17798,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       } catch(e) {}
 
       let extraInfo = '';
-      if ((currentUser.role === 'PELULUS' || currentUser.role === 'ADMIN' || currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') && (type === 'inbox' || type === 'history')) {
+      if ((isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH') && (type === 'inbox' || type === 'history')) {
         extraInfo = `<div style="font-size:0.75rem; color:#555; margin-top:2px;">Pengesyor: ${item.pengesyor || '-'}</div>`;
       }
       
@@ -22313,9 +22471,23 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       });
   }
 
+  // Papar mesej status Bakul (elak teks "Memuatkan bakul..." tersangkut).
+  function showBakulPlaceholder_(message) {
+      const tbody = document.getElementById('bakulTableBody');
+      if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#94a3b8; font-style:italic;">${escapeHtml(message || 'Bakul tidak tersedia.')}</td></tr>`;
+      }
+      const badge = document.getElementById('bakulCountBadge');
+      if (badge) badge.innerText = '0';
+  }
+
   // FUNGSI BAKUL & FIREBASE LISTENER
   function subscribeToBakulFirebase() {
-      if (bakulUnsubscribe) bakulUnsubscribe();
+      if (bakulUnsubscribe) { bakulUnsubscribe(); bakulUnsubscribe = null; }
+      if (!dbFirestore || !currentUserFirebaseCode) {
+          showBakulPlaceholder_('Firebase atau kod Firebase tidak tersedia. Bakul tidak dapat dimuatkan.');
+          return;
+      }
       
       bakulUnsubscribe = dbFirestore.collection("applications")
           .where("processedBy", "==", currentUserFirebaseCode)
@@ -22471,6 +22643,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               }
           }, (err) => {
               console.error("Bakul Firestore listener error:", err);
+              showBakulPlaceholder_('Gagal memuatkan Bakul. Sila semak sambungan Firebase atau kod Firebase anda.');
           });
   }
 
@@ -23841,7 +24014,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       btnTutupYoutube.addEventListener('click', () => {
           let tabUtama = window.tabSebelumYoutube;
           if (!tabUtama) {
-              tabUtama = ['ADMIN', 'PENGARAH', 'KETUA SEKSYEN'].includes(currentUser.role) ? 'admin-dashboard' : 'dashboard';
+              tabUtama = (currentUser.role === 'ADMIN' || currentUser.role === 'PENGARAH' || isKetuaSeksyenOversightUser_(currentUser)) ? 'admin-dashboard' : 'dashboard';
           }
           switchTab(tabUtama);
       });
@@ -24664,7 +24837,7 @@ if (btnRefreshData) {
     // Force fetch with refresh action
     try {
       simulateLoadingWithSteps(['Menghubungi pelayan...', 'Muat turun data terkini...', 'Selesai!'], 'Refresh Data');
-      await fetchWithRetry(SCRIPT_URL + '?action=refreshData&role=' + currentUser.role + '&userName=' + encodeURIComponent(currentUser.name) + '&t=' + Date.now(), { method: 'GET' }, 3, 1000);
+      await fetchWithRetry(SCRIPT_URL + '?action=refreshData&role=' + encodeURIComponent(currentUser.role) + '&userName=' + encodeURIComponent(currentUser.name) + '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser)) + '&t=' + Date.now(), { method: 'GET' }, 3, 1000);
       // Refetch the data
       await fetchAndRenderList(activeListType || 'drafts');
       hideLoading();
@@ -25057,10 +25230,12 @@ function buildInboxItems() {
   };
   const isSiasat = (it) => (it.syor_status || '').toString().toUpperCase() === 'SIASAT';
 
-  if (role === 'PELULUS') {
+  if (isPelulusViewUser_(currentUser) || role === 'PELULUS') {
     cachedData.forEach(item => {
       if (!item.syarikat || !item.tarikh_syor) return;
-      if ((item.pelulus || '').toString().toUpperCase().trim() !== me) return;
+      if (userUsesCidbAssignment_(currentUser)) {
+        if (!recordMatchesUserCidb_(item, currentUser)) return;
+      } else if ((item.pelulus || '').toString().toUpperCase().trim() !== me) return;
       if (item.tarikh_lulus && item.tarikh_lulus.toString().trim() !== '') return;
       pushSpkkReminderIfDue(item, 'PELULUS');
       const stage = inboxStageOf(item);
@@ -25557,7 +25732,7 @@ function closeInboxPanel() {
 async function refreshInboxBell() {
   const btn = ensureInboxBell();
   if (!btn) return;
-  if (!currentUser || !['PENGESYOR', 'PELULUS', 'PKA'].includes(currentUser.role)) {
+  if (!currentUser || (!['PENGESYOR', 'PELULUS', 'PKA'].includes(currentUser.role) && !isPelulusViewUser_(currentUser))) {
     btn.style.display = 'none';
     closeInboxPanel();
     try { hideInboxFloatToast(); } catch (e) {}
@@ -25816,7 +25991,7 @@ async function inboxJumpIdx(idx) {
   try {
     if (it.cat === 'spkk-reminder') {
       const stage = inboxWorkflowStage(item);
-      if (currentUser && currentUser.role === 'PELULUS' && stage === 'PELULUS') {
+      if (currentUser && isPelulusViewUser_(currentUser) && stage === 'PELULUS') {
         const isSiasatRec = (item.syor_status || '').toString().toUpperCase() === 'SIASAT';
         if (isSiasatRec && typeof loadSiasatToPelulus === 'function') loadSiasatToPelulus(item);
         else loadRecordToPelulus(item);
@@ -25876,7 +26051,7 @@ function startTabAutoRefresh() {
   let lastDashboardRefresh = Date.now();
   
   tabAutoRefreshInterval = setInterval(async () => {
-    if (!currentUser || (currentUser.role !== 'PELULUS' && currentUser.role !== 'PENGESYOR')) return;
+    if (!currentUser || (!isPelulusViewUser_(currentUser) && currentUser.role !== 'PENGESYOR')) return;
     // V6.10.0: Jangan refresh latar belakang semasa mod sejarah - elak ganti data bulan lama
     if (dataMode === 'history') return;
     const activeBtn = document.querySelector('.tab-btn.active');
@@ -25913,7 +26088,8 @@ function startTabAutoRefresh() {
         ? `&v=${encodeURIComponent(dataCacheVersion)}` : '';
       const response = await fetchWithRetry(
         SCRIPT_URL + '?action=getData&t=' + Date.now() + versionParam
-          + '&months=3&w=' + encodeURIComponent(dataWindowStart || ''),
+          + '&months=3&w=' + encodeURIComponent(dataWindowStart || '')
+          + '&activeRole=' + encodeURIComponent(getActiveRoleForRequest_(currentUser)),
         { method: 'GET', redirect: 'follow' }, 3, 1000
       );
       if (!response.ok) return;
@@ -25957,7 +26133,7 @@ function startTabAutoRefresh() {
         });
 
         updateDynamicYears(newData);
-        if (['PELULUS', 'ADMIN', 'KETUA SEKSYEN', 'PENGARAH'].includes(currentUser.role)) {
+        if (isPelulusViewUser_(currentUser) || currentUser.role === 'ADMIN' || isKetuaSeksyenRole_(currentUser.role) || currentUser.role === 'PENGARAH') {
           updatePengesyorFilter();
         }
 
@@ -26005,6 +26181,7 @@ function renderUsersTable(users) {
       u.role === 'ADMIN' ? '#7c3aed' :
       u.role === 'PENGESYOR' ? '#2563eb' :
       u.role === 'PELULUS' ? '#059669' :
+      isKetuaSeksyenRole_(u.role) ? '#0891b2' :
       u.role === 'PENGARAH' ? '#d97706' : '#64748b';
     const cidbDigits = Array.isArray(u.cidbAkhir) ? u.cidbAkhir : [];
     const cidbAlpha = u.cidbAlpha || {};
@@ -26059,7 +26236,7 @@ function showUserModal(user) {
   if (userIdField) userIdField.value = user ? (user.userId || '') : '';
   document.getElementById('userFormEmail').value = user ? user.email : '';
   document.getElementById('userFormEmail').readOnly = !!user;
-  document.getElementById('userFormRole').value = user ? user.role : 'PENGESYOR';
+  document.getElementById('userFormRole').value = user ? normalizeRoleSelectValue_(user.role) : 'PENGESYOR';
   document.getElementById('userFormColor').value = user ? (user.color || '#2563eb') : '#2563eb';
   document.getElementById('userFormPhone').value = user ? (user.phone || '') : '';
   document.getElementById('userFormSignUrl').value = user ? (user.signUrl || '') : '';
@@ -26101,7 +26278,7 @@ function toggleFirebaseFields() {
   }
   const cidbGroup = document.getElementById('userFormCidbGroup');
   if (cidbGroup) {
-    cidbGroup.style.display = (role === 'PENGESYOR' || role === 'PELULUS') ? 'block' : 'none';
+    cidbGroup.style.display = isCidbAssignmentRoleUi_(role) ? 'block' : 'none';
   }
 }
 
@@ -26118,7 +26295,7 @@ async function saveUser() {
   if (!name) return CustomAppModal.alert('Nama pengguna diperlukan.', 'Ralat', 'error');
   if (!email) return CustomAppModal.alert('Email pengguna diperlukan.', 'Ralat', 'error');
 
-  const isCidbRole = role === 'PENGESYOR' || role === 'PELULUS';
+  const isCidbRole = isCidbAssignmentRoleUi_(role);
   const cidbAssignment = readCidbAssignmentFromForm_();
   if (isCidbRole && cidbAssignment.invalidDigits.length > 0) {
     return CustomAppModal.alert(

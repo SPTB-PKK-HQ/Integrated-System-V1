@@ -709,6 +709,59 @@ function normalizeRoleKey(role) {
   return String(role || '').toUpperCase().trim().replace(/[\s_-]+/g, '');
 }
 
+function isKetuaSeksyenRole_(role) {
+  return normalizeRoleKey(role) === normalizeRoleKey(ROLE_KETUA_SEKSYEN);
+}
+
+function isPelulusRole_(role) {
+  return normalizeRoleKey(role) === normalizeRoleKey(ROLE_PELULUS);
+}
+
+function isCidbAssignmentRole_(role) {
+  const key = normalizeRoleKey(role);
+  return key === normalizeRoleKey(ROLE_PENGESYOR) ||
+    key === normalizeRoleKey(ROLE_PELULUS) ||
+    key === normalizeRoleKey(ROLE_KETUA_SEKSYEN);
+}
+
+// V7.13.3: KETUA SEKSYEN yang mempunyai tugasan CIDB berfungsi sebagai approver
+// (sama seperti PELULUS). Tanpa tugasan CIDB, dia kekal paparan oversight sedia ada.
+function isApproverProfile_(profile) {
+  if (!profile) return false;
+  if (isPelulusRole_(profile.role)) return true;
+  if (isKetuaSeksyenRole_(profile.role)) return userHasCidbAssignment_(profile);
+  return false;
+}
+
+function isApproverActionAllowed_(profile) {
+  if (!profile) return false;
+  if (normalizeRoleKey(profile.role) === normalizeRoleKey(ROLE_ADMIN)) return true;
+  return isApproverProfile_(profile);
+}
+
+function isKetuaSeksyenWithoutCidb_(profile) {
+  return !!(profile && isKetuaSeksyenRole_(profile.role) && !userHasCidbAssignment_(profile));
+}
+
+// Pilihan peranan sesi KETUA SEKSYEN (dipilih semasa log masuk):
+// 'PELULUS' dibenarkan hanya jika mempunyai tugasan CIDB.
+function resolveEffectiveRole_(profile, requestedActiveRole) {
+  if (!profile) return '';
+  const requested = normalizeRoleKey(requestedActiveRole);
+  if (isKetuaSeksyenRole_(profile.role) &&
+      requested === normalizeRoleKey(ROLE_PELULUS) &&
+      userHasCidbAssignment_(profile)) {
+    return ROLE_PELULUS;
+  }
+  return profile.role;
+}
+
+function ketuaCidbAccessError_(accessCheck) {
+  if (!isKetuaSeksyenWithoutCidb_(accessCheck && accessCheck.userProfile)) return null;
+  const msg = 'Akses Ditolak: KETUA SEKSYEN perlu mempunyai tugasan CIDB untuk tindakan kelulusan ini.';
+  return createJSONOutput({ status: 'error', success: false, message: msg, error: msg });
+}
+
 /**
  * Fungsi verifyUserAccess: Middleware pengesahan akses pengguna
  * Menyemak sama ada pengguna mempunyai role yang dibenarkan
@@ -1635,7 +1688,8 @@ function doGet(e) {
     const claimedRole = params.role || "";
     const claimedUserName = params.userName || "";
     // Role/nama untuk penapisan data hanya dari profil server, bukan dari client.
-    const effectiveRole = gate.user ? gate.user.role : claimedRole;
+    // activeRole hanya memilih paparan sesi untuk KETUA SEKSYEN yang ber-CIDB.
+    const effectiveRole = gate.user ? resolveEffectiveRole_(gate.user, params.activeRole || '') : claimedRole;
     const effectiveUserName = gate.user ? gate.user.name : claimedUserName;
 
     if (action === "getFirebaseToken") {
@@ -1735,7 +1789,7 @@ function doGet(e) {
     } else if (action === "getDashboardStats") {
       // V6.10.0: Agregat kecil untuk dashboard (12 bulan, <50KB, cache ScriptCache)
       // V7.12.0: gred optional untuk tapisan semua kad/carta/jadual.
-      result = getDashboardStats(effectiveRole, effectiveUserName, params.gred || '');
+      result = getDashboardStats(effectiveRole, effectiveUserName, params.gred || '', gate.user);
     } else {
       result = getApplicationsData(effectiveRole, effectiveUserName, clientVersion, false,
         params.w || '', DEFAULT_MONTHS_WINDOW, '', '', false, '', gate.user);
@@ -1898,10 +1952,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ success: false, error: "Email diperlukan." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_PKA]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_KETUA_SEKSYEN, ROLE_PKA]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ success: false, error: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       return handleUploadDriveFile(data);
     }
 
@@ -1911,10 +1967,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ success: false, error: "Email diperlukan." });
       }
-      const accessCheckChunk = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_PKA]);
+      const accessCheckChunk = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_KETUA_SEKSYEN, ROLE_PKA]);
       if (!accessCheckChunk.isAuthorized) {
         return createJSONOutput({ success: false, error: accessCheckChunk.error });
       }
+      const ketuaErrChunk = ketuaCidbAccessError_(accessCheckChunk);
+      if (ketuaErrChunk) return ketuaErrChunk;
       if (data.action === 'uploadDriveFileChunk') return handleUploadDriveFileChunk(data);
       return handleFinalizeDriveUpload(data);
     }
@@ -1924,10 +1982,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ success: false, error: "Email diperlukan." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_PKA]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_KETUA_SEKSYEN, ROLE_PKA]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ success: false, error: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       return handleDeleteDriveFile(data);
     }
     
@@ -1936,10 +1996,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ success: false, error: "Email diperlukan." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_KETUA_SEKSYEN]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ success: false, error: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       return handleRenameDriveFile(data);
     }
     
@@ -1949,10 +2011,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ success: false, message: "Email diperlukan untuk mencetak PDF." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_KETUA_SEKSYEN]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ success: false, message: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       return handleCetakDanSimpanPDF(data);
     }
     
@@ -2133,10 +2197,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ status: "error", message: "Email diperlukan." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PELULUS, ROLE_ADMIN]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PELULUS, ROLE_KETUA_SEKSYEN, ROLE_ADMIN]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       const sheet = getMainSheet();
       if (!sheet) {
         return createJSONOutput({ status: "error", message: "Sheet not found" });
@@ -2149,10 +2215,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ status: "error", message: "Email diperlukan." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PELULUS, ROLE_ADMIN]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PELULUS, ROLE_KETUA_SEKSYEN, ROLE_ADMIN]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       const sheet = getMainSheet();
       if (!sheet) {
         return createJSONOutput({ status: "error", message: "Sheet not found" });
@@ -2165,10 +2233,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ status: "error", message: "Email diperlukan." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PELULUS, ROLE_ADMIN]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PELULUS, ROLE_KETUA_SEKSYEN, ROLE_ADMIN]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       const sheet = getMainSheet();
       if (!sheet) {
         return createJSONOutput({ status: "error", message: "Sheet not found" });
@@ -2187,10 +2257,12 @@ function doPost(e) {
       if (!data.email) {
         return createJSONOutput({ status: "error", message: "Email diperlukan untuk mengemaskini rekod." });
       }
-      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS]);
+      const accessCheck = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN, ROLE_PELULUS, ROLE_KETUA_SEKSYEN]);
       if (!accessCheck.isAuthorized) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
+      const ketuaErr = ketuaCidbAccessError_(accessCheck);
+      if (ketuaErr) return ketuaErr;
       const sheet = getMainSheet();
       if (!sheet) {
         return createJSONOutput({ status: "error", message: "Sheet not found" });
@@ -3283,7 +3355,7 @@ function handleAddUser(data) {
     for (let i = 0; i < totalCols; i++) rowData.push('');
     
     const newRole = (data.role || 'PENGESYOR').toUpperCase();
-    const isCidbRole = newRole === 'PENGESYOR' || newRole === 'PELULUS';
+    const isCidbRole = isCidbAssignmentRole_(newRole);
     const cidbAkhir = isCidbRole ? parseCidbAkhir_(data.cidbAkhir) : [];
     const cidbAlpha = isCidbRole ? normalizeCidbAlphaForDigits_(data.cidbAlpha, cidbAkhir) : {};
 
@@ -3382,7 +3454,7 @@ function handleUpdateUser(data) {
     const nextRole = data.role !== undefined
       ? String(data.role).toUpperCase()
       : String(existingRow[idx.role] || '').toUpperCase();
-    const isCidbRole = nextRole === 'PENGESYOR' || nextRole === 'PELULUS';
+    const isCidbRole = isCidbAssignmentRole_(nextRole);
 
     if (data.name !== undefined) existingRow[idx.name] = data.name;
     if (data.role !== undefined) existingRow[idx.role] = nextRole;
@@ -3436,7 +3508,7 @@ function handleUpdateUser(data) {
       JSON.stringify(oldCidbAlpha) !== JSON.stringify(newCidbAlpha);
     const nameChanged = data.name !== undefined &&
       String(data.name || '').trim().toUpperCase() !== oldName.toUpperCase();
-    const oldIsCidbRole = oldRole === 'PENGESYOR' || oldRole === 'PELULUS';
+    const oldIsCidbRole = isCidbAssignmentRole_(oldRole);
     const shouldHandover = (oldIsCidbRole || isCidbRole) && (roleChanged || assignmentChanged || nameChanged);
     const handover = shouldHandover
       ? runCidbHandoverForUserChange_(oldRole, nextRole, data.adminName || 'System', data.adminId || '')
@@ -3503,7 +3575,7 @@ function handleDeleteUser(data) {
     const propKey = 'FIREBASE_CODE_MAP_' + email;
     props.deleteProperty(propKey);
 
-    const handover = (userRole === 'PENGESYOR' || userRole === 'PELULUS')
+    const handover = isCidbAssignmentRole_(userRole)
       ? runCidbHandoverForUserChange_(userRole, '', data.adminName || 'System', data.adminId || '')
       : null;
     
@@ -3534,12 +3606,12 @@ function getActiveCidbOfficers_(role, usersSheet) {
   if (!data || data.length < 2) return [];
   data.shift();
 
-  const roleUpper = String(role || '').toUpperCase().trim();
+  const targetRoleKey = normalizeRoleKey(role);
   const profiles = [];
   for (let i = 0; i < data.length; i++) {
     const row = data[i];
     const rowRole = idx.role !== -1 ? String(row[idx.role] || '').toUpperCase().trim() : '';
-    if (rowRole !== roleUpper) continue;
+    if (normalizeRoleKey(rowRole) !== targetRoleKey) continue;
     const name = idx.name !== -1 ? String(row[idx.name] || '').trim() : '';
     if (!name) continue;
     const cidbAkhir = idx.cidbAkhir !== -1 ? parseCidbAkhir_(row[idx.cidbAkhir]) : [];
@@ -3587,7 +3659,8 @@ function reassignPendingRecordsForCidb_(actorName, actorId) {
     if (!usersSheet || !mainSheet) return result;
 
     const pengesyorProfiles = getActiveCidbOfficers_(ROLE_PENGESYOR, usersSheet);
-    const pelulusProfiles = getActiveCidbOfficers_(ROLE_PELULUS, usersSheet);
+    const pelulusProfiles = getActiveCidbOfficers_(ROLE_PELULUS, usersSheet)
+      .concat(getActiveCidbOfficers_(ROLE_KETUA_SEKSYEN, usersSheet));
     if (!pengesyorProfiles.length && !pelulusProfiles.length) return result;
 
     const lastRow = mainSheet.getLastRow();
@@ -3726,15 +3799,14 @@ function reassignBakulItemsForCidb_(actorName, actorId) {
 }
 
 function runCidbHandoverForUserChange_(oldRole, newRole, actorName, actorId) {
-  const oldUpper = String(oldRole || '').toUpperCase();
-  const newUpper = String(newRole || '').toUpperCase();
-  const cidbRoles = [ROLE_PENGESYOR, ROLE_PELULUS];
-  const involvesCidb = cidbRoles.indexOf(oldUpper) !== -1 || cidbRoles.indexOf(newUpper) !== -1;
+  const oldIsPengesyor = normalizeRoleKey(oldRole) === normalizeRoleKey(ROLE_PENGESYOR);
+  const newIsPengesyor = normalizeRoleKey(newRole) === normalizeRoleKey(ROLE_PENGESYOR);
+  const involvesCidb = isCidbAssignmentRole_(oldRole) || isCidbAssignmentRole_(newRole);
   if (!involvesCidb) return { pengesyor: 0, pelulus: 0, bakul: 0, bakulError: '' };
 
   const records = reassignPendingRecordsForCidb_(actorName, actorId);
   let bakul = { moved: 0, error: '' };
-  if (oldUpper === ROLE_PENGESYOR || newUpper === ROLE_PENGESYOR) {
+  if (oldIsPengesyor || newIsPengesyor) {
     bakul = reassignBakulItemsForCidb_(actorName, actorId);
   }
   return {
@@ -5512,8 +5584,13 @@ function filterRowsByRole(rows, role, userName, userProfile, includeAssignment) 
   const userUpper = String(userName || '').trim().toUpperCase();
   const allowAssignment = includeAssignment !== false;
   const hasAssignment = allowAssignment && userHasCidbAssignment_(userProfile);
+  const roleNorm = normalizeRoleKey(role);
+  const roleIsPengesyor = roleNorm === normalizeRoleKey(ROLE_PENGESYOR);
+  const roleIsPelulus = roleNorm === normalizeRoleKey(ROLE_PELULUS);
+  const roleIsPka = roleNorm === normalizeRoleKey(ROLE_PKA);
+  const pelulusLike = roleIsPelulus;
 
-  if (role === ROLE_PENGESYOR && userUpper) {
+  if (roleIsPengesyor && userUpper) {
     // V7.13.2: Sertakan rekod sendiri + rekod bagi tugasan CIDB semasa.
     // Penapis tab (Sejarah/Inbox) menentukan skop akhir di klien.
     return rows.filter(function (r) {
@@ -5521,7 +5598,7 @@ function filterRowsByRole(rows, role, userName, userProfile, includeAssignment) 
       if (nameMatch) return true;
       return hasAssignment && recordMatchesCidbProfile_(r, userProfile);
     });
-  } else if (role === ROLE_PELULUS && userUpper) {
+  } else if (pelulusLike && userUpper) {
     // V6.10.2: Tanpa syarat syor_status - selaras dengan kiraan getDashboardStats
     // (rekod pelulus==user dikira dalam kad, jadi mesti dikira dalam jadual juga).
     return rows.filter(function (r) {
@@ -5529,7 +5606,7 @@ function filterRowsByRole(rows, role, userName, userProfile, includeAssignment) 
       if (nameMatch) return true;
       return hasAssignment && recordMatchesCidbProfile_(r, userProfile);
     });
-  } else if (role === ROLE_PKA) {
+  } else if (roleIsPka) {
     return rows.filter(r => !r.syor_lawatan || r.syor_lawatan.toString().toUpperCase() !== 'PEMUTIHAN');
   }
   return rows;
@@ -5606,12 +5683,13 @@ function slimApplicationForDashboard_(item) {
 // Status: tiada tarikh_lulus = menunggu; tarikh_lulus + kelulusan LULUS = lulus;
 //         tarikh_lulus + TOLAK/SIASAT = tolak; tarikh_lulus tanpa kelulusan = menunggu.
 // =========================================================================
-function getDashboardStats(role, userName, gred) {
+function getDashboardStats(role, userName, gred, userProfile) {
   try {
     const props = PropertiesService.getScriptProperties();
     const currentVersion = (props.getProperty(APP_DATA_VERSION_KEY) || '0') + APP_DATA_SCHEMA_SUFFIX;
     const roleNorm = normalizeRoleKey(role || '');
-    const userKey = (roleNorm === 'PENGESYOR' || roleNorm === 'PELULUS') ? String(userName || '').toUpperCase().trim() : '';
+    const pelulusLike = roleNorm === normalizeRoleKey(ROLE_PELULUS);
+    const userKey = (roleNorm === normalizeRoleKey(ROLE_PENGESYOR) || pelulusLike) ? String(userName || '').toUpperCase().trim() : '';
     const gredFilter = normalizeGredFilter_(gred);
     const cache = CacheService.getScriptCache();
     const cacheKey = 'STB_DASH_STATS_V7101_' + currentVersion + '_' + roleNorm + '_' + userKey + '_' + (gredFilter || 'ALL');
@@ -5625,7 +5703,7 @@ function getDashboardStats(role, userName, gred) {
     // dan tidak scan 6k baris pada setiap loading. Senarai tetap segar.
     // V7.12.0: Cache masa hanya untuk paparan TANPA tapisan gred.
     const isAdminStatsView = roleNorm !== normalizeRoleKey(ROLE_PENGESYOR) &&
-      roleNorm !== normalizeRoleKey(ROLE_PELULUS) &&
+      !pelulusLike &&
       roleNorm !== normalizeRoleKey(ROLE_PKA);
     const isPKAStatsView = roleNorm === normalizeRoleKey(ROLE_PKA);
     const timeCacheKey = gredFilter ? '' : (isAdminStatsView ? DASHBOARD_ADMIN_TIME_CACHE_KEY
@@ -5689,9 +5767,9 @@ function getDashboardStats(role, userName, gred) {
     const pengesyorStats = {};
     const pelulusStats = {};
 
-    const isPengesyor = roleNorm === 'PENGESYOR';
-    const isPelulus = roleNorm === 'PELULUS';
-    const isPKA = roleNorm === 'PKA';
+    const isPengesyor = roleNorm === normalizeRoleKey(ROLE_PENGESYOR);
+    const isPelulus = pelulusLike;
+    const isPKA = roleNorm === normalizeRoleKey(ROLE_PKA);
     const isAdminView = isAdminStatsView;
     const userUpper = String(userName || '').toUpperCase().trim();
 

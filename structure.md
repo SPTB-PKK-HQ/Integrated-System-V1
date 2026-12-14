@@ -40,7 +40,7 @@ Pemilik sistem ialah **HQ (SPTB-PKK-HQ)**. Pentadbiran teknikal dilaksanakan mel
 | Pengesyor | `PENGESYOR` | Menyemak borang, menghantar syor (`SOKONG / SIASAT / TIDAK DISOKONG`), mengurus bakul dan tapisan Excel |
 | Pelulus | `PELULUS` | Membuat keputusan muktamad, mengesahkan atau menolak kes SIASAT ke SPI |
 | Pengarah | `PENGARAH` | Pemantauan dan kelulusan peringkat pengurusan |
-| Ketua Seksyen | `KETUA_SEKSYEN` | Pemantauan seksyen (normalisasi ejaan dikendalikan di backend) |
+| Ketua Seksyen | `KETUA_SEKSYEN` | Pemantauan seksyen; jika diberi tugasan CIDB boleh memilih peranan Pelulus semasa log masuk untuk meluluskan permohonan. Tukar peranan perlu log keluar/log masuk semula (normalisasi ejaan dikendalikan di backend) |
 | Pentadbir | `ADMIN` | Pengurusan pengguna, pengarkiban tahunan, pembersihan kod Firebase, pembinaan semula/indeks pilihan RAG Surat Arahan, pengurusan menu bantuan, padam cache jawapan, capaian penuh |
 | Pembantu Khidmat Pelanggan / SPI | `PKA` | Mengemaskini lawatan (`lawatan_tarikh`, `lawatan_submit_sptb`, `lawatan_syor`, `ulasan_spi`), menghubungi Pengesyor |
 
@@ -293,9 +293,11 @@ Aliran arkib: baca calon (Y diisi, Y lebih lama daripada cutoff) → salin A:AF 
 
 A `syarikat`, B `cidb`, C `gred`, D `jenis`, E `negeri`, F `tarikh_surat_terdahulu`, G `tatatertib`, H `start_date`, I `syor_lawatan`, J `date_submit`, K `pautan`, L `justifikasi`, M `pengesyor`, N `syor_status`, O `tarikh_syor`, P `status_hantar_spi`, Q `tarikh_hantar_spi`, R `lawatan_tarikh`, S `lawatan_submit_sptb`, T `lawatan_syor`, U `alamat_perniagaan`, V `jenis_konsultansi`, W `alasan`, X `kelulusan`, Y `tarikh_lulus`, Z `pelulus`, AA `ubah_maklumat`, AB `ubah_gred`, AC `borang_json`, AD `(legasi — jadual WhatsApp dibuang, slot dikekalkan untuk keserasian snapshot)`, AE `tarikh_masuk_sheet` (medan tambahan; asas arkib, fallback kiraan jika H kosong), AF `ulasan_spi`.
 
-`Users` menyimpan `ID_PENGGUNA` (ID sistem kekal), `CIDB_AKHIR` (senarai digit terakhir CIDB, cth `0, 1, 2`) dan `CIDB_ALPHA` (JSON julat abjad per digit, cth `{"8":"A-M","9":"N-Z"}`). Admin menetapkan tugasan ini melalui modal Pengurusan Pengguna. Tapisan Excel Pengesyor dan auto-pilih Pelulus menggunakan tugasan tersebut; peraturan Firebase lama (Pengesyor) dan pemetaan nama lama (Pelulus) kekal sebagai fallback jika tugasan belum ditetapkan.
+`Users` menyimpan `ID_PENGGUNA` (ID sistem kekal), `CIDB_AKHIR` (senarai digit terakhir CIDB, cth `0, 1, 2`) dan `CIDB_ALPHA` (JSON julat abjad per digit, cth `{"8":"A-M","9":"N-Z"}`). Admin menetapkan tugasan ini melalui modal Pengurusan Pengguna untuk PENGESYOR, PELULUS dan KETUA SEKSYEN. Tapisan Excel Pengesyor menggunakan tugasan CIDB; peraturan Firebase lama (Pengesyor) kekal sebagai fallback jika belum dikonfigurasi. Auto-pilih Pelulus/WhatsApp hanya menggunakan tugasan CIDB dalam `Users` (Pelulus atau Ketua Seksyen yang diberi tugasan) — pemetaan nama hardcoded telah dibuang.
 
 Handover/rotasi pegawai: apabila admin menukar peranan, tugasan CIDB atau nama pegawai, rekod `Belum Hantar` (belum syor/lulus dan bukan SIASAT) ditugaskan semula kepada pegawai CIDB semasa dalam `Users`; rekod yang sudah syor/lulus dan rekod SIASAT mengekalkan nama pelaku asal. Sejarah Pengesyor/Pelulus ditapis mengikut tugasan CIDB semasa; fallback nama hanya untuk pengguna yang belum pernah dikonfigurasi dalam sistem (`CIDB_AKHIR`/`CIDB_ALPHA` masih kosong), manakala pengguna yang dikonfigurasi dengan tugasan kosong tidak lagi melihat sejarah slot yang dipindahkan. Dashboard dan Laporan Harian kekal mengikut nama pelaku. SIASAT dikekalkan atas nama pengesyor asal tetapi pegawai CIDB semasa boleh menyambung dengan jejak audit dalam `Logs` dan `borang_json`. Item Bakul `Pending` dipindahkan kepada pegawai CIDB semasa melalui Firestore REST menggunakan akaun perkhidmatan.
+
+KETUA SEKSYEN yang mempunyai tugasan CIDB memilih peranan semasa log masuk: **Pelulus** (paparan penuh Dashboard/Inbox/Semakan/Keputusan/Sejarah dan boleh meluluskan permohonan) atau **Ketua Seksyen** (paparan pemantauan sedia ada). Pilihan disimpan sebagai `activeRole` dalam sesi; untuk menukar peranan pengguna perlu log keluar dan log masuk semula. Frontend menghantar `activeRole` kepada `getData`/`getDashboardStats`; backend mengesahkan hanya KETUA SEKSYEN ber-CIDB boleh memilih peranan Pelulus.
 
 ### 4.5 Aliran Keputusan Permohonan (Pengesyor → Pelulus)
 
@@ -580,6 +582,7 @@ SPKK (Sijil Perolehan Kerja Kerajaan), STB (Sijil Taraf Bumiputera — konteks S
 * ID pengguna: `ensureUserIdColumn_`, `ensureUserIds_`, `ensureUserIdForRow_`, `generateNextUserId_`; pembilang kekal `STB_USER_ID_LAST_SEQ` memastikan ID yang dipadam tidak diguna semula.
 * Tugasan CIDB: `ensureCidbColumns_`, `parseCidbAkhir_`, `parseCidbAlpha_`, `getCurrentCidbRules_`, `matchesCidbAssignment_`, `renderCidbAssignment_`; lajur `Users` `CIDB_AKHIR`/`CIDB_ALPHA`.
 * Handover/rotasi: `reassignPendingRecordsForCidb_`, `reassignBakulItemsForCidb_`, `runCidbHandoverForUserChange_`, `matchesCidbAssignmentData_`, `recordMatchesCidbProfile_`, `isHistoryVisibleToUser_`; penapis sejarah mengikut tugasan CIDB semasa, dashboard kekal mengikut pelaku.
+* Peranan approver: `resolveEffectiveRole_`, `isApproverProfile_`, `ketuaCidbAccessError_`, `chooseActiveRoleForLogin_`, `isPelulusViewUser_`, `isApproverCandidate_`; KETUA SEKSYEN ber-CIDB boleh memilih paparan Pelulus atau Ketua Seksyen semasa log masuk.
 * RAG Surat Arahan: `saRagSearchIndex_`, `saRagFindCachedAnswer_`, `saRagDeepSeekAnswer_`, `saRagDeepSeekOcrPages_`, `saRagSaveQaAnswer_`, `saRagSaveIndex_`, `saRagCachedAnswerStale_`.
 * Menu bantuan: `saMenuLoad_`, `saMenuBuildTree_`, `saMenuReadRows_`, `saMenuResolveSources_`.
 * Endpoint RAG: `askSuratArahan`, `listSuratArahanFaq`, `deleteSuratArahanQa`, `getSuratArahanStatus`, `getSuratArahanFileData`, `saveSuratArahanDocText`, `ocrSuratArahanPages`, `finalizeSuratArahanIndex`, `testSuratArahanFirebase`.

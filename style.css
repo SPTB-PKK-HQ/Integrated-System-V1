@@ -2296,6 +2296,222 @@
         .custom-modal-btn-danger { background: #ef4444; color: white; box-shadow: 0 4px 12px rgba(239,68,68,0.3); }
         .custom-modal-btn-danger:hover { background: #dc2626; transform: translateY(-2px); box-shadow: 0 6px 15px rgba(239,68,68,0.4); }
 
+        /* ===== V7.13.4: CUSTOM MODAL MODEN ===== */
+        #customModalOverlay {
+            padding: 20px;
+            box-sizing: border-box;
+            background:
+                radial-gradient(640px 320px at 50% 8%, rgba(59, 130, 246, 0.28), transparent 65%),
+                radial-gradient(520px 280px at 85% 95%, rgba(139, 92, 246, 0.18), transparent 70%),
+                rgba(6, 14, 32, 0.68);
+            backdrop-filter: blur(16px) saturate(135%);
+            -webkit-backdrop-filter: blur(16px) saturate(135%);
+        }
+        #customModalOverlay .custom-modal-card {
+            position: relative;
+            overflow: hidden;
+            width: min(92vw, 470px);
+            max-width: 470px;
+            padding: 36px 30px 28px;
+            border-radius: 28px;
+            background: linear-gradient(180deg, var(--nv-surface, #ffffff) 0%, var(--nv-surface-2, #f8fafc) 100%);
+            color: var(--nv-text, #0f172a);
+            border: 1px solid var(--nv-border, rgba(226, 232, 240, 0.9));
+            box-shadow:
+                0 36px 90px -28px rgba(2, 10, 24, 0.6),
+                0 18px 42px -22px rgba(15, 23, 42, 0.35),
+                inset 0 1px 0 rgba(255, 255, 255, 0.65);
+            transform: translateY(20px) scale(0.94);
+            opacity: 0;
+            transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease;
+        }
+        #customModalOverlay .custom-modal-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 5px;
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6, #06b6d4);
+        }
+        #customModalOverlay .custom-modal-card.modal-type-success::before { background: linear-gradient(90deg, #10b981, #34d399); }
+        #customModalOverlay .custom-modal-card.modal-type-warning::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+        #customModalOverlay .custom-modal-card.modal-type-error::before { background: linear-gradient(90deg, #ef4444, #f43f5e); }
+        #customModalOverlay .custom-modal-card.modal-type-info::before { background: linear-gradient(90deg, #3b82f6, #8b5cf6); }
+        #customModalOverlay.custom-modal-overlay.show .custom-modal-card {
+            transform: translateY(0) scale(1);
+            opacity: 1;
+        }
+        #customModalOverlay .custom-modal-icon-container {
+            width: 74px; height: 74px;
+            margin: 0 auto 16px;
+            border-radius: 24px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.85rem;
+            color: #ffffff;
+            background: linear-gradient(135deg, #3b82f6, #7c3aed);
+            box-shadow: 0 18px 36px -14px rgba(59, 130, 246, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        }
+        #customModalOverlay .custom-modal-icon-container.icon-success {
+            background: linear-gradient(135deg, #10b981, #059669);
+            box-shadow: 0 18px 36px -14px rgba(16, 185, 129, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        }
+        #customModalOverlay .custom-modal-icon-container.icon-warning {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            box-shadow: 0 18px 36px -14px rgba(245, 158, 11, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        }
+        #customModalOverlay .custom-modal-icon-container.icon-error {
+            background: linear-gradient(135deg, #f43f5e, #dc2626);
+            box-shadow: 0 18px 36px -14px rgba(244, 63, 94, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        }
+        #customModalOverlay .custom-modal-icon-container.icon-info {
+            background: linear-gradient(135deg, #3b82f6, #7c3aed);
+            box-shadow: 0 18px 36px -14px rgba(59, 130, 246, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        }
+        #customModalOverlay .custom-modal-title {
+            margin: 0 0 8px;
+            font-size: 1.36rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--nv-heading, #0f172a);
+        }
+        #customModalOverlay .custom-modal-message {
+            margin: 0 0 22px;
+            color: var(--nv-muted, #64748b);
+            font-size: 0.93rem;
+            line-height: 1.65;
+            max-height: 58vh;
+            overflow-y: auto;
+            padding: 2px;
+        }
+        #customModalOverlay .custom-modal-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        #customModalOverlay .custom-modal-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 140px;
+            min-height: 46px;
+            padding: 11px 18px;
+            border-radius: 14px;
+            border: 1px solid transparent;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease, filter 0.18s ease;
+        }
+        #customModalOverlay .custom-modal-btn:active { transform: translateY(0) scale(0.98); }
+        #customModalOverlay .custom-modal-btn:focus-visible { outline: 3px solid rgba(59, 130, 246, 0.35); outline-offset: 2px; }
+        #customModalOverlay .custom-modal-btn-cancel {
+            background: var(--nv-surface-3, #f1f5f9);
+            color: var(--nv-text-2, #475569);
+            border-color: var(--nv-border, #e2e8f0);
+        }
+        #customModalOverlay .custom-modal-btn-cancel:hover {
+            background: var(--nv-border, #e2e8f0);
+            color: var(--nv-heading, #0f172a);
+            transform: translateY(-2px);
+        }
+        #customModalOverlay .custom-modal-btn-confirm {
+            background-color: var(--theme-color, #2563eb);
+            background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.12));
+            color: #ffffff;
+            box-shadow: 0 14px 26px -12px rgba(37, 99, 235, 0.65);
+        }
+        #customModalOverlay .custom-modal-btn-confirm:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.05);
+            box-shadow: 0 18px 32px -12px rgba(37, 99, 235, 0.75);
+        }
+        #customModalOverlay .custom-modal-btn-danger {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            color: #ffffff;
+            box-shadow: 0 14px 26px -12px rgba(239, 68, 68, 0.65);
+        }
+        #customModalOverlay .custom-modal-btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 18px 32px -12px rgba(220, 38, 38, 0.75);
+        }
+
+        /* Modal pilih peranan Ketua Seksyen */
+        #customModalOverlay .custom-modal-card.role-choice-modal {
+            width: min(94vw, 540px);
+            max-width: 540px;
+            padding: 36px 28px 28px;
+            text-align: left;
+        }
+        #customModalOverlay .role-choice-modal .custom-modal-icon-container { margin-left: 0; margin-right: auto; }
+        #customModalOverlay .role-choice-modal .custom-modal-title { font-size: 1.45rem; }
+        #customModalOverlay .role-choice-modal .custom-modal-message { margin-bottom: 18px; max-height: none; overflow: visible; padding: 0; }
+        #customModalOverlay .role-choice-intro { color: var(--nv-text, #334155); font-size: 0.94rem; line-height: 1.6; margin-bottom: 10px; }
+        #customModalOverlay .role-choice-note {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 11px;
+            border-radius: 10px;
+            background: var(--nv-surface-3, #eff6ff);
+            color: var(--nv-muted, #64748b);
+            font-size: 0.78rem;
+            font-weight: 500;
+        }
+        #customModalOverlay .role-choice-note i { color: #3b82f6; }
+        #customModalOverlay .role-choice-modal .custom-modal-actions {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 11px;
+        }
+        #customModalOverlay .role-option-btn {
+            width: 100%;
+            min-width: 0;
+            flex: 0 0 auto;
+            justify-content: flex-start;
+            text-align: left;
+            padding: 14px 16px;
+            border-radius: 18px;
+            border: 1px solid var(--nv-border, #dbeafe);
+            background: linear-gradient(135deg, var(--nv-surface, #ffffff), var(--nv-surface-2, #f8fafc));
+            color: var(--nv-text, #0f172a);
+            box-shadow: 0 14px 28px -22px rgba(15, 23, 42, 0.45);
+            gap: 14px;
+        }
+        #customModalOverlay .role-option-btn:hover {
+            transform: translateY(-2px);
+            border-color: #93c5fd;
+            box-shadow: 0 20px 34px -20px rgba(37, 99, 235, 0.45);
+        }
+        #customModalOverlay .role-option-icon {
+            width: 48px; height: 48px; flex: 0 0 48px;
+            border-radius: 15px;
+            display: flex; align-items: center; justify-content: center;
+            color: #ffffff;
+            font-size: 1.15rem;
+            background: linear-gradient(135deg, #3b82f6, #6366f1);
+            box-shadow: 0 12px 22px -10px rgba(59, 130, 246, 0.65);
+        }
+        #customModalOverlay .role-option-ketua .role-option-icon {
+            background: linear-gradient(135deg, #0891b2, #0e7490);
+            box-shadow: 0 12px 22px -10px rgba(8, 145, 178, 0.6);
+        }
+        #customModalOverlay .role-option-text { display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+        #customModalOverlay .role-option-text strong { font-size: 0.95rem; font-weight: 800; color: var(--nv-heading, #0f172a); }
+        #customModalOverlay .role-option-text small { font-size: 0.78rem; font-weight: 500; color: var(--nv-muted, #64748b); }
+        @media (max-width: 520px) {
+            #customModalOverlay .custom-modal-card { padding: 30px 20px 22px; border-radius: 24px; }
+            #customModalOverlay .role-choice-modal { padding: 30px 18px 22px; }
+            #customModalOverlay .custom-modal-actions { flex-direction: column; }
+            #customModalOverlay .custom-modal-btn { width: 100%; }
+            #customModalOverlay .role-choice-modal .custom-modal-actions { flex-direction: column; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #customModalOverlay,
+            #customModalOverlay .custom-modal-card { transition: none; }
+        }
+
         /* ===== PANEL AUDIO DI BAWAH TABS - SENTIASA KELIHATAN ===== */
         #audio-control-panel {
             background: rgba(255, 255, 255, 0.85);
