@@ -3511,10 +3511,19 @@ async function handleCredentialResponse(response) {
     const grade = currentDashboardGrade();
     let from, to, key;
     if (period === 'daily') {
-      // Harian kekal guna data window semasa (tapisan gred dibuat client-side)
+      // Harian kekal guna data window semasa (tapisan gred dibuat client-side).
+      // Fasa 2A: dashboard kekal ikut pelaku, bukan tugasan CIDB semasa.
       key = grade ? ('WINDOW:' + grade) : 'WINDOW';
       if (!force && dashboardPeriodData && dashboardPeriodData.key === key) return dashboardPeriodData;
-      dashboardPeriodData = { key: key, rows: Array.isArray(cachedData) ? cachedData : [] };
+      const windowRows = Array.isArray(cachedData) ? cachedData : [];
+      const actorRows = (currentUser.role === 'PENGESYOR' || currentUser.role === 'PELULUS')
+        ? windowRows.filter(item => {
+            const nameUpper = String(currentUser.name || '').trim().toUpperCase();
+            const field = currentUser.role === 'PENGESYOR' ? item.pengesyor : item.pelulus;
+            return !!(field && String(field).trim().toUpperCase() === nameUpper);
+          })
+        : windowRows;
+      dashboardPeriodData = { key: key, rows: actorRows };
       return dashboardPeriodData;
     }
     if (period === 'yearly') {
@@ -8552,7 +8561,11 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
                   // Selaraskan role/firebaseCode dengan claims terkini daripada pelayan.
                   if (result.claims) {
                       if (result.claims.role) currentUser.role = String(result.claims.role).toUpperCase().trim();
+                      if (result.claims.userId) currentUser.userId = String(result.claims.userId).trim();
                       currentUser.firebaseCode = result.claims.firebaseCode || '';
+                      if (Array.isArray(result.cidbAkhir)) currentUser.cidbAkhir = result.cidbAkhir;
+                      if (result.cidbAlpha && typeof result.cidbAlpha === 'object') currentUser.cidbAlpha = result.cidbAlpha;
+                      if (typeof result.cidbConfigured === 'boolean') currentUser.cidbConfigured = result.cidbConfigured;
                       storageWrapper.set({ 'stb_session': currentUser });
                   }
                   return signInFirebaseWithToken_(result.firebaseToken);
@@ -8833,6 +8846,91 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
     }
   }
 
+  // V7.13.1: Peraturan CIDB berkesan. Tugasan dalam Users diutamakan;
+  // peraturan Firebase lama kekal sebagai fallback untuk pengguna sedia ada.
+  function getCurrentCidbRules_() {
+    const sheetDigits = currentUser && Array.isArray(currentUser.cidbAkhir)
+      ? currentUser.cidbAkhir.map(d => String(d))
+      : [];
+    const configured = !!(currentUser && currentUser.cidbConfigured === true);
+    if (configured) {
+      // Pengguna yang sudah dikonfigurasi dalam sistem tidak kembali kepada
+      // peraturan Firebase lama, termasuk jika tugasan sengaja dikosongkan.
+      if (sheetDigits.length === 0) return null;
+      const alphaSplit = {};
+      const sourceAlpha = (currentUser && currentUser.cidbAlpha) || {};
+      Object.keys(sourceAlpha).forEach(function (digit) {
+        if (sourceAlpha[digit]) alphaSplit[String(digit)] = String(sourceAlpha[digit]);
+      });
+      return { cidbEndsWith: sheetDigits, alphaSplit: alphaSplit };
+    }
+    if (sheetDigits.length > 0) {
+      const alphaSplit = {};
+      const sourceAlpha = (currentUser && currentUser.cidbAlpha) || {};
+      Object.keys(sourceAlpha).forEach(function (digit) {
+        if (sourceAlpha[digit]) alphaSplit[String(digit)] = String(sourceAlpha[digit]);
+      });
+      return { cidbEndsWith: sheetDigits, alphaSplit: alphaSplit };
+    }
+    if (firebaseUserRules && Array.isArray(firebaseUserRules.cidbEndsWith) && firebaseUserRules.cidbEndsWith.length > 0) {
+      return {
+        cidbEndsWith: firebaseUserRules.cidbEndsWith.map(d => String(d)),
+        alphaSplit: firebaseUserRules.alphaSplit || {}
+      };
+    }
+    return null;
+  }
+
+  function getCidbFirstLetter_(companyName) {
+    const numberMap = {'0':'K', '1':'S', '2':'D', '3':'T', '4':'E', '5':'L', '6':'E', '7':'T', '8':'L', '9':'S'};
+    let first = String(companyName || '').trim().toUpperCase().charAt(0);
+    if (/[0-9]/.test(first)) first = numberMap[first] || first;
+    return first;
+  }
+
+  function matchesCidbAssignment_(user, lastDigit, firstLetter) {
+    const digits = user && Array.isArray(user.cidbAkhir) ? user.cidbAkhir.map(d => String(d)) : [];
+    if (!digits.includes(String(lastDigit))) return false;
+    const alphaMap = (user && user.cidbAlpha) || {};
+    const range = alphaMap[String(lastDigit)];
+    if (!range) return true;
+    const parts = String(range).toUpperCase().split('-');
+    if (parts.length !== 2) return true;
+    return firstLetter >= parts[0] && firstLetter <= parts[1];
+  }
+
+  function userHasCidbAssignment_(user) {
+    return !!(user && Array.isArray(user.cidbAkhir) && user.cidbAkhir.length > 0);
+  }
+
+  function userUsesCidbAssignment_(user) {
+    if (!user) return false;
+    if (user.cidbConfigured === true) return true;
+    return userHasCidbAssignment_(user);
+  }
+
+  function recordMatchesUserCidb_(item, user) {
+    if (!item || !userHasCidbAssignment_(user)) return false;
+    const lastDigit = String(item.cidb || '').trim().slice(-1);
+    if (!/^[0-9]$/.test(lastDigit)) return false;
+    return matchesCidbAssignment_(user, lastDigit, getCidbFirstLetter_(item.syarikat));
+  }
+
+  function isHistoryVisibleToUser_(item, user) {
+    if (!user || !item) return false;
+    const role = String(user.role || '').toUpperCase();
+    if ((role === 'PENGESYOR' || role === 'PELULUS') && userUsesCidbAssignment_(user)) {
+      return recordMatchesUserCidb_(item, user);
+    }
+    if (role === 'PENGESYOR') {
+      return !!(item.pengesyor && String(item.pengesyor).trim().toUpperCase() === String(user.name || '').trim().toUpperCase());
+    }
+    if (role === 'PELULUS') {
+      return !!(item.pelulus && String(item.pelulus).trim().toUpperCase() === String(user.name || '').trim().toUpperCase());
+    }
+    return true;
+  }
+
   // Auto-pilih pelulus berdasarkan digit akhir CIDB & huruf awal nama syarikat
   function autoSelectPelulusByCIDB() {
     try {
@@ -8851,18 +8949,35 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
         setAutoSelectStatus('Auto-pilih: No. CIDB mesti berakhir dengan digit (0-9)', true);
         return;
       }
-      const firstLetter = (syarikatEl ? (syarikatEl.value || '').trim().charAt(0) : '').toUpperCase();
+      const firstLetter = getCidbFirstLetter_(syarikatEl ? syarikatEl.value : '');
 
       let targetName = '';
-      if (['4', '5', '6'].includes(lastDigit)) {
-        targetName = 'ROZAAN';
-      } else if (['0', '1', '2'].includes(lastDigit)) {
-        targetName = 'NOORAIN';
-      } else if (['3', '7', '8'].includes(lastDigit)) {
-        targetName = 'NORHAFIDAH';
-      } else if (lastDigit === '9') {
-        if (/^[A-M]$/.test(firstLetter)) targetName = 'NOORAIN';
-        else if (/^[N-Z]$/.test(firstLetter)) targetName = 'NORHAFIDAH';
+      const pelulusUsers = (usersList || []).filter(u => u && u.role === 'PELULUS');
+      const configuredPelulus = pelulusUsers.filter(u => userUsesCidbAssignment_(u));
+
+      if (configuredPelulus.length > 0) {
+        const matches = configuredPelulus.filter(u => matchesCidbAssignment_(u, lastDigit, firstLetter));
+        if (matches.length > 1) {
+          setAutoSelectStatus(`Auto-pilih: ${matches.length} pelulus sepadan dengan tugasan CIDB ini — pilih manual`, true);
+          return;
+        }
+        if (matches.length === 0) {
+          setAutoSelectStatus(`Auto-pilih: tiada pelulus ditugaskan untuk CIDB akhir ${lastDigit}${firstLetter ? ', huruf ' + firstLetter : ''} — pilih manual`, true);
+          return;
+        }
+        targetName = matches[0].name || '';
+      } else {
+        // Fallback nama lama untuk pelulus yang belum mempunyai tugasan CIDB.
+        if (['4', '5', '6'].includes(lastDigit)) {
+          targetName = 'ROZAAN';
+        } else if (['0', '1', '2'].includes(lastDigit)) {
+          targetName = 'NOORAIN';
+        } else if (['3', '7'].includes(lastDigit)) {
+          targetName = 'NORHAFIDAH';
+        } else if (lastDigit === '8' || lastDigit === '9') {
+          if (/^[A-M]$/.test(firstLetter)) targetName = 'NOORAIN';
+          else if (/^[N-Z]$/.test(firstLetter)) targetName = 'NORHAFIDAH';
+        }
       }
       if (!targetName) {
         setAutoSelectStatus(`Auto-pilih: tiada padanan (digit akhir ${lastDigit}, huruf awal '${firstLetter || '-'}') — pilih manual`, true);
@@ -16474,21 +16589,26 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
     if (type === 'drafts') {
       filtered = cachedData.filter(i => {
-        const mine = !i.pengesyor || i.pengesyor.toUpperCase() === user;
+        const isSiasat = (i.syor_status || '').toUpperCase() === 'SIASAT';
+        // Fasa 2A: Belum Hantar ikut tugasan CIDB semasa, sama seperti Telah Syor.
+        const mine = userUsesCidbAssignment_(currentUser)
+          ? recordMatchesUserCidb_(i, currentUser)
+          : (!i.pengesyor || String(i.pengesyor).trim().toUpperCase() === user);
         if (!mine) return false;
         if (!i.tarikh_syor) return true;
         // SIASAT: kekal di Belum Hantar (drafts) – tidak dipindah ke Telah Syor (ikut arahan terbaru)
-        if ((i.syor_status || '').toUpperCase() === 'SIASAT') return true;
+        if (isSiasat) return true;
         return false;
       });
     }
     else if (type === 'submitted') {
       if (currentUser.role === 'PENGESYOR') {
         filtered = cachedData.filter(i => {
-          if (!i.tarikh_syor || !i.pengesyor || i.pengesyor.toUpperCase() !== user) return false;
+          if (!i.tarikh_syor || !i.pengesyor) return false;
           // SIASAT tidak dipindah ke Telah Syor – kekal di Belum Hantar
           if ((i.syor_status || '').toUpperCase() === 'SIASAT') return false;
-          return true;
+          // Fasa 2A: Telah Syor juga ikut tugasan CIDB semasa (fallback nama).
+          return isHistoryVisibleToUser_(i, currentUser);
         });
       } else if (currentUser.role === 'KETUA SEKSYEN' || currentUser.role === 'PENGARAH') {
         // Telah disyor, ada pelulus assigned, tetapi belum diluluskan
@@ -16508,15 +16628,21 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         // SIASAT: SAHKAN_KE_SPI + DALAM QUEUE kekal untuk tab "Selesai Semakan Siasat" (boleh Undo)
         filtered = cachedData.filter(i => {
           if (!i.tarikh_syor || String(i.tarikh_syor).trim() === '') return false;
-          if (!i.pelulus || String(i.pelulus).trim().toUpperCase() !== user) return false;
+          const isSiasat = (i.syor_status || '').toUpperCase() === 'SIASAT';
+          // Fasa 2A: SIASAT ikut tugasan CIDB semasa; rekod lain ikut nama pelulus.
+          let assignedToMe = !!(i.pelulus && String(i.pelulus).trim().toUpperCase() === user);
+          if (isSiasat && userUsesCidbAssignment_(currentUser)) {
+            assignedToMe = recordMatchesUserCidb_(i, currentUser);
+          }
+          if (!assignedToMe) return false;
           if (i.tarikh_lulus && String(i.tarikh_lulus).trim() !== '') return false;
           try {
             const pj = i.borang_json ? JSON.parse(i.borang_json) : {};
             const stage = pj.siasat_workflow ? pj.siasat_workflow.stage : '';
             // SIASAT yang ditolak – kembali ke pengesyor, keluar dari inbox pelulus
-            if ((i.syor_status || '').toUpperCase() === 'SIASAT' && stage === 'DITOLAK_PELULUS') return false;
+            if (isSiasat && stage === 'DITOLAK_PELULUS') return false;
             // SIASAT yang telah dihantar ke SPI – tab akan kosong
-            if ((i.syor_status || '').toUpperCase() === 'SIASAT' && i.status_hantar_spi === 'TELAH DIHANTAR') return false;
+            if (isSiasat && i.status_hantar_spi === 'TELAH DIHANTAR') return false;
           } catch(e) {}
           return true;
         });
@@ -16525,9 +16651,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         filtered = cachedData.filter(i => i.tarikh_syor && (!i.tarikh_lulus || i.tarikh_lulus === ''));
       }
     } else if (type === 'history') {
-      if (currentUser.role === 'PELULUS') {
+      if (currentUser.role === 'PELULUS' || currentUser.role === 'PENGESYOR') {
+        // Fasa 2A: sejarah ikut tugasan CIDB semasa (fallback nama jika tiada tugasan).
         filtered = cachedData.filter(i => i.tarikh_lulus && String(i.tarikh_lulus).trim() !== ''
-          && i.pelulus && String(i.pelulus).trim().toUpperCase() === user);
+          && isHistoryVisibleToUser_(i, currentUser));
       } else {
         filtered = cachedData.filter(i => i.tarikh_lulus);
       }
@@ -21735,9 +21862,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       // UPLOAD EXCEL
       if (e.target.id === 'excelFileInput') {
           
-          // KEMASKINI 1: Sekat upload jika data tapisan (rules) belum siap di-load dari Firebase
-          if (currentUser && currentUser.role === 'PENGESYOR' && !firebaseUserRules) {
-              await CustomAppModal.alert("Sistem sedang mendapatkan peraturan tapisan peribadi anda. Sila tunggu 2-3 saat dan klik 'Pilih Fail Excel' sekali lagi.", "Makluman", "info");
+          // Sekat upload jika pengesyor belum mempunyai tugasan CIDB
+          if (currentUser && currentUser.role === 'PENGESYOR' && !getCurrentCidbRules_()) {
+              await CustomAppModal.alert("Akaun anda belum mempunyai tugasan CIDB. Sila hubungi Pentadbir untuk menetapkan tugasan CIDB anda.", "Tugasan CIDB Tiada", "warning");
               e.target.value = ''; 
               return;
           }
@@ -21821,8 +21948,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           
           // LOGIK KETAT UNTUK PENGESYOR: Pastikan peraturan wujud sebelum membenarkan data dipaparkan
           if (currentUser && currentUser.role === 'PENGESYOR') {
+              const activeCidbRules = getCurrentCidbRules_();
               // Jika tiada peraturan dikesan langsung untuk pengesyor ini, HALANG SEMUA
-              if (!firebaseUserRules || !firebaseUserRules.cidbEndsWith || firebaseUserRules.cidbEndsWith.length === 0) {
+              if (!activeCidbRules || !activeCidbRules.cidbEndsWith || activeCidbRules.cidbEndsWith.length === 0) {
                   return false; 
               }
 
@@ -21830,11 +21958,11 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               const lastDigit = cidbStr.slice(-1);
               
               // Tapisan 1: Hujung nombor CIDB
-              if (!firebaseUserRules.cidbEndsWith.includes(lastDigit)) return false;
+              if (!activeCidbRules.cidbEndsWith.includes(lastDigit)) return false;
               
               // Tapisan 2: Huruf abjad pertama (Alpha split)
-              if (firebaseUserRules.alphaSplit && firebaseUserRules.alphaSplit[lastDigit]) {
-                  const [start, end] = firebaseUserRules.alphaSplit[lastDigit].split('-');
+              if (activeCidbRules.alphaSplit && activeCidbRules.alphaSplit[lastDigit]) {
+                  const [start, end] = activeCidbRules.alphaSplit[lastDigit].split('-');
                   let first = String(row[keys.company] || '').trim().toUpperCase().charAt(0);
                   if (/[0-9]/.test(first)) first = numberMap[first] || first;
                   if (first < start || first > end) return false;
@@ -25869,7 +25997,7 @@ function renderUsersTable(users) {
   const tbody = document.getElementById('adminUsersTbody');
   if (!tbody) return;
   if (!users || users.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#94a3b8;">Tiada pengguna</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:20px; color:#94a3b8;">Tiada pengguna</td></tr>';
     return;
   }
   tbody.innerHTML = users.map(u => {
@@ -25878,13 +26006,20 @@ function renderUsersTable(users) {
       u.role === 'PENGESYOR' ? '#2563eb' :
       u.role === 'PELULUS' ? '#059669' :
       u.role === 'PENGARAH' ? '#d97706' : '#64748b';
+    const cidbDigits = Array.isArray(u.cidbAkhir) ? u.cidbAkhir : [];
+    const cidbAlpha = u.cidbAlpha || {};
+    const cidbLabel = cidbDigits.length > 0
+      ? cidbDigits.map(d => String(d) + (cidbAlpha[d] ? ':' + cidbAlpha[d] : '')).join(', ')
+      : '-';
     // Dapatkan firebaseCode dari user object (dari cache/session yang sedia ada)
     // User object dari backend tak termasuk firebaseCode, jadi kita tgk balik dari currentUserFirebaseCode
     // Tapi kita boleh simpan dalam attribute data
     return `<tr>
       <td style="padding:6px 8px; font-weight:600;">${escHtml(u.name)}</td>
+      <td style="padding:6px 8px; font-size:0.8rem; font-family:monospace; color:#7c3aed; font-weight:600;">${escHtml(u.userId || '-')}</td>
       <td style="padding:6px 8px; font-size:0.85rem; color:#64748b;">${escHtml(u.email)}</td>
       <td style="padding:6px 8px;"><span style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:0.75rem; font-weight:700; color:white; background:${roleBadgeColor};">${u.role}</span></td>
+      <td style="padding:6px 8px; font-size:0.8rem; font-family:monospace; color:#475569;">${escHtml(cidbLabel)}</td>
       <td style="padding:6px 8px; font-size:0.8rem; font-family:monospace; color:#64748b;" class="fb-code-${escHtml(u.email.replace(/[@.]/g,'_'))}">-</td>
       <td style="padding:6px 8px; font-size:0.85rem;">${escHtml(u.phone||'-')}</td>
       <td style="padding:6px 8px; font-size:0.8rem; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${u.signUrl ? escHtml(u.signUrl.substring(0,40))+'...' : '-'}</td>
@@ -25920,6 +26055,8 @@ function showUserModal(user) {
   editingUserOldFirebaseCode = '';
   document.getElementById('userModalTitle').textContent = user ? 'Edit Pengguna' : 'Tambah Pengguna Baru';
   document.getElementById('userFormName').value = user ? user.name : '';
+  const userIdField = document.getElementById('userFormUserId');
+  if (userIdField) userIdField.value = user ? (user.userId || '') : '';
   document.getElementById('userFormEmail').value = user ? user.email : '';
   document.getElementById('userFormEmail').readOnly = !!user;
   document.getElementById('userFormRole').value = user ? user.role : 'PENGESYOR';
@@ -25928,12 +26065,10 @@ function showUserModal(user) {
   document.getElementById('userFormSignUrl').value = user ? (user.signUrl || '') : '';
   document.getElementById('userFormCopUrl').value = user ? (user.copUrl || '') : '';
   document.getElementById('userFormFirebaseCode').value = '';
+  renderCidbAssignment_(user ? (user.cidbAkhir || []) : [], user ? (user.cidbAlpha || {}) : {});
   
-  // Show/hide firebase code field based on role
+  // Show/hide firebase code & CIDB assignment fields based on role
   toggleFirebaseFields();
-  
-  // Reset firebase rules section
-  document.getElementById('userFormFirebaseRulesGroup').style.display = 'none';
   
   // Jika edit, cuba dapatkan Firebase code sedia ada
   if (user && user.role === 'PENGESYOR') {
@@ -25946,8 +26081,6 @@ function showUserModal(user) {
         if (data.status === 'success' && data.firebaseCode) {
           editingUserOldFirebaseCode = data.firebaseCode;
           document.getElementById('userFormFirebaseCode').value = data.firebaseCode;
-          document.getElementById('userFormFirebaseRulesGroup').style.display = 'block';
-          loadFirebaseRules(data.firebaseCode);
         }
       } catch (e) {
         console.log('Gagal dapatkan Firebase code:', e);
@@ -25965,7 +26098,10 @@ function toggleFirebaseFields() {
     fbGroup.style.display = 'block';
   } else {
     fbGroup.style.display = 'none';
-    document.getElementById('userFormFirebaseRulesGroup').style.display = 'none';
+  }
+  const cidbGroup = document.getElementById('userFormCidbGroup');
+  if (cidbGroup) {
+    cidbGroup.style.display = (role === 'PENGESYOR' || role === 'PELULUS') ? 'block' : 'none';
   }
 }
 
@@ -25981,8 +26117,53 @@ async function saveUser() {
   
   if (!name) return CustomAppModal.alert('Nama pengguna diperlukan.', 'Ralat', 'error');
   if (!email) return CustomAppModal.alert('Email pengguna diperlukan.', 'Ralat', 'error');
+
+  const isCidbRole = role === 'PENGESYOR' || role === 'PELULUS';
+  const cidbAssignment = readCidbAssignmentFromForm_();
+  if (isCidbRole && cidbAssignment.invalidDigits.length > 0) {
+    return CustomAppModal.alert(
+      'Julat abjad CIDB tidak sah untuk digit: ' + cidbAssignment.invalidDigits.join(', ') + '. Gunakan format seperti A-M.',
+      'Ralat Tugasan CIDB',
+      'error'
+    );
+  }
   
   const action = editingUserEmail ? 'updateUser' : 'addUser';
+
+  // Pengesahan custom sebelum simpan pengguna
+  const isEditUser = action === 'updateUser';
+  const cidbSummary = isCidbRole
+    ? (cidbAssignment.cidbAkhir.length > 0
+        ? cidbAssignment.cidbAkhir.map(d => d + (cidbAssignment.cidbAlpha[d] ? ':' + cidbAssignment.cidbAlpha[d] : '')).join(', ')
+        : 'Tiada digit CIDB dipilih')
+    : 'Tidak berkenaan';
+  const confirmUserMessage =
+    `Adakah anda pasti untuk ${isEditUser ? 'mengemas kini' : 'menyimpan'} pengguna ini?<br><br>` +
+    `<b>Nama:</b> ${escHtml(name)}<br>` +
+    `<b>Email:</b> ${escHtml(email)}<br>` +
+    `<b>Peranan:</b> ${escHtml(role)}<br>` +
+    (isCidbRole ? `<b>Tugasan CIDB:</b> ${escHtml(cidbSummary)}<br>` : '') +
+    (role === 'PENGESYOR' ? `<b>Firebase Code:</b> ${escHtml(firebaseCode || '- (tidak ditetapkan)')}<br>` : '') +
+    `<br><span style="font-size:0.8rem;color:#64748b;">Jika peranan atau tugasan CIDB berubah, rekod Belum Hantar dan item Bakul Pending boleh ditugaskan semula secara automatik kepada pegawai CIDB semasa.</span>`;
+  const confirmedSaveUser = await CustomAppModal.confirm(
+    confirmUserMessage,
+    isEditUser ? 'Sahkan Kemas Kini Pengguna' : 'Sahkan Simpan Pengguna',
+    'warning',
+    isEditUser ? 'Ya, Kemas Kini' : 'Ya, Simpan Pengguna',
+    false,
+    false
+  );
+  if (!confirmedSaveUser) return;
+
+  // Baca semula pilihan sebenar checkbox selepas pengesahan untuk elak state basi.
+  const cidbAssignmentFinal = readCidbAssignmentFromForm_();
+  if (isCidbRole && cidbAssignmentFinal.invalidDigits.length > 0) {
+    return CustomAppModal.alert(
+      'Julat abjad CIDB tidak sah untuk digit: ' + cidbAssignmentFinal.invalidDigits.join(', ') + '. Gunakan format seperti A-M.',
+      'Ralat Tugasan CIDB',
+      'error'
+    );
+  }
   
   // V6.8.0: Firebase code migration - jika edit PENGESYOR dan code berubah
   if (action === 'updateUser' && role === 'PENGESYOR' && firebaseCode && editingUserOldFirebaseCode && firebaseCode !== editingUserOldFirebaseCode) {
@@ -26041,7 +26222,9 @@ async function saveUser() {
     phone: phone,
     signUrl: signUrl,
     copUrl: copUrl,
-    firebaseCode: role === 'PENGESYOR' ? firebaseCode : ''
+    firebaseCode: role === 'PENGESYOR' ? firebaseCode : '',
+    cidbAkhir: isCidbRole ? cidbAssignmentFinal.cidbAkhir : [],
+    cidbAlpha: isCidbRole ? cidbAssignmentFinal.cidbAlpha : {}
   };
   
   if (action === 'addUser') {
@@ -26051,6 +26234,9 @@ async function saveUser() {
     payload.userEmail = email;
   }
   
+  const btnSaveUser = document.getElementById('btnSaveUser');
+  if (btnSaveUser) btnSaveUser.disabled = true;
+  startLoadingProgress(isEditUser ? 'Mengemas kini pengguna...' : 'Menyimpan pengguna...');
   try {
     const res = await fetchWithRetry(SCRIPT_URL, {
       method: 'POST',
@@ -26060,21 +26246,28 @@ async function saveUser() {
     const result = await res.json();
     
     if (result.status === 'success') {
-      await CustomAppModal.alert(result.message, 'Berjaya', 'success');
+      await finishLoadingProgress(true, 'Pengguna berjaya disimpan!');
       closeUserModal();
-      loadUsers();
+      await loadUsers();
+      await CustomAppModal.alert(result.message, 'Berjaya', 'success');
       if (typeof triggerAutoRefresh === 'function') triggerAutoRefresh();
     } else {
+      await finishLoadingProgress(false, 'Gagal menyimpan pengguna');
       await CustomAppModal.alert(result.message || 'Ralat tidak diketahui', 'Ralat', 'error');
     }
   } catch (e) {
+    await finishLoadingProgress(false, 'Ralat rangkaian');
     await CustomAppModal.alert('Ralat rangkaian: ' + e.message, 'Ralat', 'error');
+  } finally {
+    if (btnSaveUser) btnSaveUser.disabled = false;
   }
 }
 
 function closeUserModal() {
   document.getElementById('userModal').style.display = 'none';
   editingUserEmail = null;
+  // Reset tugasan CIDB supaya tiada state lama terbawa ke modal seterusnya.
+  renderCidbAssignment_([], {});
 }
 
 async function deleteUser(email) {
@@ -26117,102 +26310,77 @@ async function deleteUser(email) {
 }
 
 // =========================================================================
-// V6.8.0: FIREBASE RULES MANAGEMENT
+// V7.13.1: TUGASAN CIDB DALAM SISTEM (Users: CIDB_AKHIR / CIDB_ALPHA)
 // =========================================================================
 
-function showFirebaseRulesEditor() {
-  const firebaseCode = document.getElementById('userFormFirebaseCode').value.trim();
-  if (!firebaseCode) {
-    return CustomAppModal.alert('Sila isi Firebase Code terlebih dahulu.', 'Makluman', 'warning');
-  }
-  
-  const group = document.getElementById('userFormFirebaseRulesGroup');
-  group.style.display = 'block';
-  
-  loadFirebaseRules(firebaseCode);
+function normalizeCidbAlphaRange_(value) {
+  const raw = String(value || '').trim().toUpperCase().replace(/[–—]/g, '-');
+  const match = raw.match(/^([A-Z])\s*-\s*([A-Z])$/);
+  if (!match || match[1] > match[2]) return '';
+  return match[1] + '-' + match[2];
 }
 
-async function loadFirebaseRules(firebaseCode) {
-  const container = document.getElementById('firebaseRulesContainer');
+function renderCidbAssignment_(digits, alphaSplit) {
+  const container = document.getElementById('cidbRulesContainer');
   if (!container) return;
-  
-  let rules = { cidbEndsWith: [], alphaSplit: {} };
-  
-  // Cuba dapatkan dari Firebase
-  if (typeof dbFirestore !== 'undefined' && firebaseCode) {
-    try {
-      const doc = await dbFirestore.collection("users").doc(firebaseCode).get();
-      if (doc.exists) {
-        rules = doc.data();
-      }
-    } catch (e) {
-      console.log('Gagal baca Firebase rules:', e);
-    }
-  }
-  
-  const selectedDigits = rules.cidbEndsWith || [];
-  const alphaSplit = rules.alphaSplit || {};
-  
+
+  const selectedDigits = Array.isArray(digits) ? digits.map(d => String(d).trim()) : [];
+  const split = alphaSplit || {};
+
   let html = '';
   for (let i = 0; i <= 9; i++) {
     const digit = String(i);
-    const checked = selectedDigits.includes(digit) ? 'checked' : '';
-    const alphaVal = alphaSplit[digit] || '';
+    const isChecked = selectedDigits.includes(digit);
+    const alphaVal = split[digit] ? escHtml(split[digit]) : '';
     html += `<div style="display:flex; align-items:center; gap:6px; padding:4px;">
       <label style="display:flex; align-items:center; gap:4px; font-size:0.85rem; cursor:pointer; min-width:60px;">
-        <input type="checkbox" class="fb-digit-cb" value="${digit}" ${checked}> Akhir ${digit}
+        <input type="checkbox" class="cidb-digit-cb" id="cidbDigitCb_${digit}" value="${digit}" autocomplete="off" ${isChecked ? 'checked' : ''}> Akhir ${digit}
       </label>
-      <input type="text" class="fb-alpha-input" placeholder="cth: A-M" value="${alphaVal}" style="flex:1; padding:4px 6px; border:1px solid #d1d5db; border-radius:4px; font-size:0.8rem; ${checked ? '' : 'display:none;'}">
+      <input type="text" class="cidb-alpha-input" placeholder="cth: A-M" value="${alphaVal}" maxlength="5" autocomplete="off" style="flex:1; padding:4px 6px; border:1px solid #d1d5db; border-radius:4px; font-size:0.8rem; ${isChecked ? '' : 'display:none;'}">
     </div>`;
   }
   container.innerHTML = html;
-  
-  // Toggle alpha input on checkbox change
-  container.querySelectorAll('.fb-digit-cb').forEach(cb => {
+
+  // Set state secara eksplisit + kosongkan alpha input bila digit tidak ditick.
+  container.querySelectorAll('.cidb-digit-cb').forEach(cb => {
+    const digit = String(cb.value);
+    cb.checked = selectedDigits.includes(digit);
+    const alphaInput = cb.closest('div').querySelector('.cidb-alpha-input');
+    if (alphaInput) {
+      alphaInput.style.display = cb.checked ? '' : 'none';
+      if (!cb.checked) alphaInput.value = '';
+    }
     cb.addEventListener('change', function() {
-      const alphaInput = this.closest('div').querySelector('.fb-alpha-input');
-      if (alphaInput) {
-        alphaInput.style.display = this.checked ? '' : 'none';
+      const input = this.closest('div').querySelector('.cidb-alpha-input');
+      if (input) {
+        input.style.display = this.checked ? '' : 'none';
+        if (!this.checked) input.value = '';
       }
     });
   });
 }
 
-async function saveFirebaseRules() {
-  const firebaseCode = document.getElementById('userFormFirebaseCode').value.trim();
-  if (!firebaseCode) {
-    return CustomAppModal.alert('Sila isi Firebase Code terlebih dahulu.', 'Makluman', 'warning');
-  }
-  
-  const checks = document.querySelectorAll('.fb-digit-cb:checked');
-  const cidbEndsWith = Array.from(checks).map(cb => cb.value);
-  const alphaSplit = {};
-  document.querySelectorAll('.fb-digit-cb').forEach(cb => {
-    if (cb.checked) {
-      const alphaInput = cb.closest('div').querySelector('.fb-alpha-input');
-      if (alphaInput && alphaInput.value.trim()) {
-        alphaSplit[cb.value] = alphaInput.value.trim().toUpperCase();
-      }
+function readCidbAssignmentFromForm_() {
+  const cidbAkhir = [];
+  const cidbAlpha = {};
+  const invalidDigits = [];
+  const container = document.getElementById('cidbRulesContainer');
+  if (!container) return { cidbAkhir, cidbAlpha, invalidDigits };
+
+  container.querySelectorAll('.cidb-digit-cb').forEach(cb => {
+    if (!cb.checked) return;
+    const digit = String(cb.value);
+    cidbAkhir.push(digit);
+    const alphaInput = cb.closest('div').querySelector('.cidb-alpha-input');
+    const raw = alphaInput ? alphaInput.value.trim() : '';
+    if (raw) {
+      const range = normalizeCidbAlphaRange_(raw);
+      if (range) cidbAlpha[digit] = range;
+      else invalidDigits.push(digit);
     }
   });
-  
-  const statusEl = document.getElementById('firebaseRulesStatus');
-  statusEl.textContent = 'Menyimpan...';
-  
-  try {
-    if (typeof dbFirestore !== 'undefined') {
-      await dbFirestore.collection("users").doc(firebaseCode).set({
-        cidbEndsWith: cidbEndsWith,
-        alphaSplit: alphaSplit
-      }, { merge: true });
-      statusEl.textContent = 'Peraturan disimpan!';
-      setTimeout(() => { statusEl.textContent = ''; }, 3000);
-    } else {
-      statusEl.textContent = 'Firebase tidak tersedia';
-    }
-  } catch (e) {
-    statusEl.textContent = 'Ralat: ' + e.message;
-  }
+  cidbAkhir.sort();
+  return { cidbAkhir, cidbAlpha, invalidDigits };
 }
 
 // =========================================================================
@@ -26523,24 +26691,9 @@ function initAdminUserManagement() {
   const modal = document.getElementById('userModal');
   if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeUserModal(); });
   
-  // Role change toggles firebase fields
+  // Role change toggles Firebase & CIDB fields
   const roleSelect = document.getElementById('userFormRole');
   if (roleSelect) roleSelect.addEventListener('change', toggleFirebaseFields);
-  
-  // Firebase code input change -> show firebase rules editor
-  const fbCodeInput = document.getElementById('userFormFirebaseCode');
-  if (fbCodeInput) fbCodeInput.addEventListener('input', function() {
-    if (this.value.trim()) {
-      document.getElementById('userFormFirebaseRulesGroup').style.display = 'block';
-      loadFirebaseRules(this.value.trim());
-    } else {
-      document.getElementById('userFormFirebaseRulesGroup').style.display = 'none';
-    }
-  });
-  
-  // Firebase rules save
-  const btnSaveRules = document.getElementById('btnSaveFirebaseRules');
-  if (btnSaveRules) btnSaveRules.addEventListener('click', saveFirebaseRules);
   
   // Event delegation for edit/delete buttons in users table
   const tbody = document.getElementById('adminUsersTbody');

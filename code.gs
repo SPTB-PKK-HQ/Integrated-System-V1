@@ -236,6 +236,7 @@ function buildFirebaseClaims_(email, user) {
   return {
     role: String((user && user.role) || '').toUpperCase().trim(),
     firebaseCode: String(firebaseCode || '').trim(),
+    userId: String((user && user.userId) || '').trim(),
     userEmail: normalizedEmail,
     name: String((user && user.name) || '')
   };
@@ -257,7 +258,10 @@ function handleGetFirebaseToken(session) {
       status: 'success',
       firebaseToken: firebaseToken,
       uid: email,
-      claims: { role: claims.role, firebaseCode: claims.firebaseCode }
+      claims: { role: claims.role, firebaseCode: claims.firebaseCode, userId: claims.userId },
+      cidbAkhir: Array.isArray(user.cidbAkhir) ? user.cidbAkhir : [],
+      cidbAlpha: (user.cidbAlpha && typeof user.cidbAlpha === 'object') ? user.cidbAlpha : {},
+      cidbConfigured: user.cidbConfigured === true
     });
   } catch (e) {
     Logger.log('[FIREBASE] Gagal jana custom token: ' + e.toString());
@@ -846,6 +850,483 @@ function getAuthenticatedUserEmail(email) {
   }
 }
 
+// =========================================================================
+// V7.13.0: ID PENGGUNA UNIK (Fasa 0)
+// Format: USR-000001. ID dijana sekali, kekal, dan tidak boleh diedit.
+// =========================================================================
+const USER_ID_HEADER = 'ID_PENGGUNA';
+const USER_ID_PREFIX = 'USR-';
+const USER_ID_PAD_LENGTH = 6;
+// Pembilang kekal supaya ID pengguna yang dipadam TIDAK diguna semula.
+const USER_ID_COUNTER_KEY = 'STB_USER_ID_LAST_SEQ';
+
+function normalizeUserId_(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+function parseUserIdSeq_(value) {
+  const match = normalizeUserId_(value).match(/^USR-(\d+)$/);
+  if (!match) return 0;
+  const n = parseInt(match[1], 10);
+  return isNaN(n) ? 0 : n;
+}
+
+function readLastUserIdSeq_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty(USER_ID_COUNTER_KEY);
+    const n = parseInt(raw || '0', 10);
+    return isNaN(n) ? 0 : n;
+  } catch (error) {
+    return 0;
+  }
+}
+
+function setLastUserIdSeqAtLeast_(seq) {
+  const value = parseInt(seq, 10) || 0;
+  if (value <= 0) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const current = parseInt(props.getProperty(USER_ID_COUNTER_KEY) || '0', 10) || 0;
+    if (value > current) props.setProperty(USER_ID_COUNTER_KEY, String(value));
+  } catch (error) {
+    Logger.log('[V7.13.0] Gagal menyimpan pembilang ID: ' + error.toString());
+  }
+}
+
+function bumpLastUserIdSeq_(userId) {
+  setLastUserIdSeqAtLeast_(parseUserIdSeq_(userId));
+}
+
+function normalizeHeaderKey_(header) {
+  return String(header || '').toUpperCase().replace(/[\s_-]+/g, '');
+}
+
+function isUserIdHeader_(header) {
+  const key = normalizeHeaderKey_(header);
+  return key === 'IDPENGGUNA' || key === 'USERID' || key === 'IDPENGGUNAUNIK';
+}
+
+function isCidbAkhirHeader_(header) {
+  const key = normalizeHeaderKey_(header);
+  return key === 'CIDBAKHIR' || key === 'CIDBEND' || key === 'CIDBENDSWITH' || key === 'AKHIRCIDB';
+}
+
+function isCidbAlphaHeader_(header) {
+  const key = normalizeHeaderKey_(header);
+  return key === 'CIDBALPHA' || key === 'ALPHASPLIT' || key === 'CIDBALPHASPLIT' || key === 'JULATALPHA';
+}
+
+function findUserIdColumnIndex_(headers) {
+  if (!headers || !headers.length) return -1;
+  for (let i = 0; i < headers.length; i++) {
+    if (isUserIdHeader_(headers[i])) return i;
+  }
+  return -1;
+}
+
+function findCidbAkhirColumnIndex_(headers) {
+  if (!headers || !headers.length) return -1;
+  for (let i = 0; i < headers.length; i++) {
+    if (isCidbAkhirHeader_(headers[i])) return i;
+  }
+  return -1;
+}
+
+function findCidbAlphaColumnIndex_(headers) {
+  if (!headers || !headers.length) return -1;
+  for (let i = 0; i < headers.length; i++) {
+    if (isCidbAlphaHeader_(headers[i])) return i;
+  }
+  return -1;
+}
+
+// Lock dokumen untuk penjanaan ID. Flag ini mengelakkan nested lock
+// apabila ensureUserIdColumn_ dipanggil dari dalam operasi yang sudah lock.
+let _userIdDocLockHeld = false;
+
+function withUserIdLock_(fn) {
+  if (typeof fn !== 'function') return null;
+  if (_userIdDocLockHeld) return fn();
+
+  const lock = LockService.getDocumentLock();
+  let locked = false;
+  try {
+    locked = lock.tryLock(10000);
+    if (!locked) return null;
+    _userIdDocLockHeld = true;
+    return fn();
+  } finally {
+    _userIdDocLockHeld = false;
+    if (locked) lock.releaseLock();
+  }
+}
+
+// Pastikan lajur ID_PENGGUNA wujud. Lajur ditambah selepas lajur sedia ada
+// supaya susunan (NAMA, EMEL, ROLE...) tidak berubah.
+function ensureUserIdColumn_(sheet) {
+  if (!sheet) return -1;
+
+  // Laluan pantas: jangan minta lock jika lajur sudah wujud. Ini mengelak
+  // kegagalan ID hanya kerana proses lain memegang lock semasa login.
+  const currentLastColumn = Math.max(sheet.getLastColumn(), 1);
+  const currentHeaders = sheet.getRange(1, 1, 1, currentLastColumn).getDisplayValues()[0];
+  const currentIndex = findUserIdColumnIndex_(currentHeaders);
+  if (currentIndex !== -1) return currentIndex;
+
+  const result = withUserIdLock_(function () {
+    const lastColumn = Math.max(sheet.getLastColumn(), 1);
+    const headers = sheet.getRange(1, 1, 1, lastColumn).getDisplayValues()[0];
+    const existing = findUserIdColumnIndex_(headers);
+    if (existing !== -1) return existing;
+
+    // Sekurang-kurangnya kolum 9: fallback sedia ada menggunakan indeks
+    // 0,1,2,3,5,6 (NAMA/EMEL/ROLE/WARNA/TELEFON/GAMBAR). ID tidak boleh
+    // bertindih dengan lajur fallback jika header asal tidak lengkap.
+    const targetColumn = Math.max(lastColumn + 1, 9);
+    if (sheet.getMaxColumns() < targetColumn) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(), targetColumn - sheet.getMaxColumns());
+    }
+    sheet.getRange(1, targetColumn).setValue(USER_ID_HEADER);
+    return targetColumn - 1;
+  });
+  return result === null ? -1 : result;
+}
+
+function collectUserIds_(sheet, idColumnIndex) {
+  if (!sheet || idColumnIndex < 0) return [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  const values = sheet.getRange(2, idColumnIndex + 1, lastRow - 1, 1).getDisplayValues();
+  const ids = [];
+  for (let i = 0; i < values.length; i++) {
+    const id = normalizeUserId_(values[i][0]);
+    if (id) ids.push(id);
+  }
+  return ids;
+}
+
+function createUserIdGenerator_(existingIds, startSeq) {
+  const used = {};
+  let max = parseInt(startSeq, 10) || 0;
+  (existingIds || []).forEach(function (id) {
+    const normalized = normalizeUserId_(id);
+    if (!normalized) return;
+    used[normalized] = true;
+    const n = parseUserIdSeq_(normalized);
+    if (n > max) max = n;
+  });
+
+  const nextUserId = function () {
+    let n = max + 1;
+    let candidate = '';
+    do {
+      candidate = USER_ID_PREFIX + String(n).padStart(USER_ID_PAD_LENGTH, '0');
+      n++;
+    } while (used[candidate]);
+    max = n - 1;
+    used[candidate] = true;
+    return candidate;
+  };
+  nextUserId.getMaxSeq = function () { return max; };
+  return nextUserId;
+}
+
+function nextUserId_(existingIds, startSeq) {
+  return createUserIdGenerator_(existingIds, startSeq)();
+}
+
+function generateNextUserId_(sheet) {
+  const id = withUserIdLock_(function () {
+    const idColumnIndex = ensureUserIdColumn_(sheet);
+    if (idColumnIndex < 0) throw new Error('Lajur ID_PENGGUNA tidak dapat disediakan.');
+    const startSeq = readLastUserIdSeq_();
+    const newId = nextUserId_(collectUserIds_(sheet, idColumnIndex), startSeq);
+    // Simpan pembilang dalam lock yang sama supaya ID tidak boleh diguna semula.
+    setLastUserIdSeqAtLeast_(parseUserIdSeq_(newId));
+    return newId;
+  });
+  if (id === null) throw new Error('Sistem sibuk menjana ID pengguna. Sila cuba lagi.');
+  return id;
+}
+
+// Isi ID untuk semua baris pengguna sedia ada yang masih kosong.
+function ensureUserIds_(sheet) {
+  if (!sheet) return 0;
+  try {
+    const writes = withUserIdLock_(function () {
+      const idColumnIndex = ensureUserIdColumn_(sheet);
+      const lastRow = sheet.getLastRow();
+      if (idColumnIndex < 0 || lastRow < 2) return 0;
+
+      const data = sheet.getDataRange().getDisplayValues();
+      const headers = data.shift() || [];
+      const nameIndex = headers.findIndex(h => h && h.toString().toUpperCase().includes('NAMA'));
+      const emailIndex = headers.findIndex(h => h && (h.toString().toUpperCase().includes('EMEL') || h.toString().toUpperCase().includes('EMAIL') || h.toString().toUpperCase().includes('E-MEL')));
+
+      const ids = data.map(function (row) {
+        return idColumnIndex < row.length ? normalizeUserId_(row[idColumnIndex]) : '';
+      });
+      const existing = ids.filter(function (id) { return !!id; });
+      const startSeq = readLastUserIdSeq_();
+      const nextId = createUserIdGenerator_(existing, startSeq);
+      let writesCount = 0;
+
+      for (let i = 0; i < data.length; i++) {
+        if (ids[i]) continue;
+        const name = nameIndex !== -1 ? String(data[i][nameIndex] || '').trim() : '';
+        const email = emailIndex !== -1 ? String(data[i][emailIndex] || '').trim() : '';
+        if (!name && !email) continue;
+        ids[i] = nextId();
+        writesCount++;
+      }
+
+      // Inisialisasi pembilang walaupun tiada ID baru dijana, supaya ID tertinggi
+      // yang ada tidak boleh diguna semula selepas pengguna dipadam.
+      setLastUserIdSeqAtLeast_(nextId.getMaxSeq());
+
+      if (writesCount > 0) {
+        const output = ids.map(function (id) { return [id || '']; });
+        sheet.getRange(2, idColumnIndex + 1, output.length, 1).setValues(output);
+        Logger.log('[V7.13.0] ID pengguna dijana untuk ' + writesCount + ' baris.');
+      }
+      return writesCount;
+    });
+    return writes === null ? 0 : writes;
+  } catch (error) {
+    Logger.log('[V7.13.0] Gagal memastikan ID pengguna: ' + error.toString());
+    return 0;
+  }
+}
+
+// Jana ID untuk satu baris apabila pengguna log masuk sebelum backfill admin.
+function ensureUserIdForRow_(sheet, rowNumber, idColumnIndex) {
+  if (!sheet || rowNumber < 2) return '';
+  try {
+    const id = withUserIdLock_(function () {
+      const idCol = (idColumnIndex === undefined || idColumnIndex < 0)
+        ? ensureUserIdColumn_(sheet)
+        : idColumnIndex;
+      if (idCol < 0) return '';
+
+      const cell = sheet.getRange(rowNumber, idCol + 1);
+      const current = normalizeUserId_(cell.getDisplayValue());
+      if (current) {
+        bumpLastUserIdSeq_(current);
+        return current;
+      }
+
+      const newId = nextUserId_(collectUserIds_(sheet, idCol), readLastUserIdSeq_());
+      cell.setValue(newId);
+      setLastUserIdSeqAtLeast_(parseUserIdSeq_(newId));
+      Logger.log('[V7.13.0] ID pengguna dijana untuk baris ' + rowNumber + ': ' + newId);
+      return newId;
+    });
+    return id === null ? '' : id;
+  } catch (error) {
+    Logger.log('[V7.13.0] Gagal menjana ID untuk baris ' + rowNumber + ': ' + error.toString());
+    return '';
+  }
+}
+
+// =========================================================================
+// V7.13.1: TUGASAN CIDB DALAM SISTEM (Fasa 1)
+// CIDB_AKHIR: digit terakhir CIDB, contoh "0, 1, 2" atau "8, 9".
+// CIDB_ALPHA: JSON julat alpha per digit, contoh {"8":"A-M","9":"N-Z"}.
+// =========================================================================
+const USER_CIDB_AKHIR_HEADER = 'CIDB_AKHIR';
+const USER_CIDB_ALPHA_HEADER = 'CIDB_ALPHA';
+
+function parseCidbAkhir_(value) {
+  if (value === null || value === undefined || value === '') return [];
+  let items = value;
+  if (!Array.isArray(items)) {
+    const raw = String(value).trim();
+    if (!raw) return [];
+    if (raw.charAt(0) === '[') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) items = parsed;
+      } catch (e) {}
+    }
+    if (!Array.isArray(items)) items = raw.split(/[^0-9]+/);
+  }
+
+  const seen = {};
+  const out = [];
+  items.forEach(function (item) {
+    const digits = String(item).match(/[0-9]/g) || [];
+    digits.forEach(function (digit) {
+      if (!seen[digit]) {
+        seen[digit] = true;
+        out.push(digit);
+      }
+    });
+  });
+  return out.sort();
+}
+
+function normalizeCidbAlphaRange_(value) {
+  const raw = String(value || '').trim().toUpperCase().replace(/[–—]/g, '-');
+  const match = raw.match(/^([A-Z])\s*-\s*([A-Z])$/);
+  if (!match || match[1] > match[2]) return '';
+  return match[1] + '-' + match[2];
+}
+
+function parseCidbAlpha_(value, digits) {
+  if (value === null || value === undefined || value === '') return {};
+  let source = value;
+
+  if (typeof source === 'string') {
+    const raw = source.trim();
+    if (!raw) return {};
+
+    const singleRange = normalizeCidbAlphaRange_(raw);
+    if (singleRange) {
+      const out = {};
+      parseCidbAkhir_(digits).forEach(function (digit) {
+        out[digit] = singleRange;
+      });
+      return out;
+    }
+
+    try {
+      source = JSON.parse(raw);
+    } catch (e) {
+      source = {};
+      raw.split(/[;|]+/).forEach(function (pair) {
+        const bits = pair.split(/[:=]/);
+        if (bits.length >= 2) {
+          source[String(bits[0]).trim()] = bits.slice(1).join(':').trim();
+        }
+      });
+    }
+  }
+
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+  const out = {};
+  Object.keys(source).forEach(function (key) {
+    const digit = String(key).trim();
+    if (!/^[0-9]$/.test(digit)) return;
+    const range = normalizeCidbAlphaRange_(source[key]);
+    if (range) out[digit] = range;
+  });
+  return out;
+}
+
+function normalizeCidbAlphaForDigits_(value, digits) {
+  const digitList = parseCidbAkhir_(digits);
+  const allowed = {};
+  digitList.forEach(function (digit) { allowed[digit] = true; });
+  const parsed = parseCidbAlpha_(value, digitList);
+  const out = {};
+  Object.keys(parsed).forEach(function (digit) {
+    if (allowed[digit]) out[digit] = parsed[digit];
+  });
+  return out;
+}
+
+function serializeCidbAkhir_(value) {
+  return parseCidbAkhir_(value).join(', ');
+}
+
+function serializeCidbAlpha_(value, digits) {
+  return JSON.stringify(parseCidbAlpha_(value, digits));
+}
+
+// Pastikan lajur ID_PENGGUNA, CIDB_AKHIR dan CIDB_ALPHA wujud.
+function ensureCidbColumns_(sheet) {
+  if (!sheet) return { userId: -1, cidbAkhir: -1, cidbAlpha: -1 };
+  const ensuredUserId = ensureUserIdColumn_(sheet);
+  if (ensuredUserId < 0) return { userId: -1, cidbAkhir: -1, cidbAlpha: -1 };
+
+  const readIndices = function () {
+    const lastColumn = Math.max(sheet.getLastColumn(), 1);
+    const headers = sheet.getRange(1, 1, 1, lastColumn).getDisplayValues()[0];
+    return {
+      userId: findUserIdColumnIndex_(headers),
+      cidbAkhir: findCidbAkhirColumnIndex_(headers),
+      cidbAlpha: findCidbAlphaColumnIndex_(headers),
+      lastColumn: Math.max(lastColumn, headers.length)
+    };
+  };
+
+  let current = readIndices();
+  if (current.cidbAkhir !== -1 && current.cidbAlpha !== -1) {
+    return {
+      userId: current.userId !== -1 ? current.userId : ensuredUserId,
+      cidbAkhir: current.cidbAkhir,
+      cidbAlpha: current.cidbAlpha
+    };
+  }
+
+  const result = withUserIdLock_(function () {
+    let state = readIndices();
+    let lastColumn = state.lastColumn;
+
+    const appendHeader = function (header, minColumn) {
+      const target = Math.max(lastColumn + 1, minColumn);
+      if (sheet.getMaxColumns() < target) {
+        sheet.insertColumnsAfter(sheet.getMaxColumns(), target - sheet.getMaxColumns());
+      }
+      sheet.getRange(1, target).setValue(header);
+      lastColumn = Math.max(lastColumn, target);
+      return target - 1;
+    };
+
+    if (state.cidbAkhir === -1) state.cidbAkhir = appendHeader(USER_CIDB_AKHIR_HEADER, 10);
+    if (state.cidbAlpha === -1) state.cidbAlpha = appendHeader(USER_CIDB_ALPHA_HEADER, 11);
+
+    const verified = readIndices();
+    return {
+      userId: verified.userId !== -1 ? verified.userId : ensuredUserId,
+      cidbAkhir: verified.cidbAkhir,
+      cidbAlpha: verified.cidbAlpha
+    };
+  });
+
+  return result || { userId: ensuredUserId, cidbAkhir: -1, cidbAlpha: -1 };
+}
+
+// =========================================================================
+// V7.13.2: PADANAN TUGASAN CIDB & HANDOVER (Fasa 2A)
+// =========================================================================
+const CIDB_NUMBER_TO_LETTER_ = {
+  '0': 'K', '1': 'S', '2': 'D', '3': 'T', '4': 'E',
+  '5': 'L', '6': 'E', '7': 'T', '8': 'L', '9': 'S'
+};
+
+function getCidbFirstLetterServer_(companyName) {
+  let first = String(companyName || '').trim().toUpperCase().charAt(0);
+  if (/[0-9]/.test(first)) first = CIDB_NUMBER_TO_LETTER_[first] || first;
+  return first;
+}
+
+function userHasCidbAssignment_(profile) {
+  return !!(profile && Array.isArray(profile.cidbAkhir) && profile.cidbAkhir.length > 0);
+}
+
+function matchesCidbAssignmentData_(cidb, syarikat, profile) {
+  if (!userHasCidbAssignment_(profile)) return false;
+  const lastDigit = String(cidb || '').trim().slice(-1);
+  if (!/^[0-9]$/.test(lastDigit)) return false;
+  const digits = profile.cidbAkhir.map(function (digit) { return String(digit); });
+  if (!digits.includes(lastDigit)) return false;
+  const alphaMap = profile.cidbAlpha || {};
+  const range = alphaMap[lastDigit];
+  if (!range) return true;
+  const normalized = normalizeCidbAlphaRange_(range);
+  if (!normalized) return true;
+  const parts = normalized.split('-');
+  if (parts.length !== 2) return true;
+  const first = getCidbFirstLetterServer_(syarikat);
+  return first >= parts[0] && first <= parts[1];
+}
+
+function recordMatchesCidbProfile_(record, profile) {
+  if (!record) return false;
+  return matchesCidbAssignmentData_(record.cidb, record.syarikat, profile);
+}
+
 /**
  * Fungsi untuk mencari profil pengguna dari Sheet 'Users' berdasarkan emel
  * @param {string} email - Alamat emel pengguna
@@ -860,6 +1341,9 @@ function findUserByEmail(email) {
       Logger.log(`[V6.5.0] Sheet '${USERS_SHEET_NAME}' tidak dijumpai`);
       return null;
     }
+
+    // Pastikan lajur ID_PENGGUNA, CIDB_AKHIR dan CIDB_ALPHA wujud.
+    const ensuredCols = ensureCidbColumns_(sheet);
     
     const data = sheet.getDataRange().getDisplayValues();
     if (!data || data.length < 2) {
@@ -879,6 +1363,9 @@ function findUserByEmail(email) {
     const copColIndex = headers.findIndex(h => h && (h.toString().toUpperCase().includes('COP') || h.toString().toUpperCase().includes('STAMP')));
     // Cari indeks untuk gambar pengguna
     const imageColIndex = headers.findIndex(h => h && (h.toString().toUpperCase().includes('GAMBAR') || h.toString().toUpperCase().includes('IMAGE') || h.toString().toUpperCase().includes('PHOTO') || h.toString().toUpperCase().includes('PICTURE') || h.toString().toUpperCase().includes('PROFILE')));
+    const userIdColIndex = findUserIdColumnIndex_(headers);
+    const cidbAkhirColIndex = findCidbAkhirColumnIndex_(headers);
+    const cidbAlphaColIndex = findCidbAlphaColumnIndex_(headers);
     
     const finalNameIndex = nameColIndex !== -1 ? nameColIndex : 0;
     const finalEmailIndex = emailColIndex !== -1 ? emailColIndex : 1;
@@ -888,6 +1375,9 @@ function findUserByEmail(email) {
     const finalImageIndex = imageColIndex !== -1 ? imageColIndex : 7;
     const finalSignIndex = signColIndex !== -1 ? signColIndex : -1;
     const finalCopIndex = copColIndex !== -1 ? copColIndex : -1;
+    const finalUserIdIndex = userIdColIndex !== -1 ? userIdColIndex : ensuredCols.userId;
+    const finalCidbAkhirIndex = cidbAkhirColIndex !== -1 ? cidbAkhirColIndex : ensuredCols.cidbAkhir;
+    const finalCidbAlphaIndex = cidbAlphaColIndex !== -1 ? cidbAlphaColIndex : ensuredCols.cidbAlpha;
     
     // Cari pengguna berdasarkan emel (case-insensitive)
     const normalizedSearchEmail = email.toLowerCase().trim();
@@ -900,8 +1390,19 @@ function findUserByEmail(email) {
         const safeGet = (index, defaultValue = '') => {
           return row && row[index] !== undefined && row[index] !== null ? String(row[index]).trim() : defaultValue;
         };
+
+        let userId = finalUserIdIndex !== -1 ? normalizeUserId_(safeGet(finalUserIdIndex)) : '';
+        if (!userId) {
+          userId = ensureUserIdForRow_(sheet, i + 2, finalUserIdIndex);
+        }
         
+        const cidbAkhirRaw = finalCidbAkhirIndex !== -1 ? safeGet(finalCidbAkhirIndex) : '';
+        const cidbAkhir = parseCidbAkhir_(cidbAkhirRaw);
+        const cidbAlphaRaw = finalCidbAlphaIndex !== -1 ? safeGet(finalCidbAlphaIndex) : '';
+        const cidbAlpha = normalizeCidbAlphaForDigits_(cidbAlphaRaw, cidbAkhir);
+        const cidbConfigured = String(cidbAkhirRaw || '').trim() !== '' || String(cidbAlphaRaw || '').trim() !== '';
         const user = {
+          userId: userId,
           name: safeGet(finalNameIndex),
           email: safeGet(finalEmailIndex),
           role: safeGet(finalRoleIndex).toUpperCase(),
@@ -910,10 +1411,14 @@ function findUserByEmail(email) {
           imageUrl: safeGet(finalImageIndex),
           // V6.5.1: Tambah atribut signUrl dan copUrl
           signUrl: finalSignIndex !== -1 ? safeGet(finalSignIndex) : '',
-          copUrl: finalCopIndex !== -1 ? safeGet(finalCopIndex) : ''
+          copUrl: finalCopIndex !== -1 ? safeGet(finalCopIndex) : '',
+          // V7.13.1: Tugasan CIDB dalam sistem
+          cidbAkhir: cidbAkhir,
+          cidbAlpha: cidbAlpha,
+          cidbConfigured: cidbConfigured
         };
 
-        Logger.log(`[V6.5.0] Pengguna dijumpai: ${user.name} (${user.email}) - Role: ${user.role}`);
+        Logger.log(`[V6.5.0] Pengguna dijumpai: ${user.name} (${user.email}) - Role: ${user.role} - ID: ${user.userId || '-'} - CIDB: ${cidbAkhir.join(',') || '-'}`);
         return user;
       }
     }
@@ -931,16 +1436,19 @@ function findUserByEmail(email) {
 // pada setiap permintaan (mempercepatkan verifyUserAccess).
 // TTL 10 minit; cache dibuang dalam handleAddUser/UpdateUser/DeleteUser.
 const USER_CACHE_TTL_SECONDS = 600;
+const USER_CACHE_KEY_PREFIX = 'STB_USER_V4_';
 
 function findUserByEmailCached(email) {
   try {
     const cache = CacheService.getScriptCache();
-    const cacheKey = 'STB_USER_' + String(email).toLowerCase().trim();
+    const cacheKey = USER_CACHE_KEY_PREFIX + String(email).toLowerCase().trim();
     
     const cached = cache.get(cacheKey);
     if (cached) {
       try {
-        return JSON.parse(cached);
+        const cachedUser = JSON.parse(cached);
+        // Fasa 0: cache lama tanpa userId diabaikan supaya ID sempat dijana.
+        if (cachedUser && cachedUser.userId) return cachedUser;
       } catch (e) {}
     }
     
@@ -961,7 +1469,7 @@ function invalidateUserCache(email) {
   try {
     if (!email) return;
     const cache = CacheService.getScriptCache();
-    cache.remove('STB_USER_' + String(email).toLowerCase().trim());
+    cache.remove(USER_CACHE_KEY_PREFIX + String(email).toLowerCase().trim());
   } catch (e) {}
 }
 
@@ -1094,7 +1602,8 @@ function handleWhoAmI(session) {
     activeIsEffective: !!active.email && active.email === effectiveEmail,
     registered: !!user,
     role: user ? user.role : '',
-    name: user ? user.name : ''
+    name: user ? user.name : '',
+    userId: user ? (user.userId || '') : ''
   });
 }
 
@@ -1206,7 +1715,7 @@ function doGet(e) {
         dashCache.remove(DASHBOARD_ADMIN_TIME_CACHE_KEY);
         dashCache.remove(DASHBOARD_PKA_TIME_CACHE_KEY);
       } catch (e) {}
-      result = getApplicationsData(effectiveRole, effectiveUserName, '', true, '', DEFAULT_MONTHS_WINDOW, '', '');
+      result = getApplicationsData(effectiveRole, effectiveUserName, '', true, '', DEFAULT_MONTHS_WINDOW, '', '', false, '', gate.user);
     } else if (action === "getRow") {
       // V6.13.0: getRow penuh hanya untuk ADMIN.
       const admin = requireAdminSession_(token, email);
@@ -1222,14 +1731,14 @@ function doGet(e) {
       const forceRefresh = params.refresh === 'true' || params.refresh === '1';
       result = getApplicationsData(effectiveRole, effectiveUserName, clientVersion, forceRefresh,
         params.w || '', params.months || DEFAULT_MONTHS_WINDOW,
-        params.from || '', params.to || '', params.slim === '1', params.gred || '');
+        params.from || '', params.to || '', params.slim === '1', params.gred || '', gate.user);
     } else if (action === "getDashboardStats") {
       // V6.10.0: Agregat kecil untuk dashboard (12 bulan, <50KB, cache ScriptCache)
       // V7.12.0: gred optional untuk tapisan semua kad/carta/jadual.
       result = getDashboardStats(effectiveRole, effectiveUserName, params.gred || '');
     } else {
       result = getApplicationsData(effectiveRole, effectiveUserName, clientVersion, false,
-        params.w || '', DEFAULT_MONTHS_WINDOW, '', '');
+        params.w || '', DEFAULT_MONTHS_WINDOW, '', '', false, '', gate.user);
     }
     
     return result;
@@ -1457,6 +1966,7 @@ function doPost(e) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
       data.adminName = accessCheck.userProfile.name;
+      data.adminId = accessCheck.userProfile.userId || '';
       // data.userEmail = email pengguna baru, data.email = email admin
       data.newUserEmail = data.userEmail || '';
       return handleAddUser(data);
@@ -1472,6 +1982,7 @@ function doPost(e) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
       data.adminName = accessCheck.userProfile.name;
+      data.adminId = accessCheck.userProfile.userId || '';
       // data.targetEmail = email pengguna yang nak diupdate
       return handleUpdateUser(data);
     }
@@ -1486,6 +1997,7 @@ function doPost(e) {
         return createJSONOutput({ status: "error", message: accessCheck.error });
       }
       data.adminName = accessCheck.userProfile.name;
+      data.adminId = accessCheck.userProfile.userId || '';
       return handleDeleteUser(data);
     }
     
@@ -1629,7 +2141,7 @@ function doPost(e) {
       if (!sheet) {
         return createJSONOutput({ status: "error", message: "Sheet not found" });
       }
-      return handleSiasatSahkan(data, sheet);
+      return handleSiasatSahkan(data, sheet, accessCheck.userProfile);
     }
 
     // Handler SIASAT: Pelulus tolak ke Pengesyor + WA
@@ -1645,7 +2157,7 @@ function doPost(e) {
       if (!sheet) {
         return createJSONOutput({ status: "error", message: "Sheet not found" });
       }
-      return handleSiasatTolak(data, sheet);
+      return handleSiasatTolak(data, sheet, accessCheck.userProfile);
     }
 
     // Handler SIASAT: Pelulus undo pengesahan selagi emel SPI belum dihantar
@@ -1661,7 +2173,7 @@ function doPost(e) {
       if (!sheet) {
         return createJSONOutput({ status: "error", message: "Sheet not found" });
       }
-      return handleSiasatUndo(data, sheet);
+      return handleSiasatUndo(data, sheet, accessCheck.userProfile);
     }
     
     const shouldCreateFolder = data.createFolder === true;
@@ -2012,9 +2524,25 @@ function handleUpdateRecord(data, sheet, actorProfile) {
     // Pelulus mesti undo keputusan terlebih dahulu sebelum pengesyor boleh undo syor.
     // Sekat cubaan pengesyor mengosongkan syor atau keputusan pelulus yang masih aktif.
     const actorRole = normalizeRoleKey(actorProfile && actorProfile.role);
+    const actorName = (actorProfile && actorProfile.name) ? String(actorProfile.name).trim() : String(userName);
+    const actorId = (actorProfile && actorProfile.userId) ? String(actorProfile.userId).trim() : '';
     const existingSyorStatus = String(existingData[13] == null ? '' : existingData[13]).trim();
+    const existingTarikhSyor = String(existingData[14] == null ? '' : existingData[14]).trim();
     const existingKelulusan = String(existingData[23] == null ? '' : existingData[23]).trim();
     const existingTarikhLulus = String(existingData[24] == null ? '' : existingData[24]).trim();
+    const existingPengesyor = existingData[12] !== undefined && existingData[12] !== null ? String(existingData[12]).trim() : '';
+    const existingPelulus = existingData[25] !== undefined && existingData[25] !== null ? String(existingData[25]).trim() : '';
+    const isExistingSiasat = existingSyorStatus.toUpperCase() === 'SIASAT';
+    const existingSyorCommitted = existingSyorStatus !== '' || existingTarikhSyor !== '';
+    const existingLulusCommitted = existingKelulusan !== '' || existingTarikhLulus !== '';
+    // Fasa 2A: rekod sudah syor/lulus mengekalkan nama pelaku asal. Pegawai
+    // CIDB semasa masih boleh menyambung SIASAT dengan jejak audit.
+    const nextPengesyor = (existingSyorCommitted && existingPengesyor !== '')
+      ? existingData[12]
+      : (data.pengesyor !== undefined ? data.pengesyor : existingData[12]);
+    const nextPelulus = (existingLulusCommitted && existingPelulus !== '')
+      ? existingData[25]
+      : (data.pelulus !== undefined ? data.pelulus : existingData[25]);
     const isPengesyor = actorRole === normalizeRoleKey(ROLE_PENGESYOR);
     if (isPengesyor && (existingKelulusan !== '' || existingTarikhLulus !== '')) {
       const clearsSyor = data.syor_status !== undefined && String(data.syor_status).trim() === '' && existingSyorStatus !== '';
@@ -2045,7 +2573,7 @@ function handleUpdateRecord(data, sheet, actorProfile) {
       data.date_submit_baru !== undefined ? data.date_submit_baru : (data.date_submit !== undefined ? data.date_submit : existingData[9]),
       (data.pautan && data.pautan.toString().trim() !== "") ? data.pautan : existingData[10],
       data.justifikasi_baru !== undefined ? formatJenisJustifikasi(jenisForJustifikasi, data.justifikasi_baru) : (data.justifikasi !== undefined ? formatJenisJustifikasi(jenisForJustifikasi, data.justifikasi) : existingData[11]),
-      data.pengesyor !== undefined ? data.pengesyor : existingData[12],
+      nextPengesyor,
       data.syor_status !== undefined ? data.syor_status : existingData[13],
       data.tarikh_syor !== undefined ? data.tarikh_syor : existingData[14]
     ];
@@ -2090,7 +2618,7 @@ function handleUpdateRecord(data, sheet, actorProfile) {
       const currentPelulus = rangePelulus.getValues()[0];
       const updatedPelulus = [
         data.tarikh_lulus !== undefined ? data.tarikh_lulus : currentPelulus[0],
-        data.pelulus !== undefined ? data.pelulus : currentPelulus[1],
+        nextPelulus,
         data.ubah_maklumat !== undefined ? data.ubah_maklumat : currentPelulus[2],
         data.ubah_gred !== undefined ? data.ubah_gred : currentPelulus[3]
       ];
@@ -2099,7 +2627,23 @@ function handleUpdateRecord(data, sheet, actorProfile) {
 
     // BLOK 5 (AC: Kolum 29) - borang_json
     if (data.borang_json !== undefined) {
-      sheet.getRange(rowNum, 29).setValue(data.borang_json);
+      let borangJsonToWrite = data.borang_json;
+      // Fasa 2A: SIASAT mengekalkan pengesyor asal dalam snapshot borang.
+      if (existingSyorCommitted && existingPengesyor) {
+        try {
+          const parsedBorang = JSON.parse(borangJsonToWrite);
+          if (parsedBorang && typeof parsedBorang === 'object') {
+            if (Object.prototype.hasOwnProperty.call(parsedBorang, 'db_pengesyor')) {
+              parsedBorang.db_pengesyor = existingPengesyor;
+            }
+            if (Object.prototype.hasOwnProperty.call(parsedBorang, 'pengesyor')) {
+              parsedBorang.pengesyor = existingPengesyor;
+            }
+            borangJsonToWrite = JSON.stringify(parsedBorang);
+          }
+        } catch (e) {}
+      }
+      sheet.getRange(rowNum, 29).setValue(borangJsonToWrite);
     }
     
     // BLOK 8 (AF: Kolum 32) - ulasan_spi
@@ -2128,8 +2672,8 @@ function handleUpdateRecord(data, sheet, actorProfile) {
           gred: data.gred !== undefined ? data.gred : existingData[2],
           jenis: data.jenis !== undefined ? data.jenis : existingData[3],
           alamat_perniagaan: alamatPerniagaanValue || 'Tiada',
-          pengesyor: data.pengesyor !== undefined ? data.pengesyor : existingData[12],
-          pelulus: data.pelulus !== undefined ? data.pelulus : existingData[25],
+          pengesyor: nextPengesyor,
+          pelulus: nextPelulus,
           justifikasi: data.justifikasi_baru !== undefined ? formatJenisJustifikasi(jenisForJustifikasi, data.justifikasi_baru) : (data.justifikasi !== undefined ? formatJenisJustifikasi(jenisForJustifikasi, data.justifikasi) : existingData[11]),
           pautan: (data.pautan && data.pautan.toString().trim() !== "") ? data.pautan : existingData[10],
           date_submit: dateSubmitValue,
@@ -2154,8 +2698,8 @@ function handleUpdateRecord(data, sheet, actorProfile) {
           gred: data.gred !== undefined ? data.gred : existingData[2],
           jenis: data.jenis !== undefined ? data.jenis : existingData[3],
           alamat_perniagaan: alamatPerniagaanValue || 'Tiada',
-          pengesyor: data.pengesyor !== undefined ? data.pengesyor : existingData[12],
-          pelulus: data.pelulus !== undefined ? data.pelulus : existingData[25],
+          pengesyor: nextPengesyor,
+          pelulus: nextPelulus,
           justifikasi: data.justifikasi_baru !== undefined ? formatJenisJustifikasi(jenisForJustifikasi, data.justifikasi_baru) : (data.justifikasi !== undefined ? formatJenisJustifikasi(jenisForJustifikasi, data.justifikasi) : existingData[11]),
           pautan: (data.pautan && data.pautan.toString().trim() !== "") ? data.pautan : existingData[10],
           date_submit: dateSubmitValue,
@@ -2244,7 +2788,11 @@ function handleUpdateRecord(data, sheet, actorProfile) {
       const actionDesc = pascaActionType === 'UNDO_RECOMMENDATION' 
         ? `Undo syor di baris ${rowNum} untuk ${data.syarikat || existingData[0] || 'syarikat'}`
         : `Rekod dikemaskini di baris ${rowNum} untuk ${data.syarikat || existingData[0] || 'syarikat'}`;
-      logActivity(userName, pascaActionType, actionDesc, '');
+      const handoverNote = (existingSyorCommitted && actorName && existingPengesyor &&
+        actorName.toUpperCase() !== existingPengesyor.toUpperCase())
+        ? ` [tindakan oleh ${actorName} bagi pihak ${existingPengesyor}]`
+        : '';
+      logActivity(actorName, pascaActionType, actionDesc + handoverNote, '', actorId);
 
       invalidateDataCache();
     } catch (postError) {
@@ -2594,6 +3142,11 @@ function getUsersData() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(USERS_SHEET_NAME);
   if (!sheet) return createJSONOutput([]);
+
+  // Fasa 0/1: pastikan lajur ID dan CIDB wujud, isi ID pengguna sedia ada.
+  const ensuredCols = ensureCidbColumns_(sheet);
+  ensureUserIds_(sheet);
+
   const data = sheet.getDataRange().getDisplayValues();
   if (!data || data.length < 2) return createJSONOutput([]);
   
@@ -2606,6 +3159,9 @@ function getUsersData() {
   // V6.5.1: Cari indeks untuk Tandatangan dan Cop
   const signColIndex = headers.findIndex(h => h && (h.toString().toUpperCase().includes('TANDATANGAN') || h.toString().toUpperCase().includes('SIGN')));
   const copColIndex = headers.findIndex(h => h && (h.toString().toUpperCase().includes('COP') || h.toString().toUpperCase().includes('STAMP')));
+  const userIdColIndex = findUserIdColumnIndex_(headers);
+  const cidbAkhirColIndex = findCidbAkhirColumnIndex_(headers);
+  const cidbAlphaColIndex = findCidbAlphaColumnIndex_(headers);
   
   const finalNameIndex = nameColIndex !== -1 ? nameColIndex : 0;
   const finalEmailIndex = emailColIndex !== -1 ? emailColIndex : 1;
@@ -2615,10 +3171,19 @@ function getUsersData() {
   const finalImageIndex = 6;
   const finalSignIndex = signColIndex !== -1 ? signColIndex : -1;
   const finalCopIndex = copColIndex !== -1 ? copColIndex : -1;
+  const finalUserIdIndex = userIdColIndex !== -1 ? userIdColIndex : ensuredCols.userId;
+  const finalCidbAkhirIndex = cidbAkhirColIndex !== -1 ? cidbAkhirColIndex : ensuredCols.cidbAkhir;
+  const finalCidbAlphaIndex = cidbAlphaColIndex !== -1 ? cidbAlphaColIndex : ensuredCols.cidbAlpha;
 
   const users = data.map(row => {
     const safeGet = (index, defaultValue = '') => { return row && row[index] !== undefined && row[index] !== null ? String(row[index]).trim() : defaultValue; };
+    const cidbAkhirRaw = finalCidbAkhirIndex !== -1 ? safeGet(finalCidbAkhirIndex) : '';
+    const cidbAlphaRaw = finalCidbAlphaIndex !== -1 ? safeGet(finalCidbAlphaIndex) : '';
+    const cidbAkhir = finalCidbAkhirIndex !== -1 ? parseCidbAkhir_(cidbAkhirRaw) : [];
+    const cidbAlpha = finalCidbAlphaIndex !== -1 ? normalizeCidbAlphaForDigits_(cidbAlphaRaw, cidbAkhir) : {};
+    const cidbConfigured = String(cidbAkhirRaw || '').trim() !== '' || String(cidbAlphaRaw || '').trim() !== '';
     return { 
+      userId: finalUserIdIndex !== -1 ? normalizeUserId_(safeGet(finalUserIdIndex)) : '',
       name: safeGet(finalNameIndex), 
       email: safeGet(finalEmailIndex), 
       role: safeGet(finalRoleIndex).toUpperCase(), 
@@ -2627,7 +3192,11 @@ function getUsersData() {
       imageUrl: safeGet(finalImageIndex),
       // V6.5.1: Tambah atribut signUrl dan copUrl
       signUrl: finalSignIndex !== -1 ? safeGet(finalSignIndex) : '',
-      copUrl: finalCopIndex !== -1 ? safeGet(finalCopIndex) : ''
+      copUrl: finalCopIndex !== -1 ? safeGet(finalCopIndex) : '',
+      // V7.13.1: Tugasan CIDB dalam sistem
+      cidbAkhir: cidbAkhir,
+      cidbAlpha: cidbAlpha,
+      cidbConfigured: cidbConfigured
     };
   }).filter(user => user.name !== "");
   return createJSONOutput(users);
@@ -2637,6 +3206,7 @@ function getUsersData() {
  * Fungsi untuk mendapatkan indeks lajur dari header Users sheet
  */
 function getUsersColumnIndices(sheet) {
+  const ensuredCols = ensureCidbColumns_(sheet);
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
   const nameCol = headers.findIndex(h => h && h.toString().toUpperCase().includes('NAMA'));
   const emailCol = headers.findIndex(h => h && (h.toString().toUpperCase().includes('EMEL') || h.toString().toUpperCase().includes('EMAIL') || h.toString().toUpperCase().includes('E-MEL')));
@@ -2645,7 +3215,27 @@ function getUsersColumnIndices(sheet) {
   const phoneCol = headers.findIndex(h => h && (h.toString().toUpperCase().includes('TELEFON') || h.toString().toUpperCase().includes('PHONE') || h.toString().toUpperCase().includes('NO TEL')));
   const signCol = headers.findIndex(h => h && (h.toString().toUpperCase().includes('TANDATANGAN') || h.toString().toUpperCase().includes('SIGN')));
   const copCol = headers.findIndex(h => h && (h.toString().toUpperCase().includes('COP') || h.toString().toUpperCase().includes('STAMP')));
+  const userIdCol = findUserIdColumnIndex_(headers);
+  const cidbAkhirCol = findCidbAkhirColumnIndex_(headers);
+  const cidbAlphaCol = findCidbAlphaColumnIndex_(headers);
+  const finalUserIdCol = userIdCol !== -1 ? userIdCol : ensuredCols.userId;
+  const finalCidbAkhirCol = cidbAkhirCol !== -1 ? cidbAkhirCol : ensuredCols.cidbAkhir;
+  const finalCidbAlphaCol = cidbAlphaCol !== -1 ? cidbAlphaCol : ensuredCols.cidbAlpha;
+  const maxCol = Math.max(
+    nameCol !== -1 ? nameCol : 0,
+    emailCol !== -1 ? emailCol : 1,
+    roleCol !== -1 ? roleCol : 2,
+    colorCol !== -1 ? colorCol : 3,
+    phoneCol !== -1 ? phoneCol : 5,
+    6,
+    signCol !== -1 ? signCol : 0,
+    copCol !== -1 ? copCol : 0,
+    finalUserIdCol,
+    finalCidbAkhirCol,
+    finalCidbAlphaCol
+  );
   return {
+    userId: finalUserIdCol,
     name: nameCol !== -1 ? nameCol : 0,
     email: emailCol !== -1 ? emailCol : 1,
     role: roleCol !== -1 ? roleCol : 2,
@@ -2654,7 +3244,9 @@ function getUsersColumnIndices(sheet) {
     image: 6,
     sign: signCol !== -1 ? signCol : -1,
     cop: copCol !== -1 ? copCol : -1,
-    totalCols: Math.max(nameCol !== -1 ? nameCol : 0, emailCol !== -1 ? emailCol : 1, roleCol !== -1 ? roleCol : 2, colorCol !== -1 ? colorCol : 3, phoneCol !== -1 ? phoneCol : 5, 6, signCol !== -1 ? signCol : 0, copCol !== -1 ? copCol : 0) + 1
+    cidbAkhir: finalCidbAkhirCol,
+    cidbAlpha: finalCidbAlphaCol,
+    totalCols: maxCol + 1
   };
 }
 
@@ -2668,6 +3260,9 @@ function handleAddUser(data) {
     if (!sheet) return createJSONOutput({ status: "error", message: "Sheet Users tidak dijumpai" });
     
     const idx = getUsersColumnIndices(sheet);
+    if (idx.userId < 0 || idx.cidbAkhir < 0 || idx.cidbAlpha < 0) {
+      return createJSONOutput({ status: "error", message: "Sistem sibuk menyediakan lajur pengguna. Sila cuba lagi." });
+    }
     const email = data.newUserEmail ? data.newUserEmail.toString().trim().toLowerCase() : '';
     if (!email) return createJSONOutput({ status: "error", message: "Email pengguna baru diperlukan" });
     
@@ -2678,20 +3273,31 @@ function handleAddUser(data) {
     // Cari baris kosong pertama
     const lastRow = sheet.getLastRow();
     const newRow = lastRow + 1;
+
+    // Fasa 0: jana ID pengguna unik.
+    const userId = generateNextUserId_(sheet);
     
     // Sediakan array data dengan panjang mencukupi
     const rowData = [];
     const totalCols = Math.max(idx.totalCols, 9);
     for (let i = 0; i < totalCols; i++) rowData.push('');
     
+    const newRole = (data.role || 'PENGESYOR').toUpperCase();
+    const isCidbRole = newRole === 'PENGESYOR' || newRole === 'PELULUS';
+    const cidbAkhir = isCidbRole ? parseCidbAkhir_(data.cidbAkhir) : [];
+    const cidbAlpha = isCidbRole ? normalizeCidbAlphaForDigits_(data.cidbAlpha, cidbAkhir) : {};
+
+    if (idx.userId !== -1) rowData[idx.userId] = userId;
     rowData[idx.name] = data.name || '';
     rowData[idx.email] = email;
-    rowData[idx.role] = (data.role || 'PENGESYOR').toUpperCase();
+    rowData[idx.role] = newRole;
     rowData[idx.color] = data.color || '#2563eb';
     rowData[idx.phone] = data.phone || '';
     rowData[idx.image] = data.imageUrl || '';
     if (idx.sign !== -1) rowData[idx.sign] = data.signUrl || '';
     if (idx.cop !== -1) rowData[idx.cop] = data.copUrl || '';
+    if (idx.cidbAkhir !== -1) rowData[idx.cidbAkhir] = serializeCidbAkhir_(cidbAkhir);
+    if (idx.cidbAlpha !== -1) rowData[idx.cidbAlpha] = JSON.stringify(cidbAlpha);
     
     sheet.getRange(newRow, 1, 1, totalCols).setValues([rowData]);
     
@@ -2701,10 +3307,22 @@ function handleAddUser(data) {
       PropertiesService.getScriptProperties().setProperty(propKey, data.firebaseCode.toString().trim());
     }
     
-    logActivity(data.adminName || "System", 'ADD_USER', `Tambah pengguna baru: ${data.name || ''} (${email}) - Role: ${rowData[idx.role]}`, '');
+    logActivity(data.adminName || "System", 'ADD_USER',
+      `Tambah pengguna baru: ${data.name || ''} (${email}) - Role: ${newRole} - ID: ${userId} - CIDB: ${cidbAkhir.join(',') || '-'}`,
+      '', data.adminId || '');
+
+    const handover = (isCidbRole && cidbAkhir.length > 0)
+      ? runCidbHandoverForUserChange_('', newRole, data.adminName || 'System', data.adminId || '')
+      : null;
+
     invalidateDataCache();
     invalidateUserCache(email);
-    return createJSONOutput({ status: "success", message: "Pengguna berjaya ditambah" });
+    return createJSONOutput({
+      status: "success",
+      message: "Pengguna berjaya ditambah" + buildHandoverMessageSuffix_(handover),
+      userId: userId,
+      handover: handover
+    });
     
   } catch (error) {
     return createJSONOutput({ status: "error", message: error.toString() });
@@ -2721,6 +3339,9 @@ function handleUpdateUser(data) {
     if (!sheet) return createJSONOutput({ status: "error", message: "Sheet Users tidak dijumpai" });
     
     const idx = getUsersColumnIndices(sheet);
+    if (idx.userId < 0 || idx.cidbAkhir < 0 || idx.cidbAlpha < 0) {
+      return createJSONOutput({ status: "error", message: "Sistem sibuk menyediakan lajur pengguna. Sila cuba lagi." });
+    }
     const email = data.targetEmail ? data.targetEmail.toString().trim().toLowerCase() : '';
     if (!email) return createJSONOutput({ status: "error", message: "Email pengguna diperlukan" });
     
@@ -2740,19 +3361,57 @@ function handleUpdateUser(data) {
     
     const totalCols = Math.max(idx.totalCols, 9);
     const existingRow = sheet.getRange(targetRow, 1, 1, totalCols).getValues()[0];
+
+    // Fasa 0: ID pengguna tidak boleh diubah. Jika baris lama belum ada ID,
+    // jana sekarang dan kekalkan untuk semua kemas kini seterusnya.
+    let existingUserId = idx.userId !== -1 ? normalizeUserId_(existingRow[idx.userId]) : '';
+    if (!existingUserId) {
+      existingUserId = generateNextUserId_(sheet);
+      if (idx.userId !== -1) existingRow[idx.userId] = existingUserId;
+    }
+    if (data.userId !== undefined && String(data.userId).trim() !== '' &&
+        normalizeUserId_(data.userId) !== existingUserId) {
+      return createJSONOutput({ status: "error", message: "ID pengguna tidak boleh diubah." });
+    }
     
+    const oldName = String(existingRow[idx.name] || '').trim();
+    const oldRole = String(existingRow[idx.role] || '').toUpperCase().trim();
+    const oldCidbAkhir = parseCidbAkhir_(existingRow[idx.cidbAkhir]);
+    const oldCidbAlpha = normalizeCidbAlphaForDigits_(existingRow[idx.cidbAlpha], oldCidbAkhir);
+
+    const nextRole = data.role !== undefined
+      ? String(data.role).toUpperCase()
+      : String(existingRow[idx.role] || '').toUpperCase();
+    const isCidbRole = nextRole === 'PENGESYOR' || nextRole === 'PELULUS';
+
     if (data.name !== undefined) existingRow[idx.name] = data.name;
-    if (data.role !== undefined) existingRow[idx.role] = data.role.toUpperCase();
+    if (data.role !== undefined) existingRow[idx.role] = nextRole;
     if (data.color !== undefined) existingRow[idx.color] = data.color;
     if (data.phone !== undefined) existingRow[idx.phone] = data.phone;
     if (data.imageUrl !== undefined) existingRow[idx.image] = data.imageUrl;
     if (data.signUrl !== undefined && idx.sign !== -1) existingRow[idx.sign] = data.signUrl;
     if (data.copUrl !== undefined && idx.cop !== -1) existingRow[idx.cop] = data.copUrl;
+
+    // Fasa 1: tugasan CIDB. Jika peranan bukan PENGESYOR/PELULUS, kosongkan.
+    let newCidbAkhir = oldCidbAkhir;
+    let newCidbAlpha = oldCidbAlpha;
+    if (data.cidbAkhir !== undefined || data.cidbAlpha !== undefined || data.role !== undefined) {
+      const cidbAkhirSource = isCidbRole
+        ? (data.cidbAkhir !== undefined ? data.cidbAkhir : existingRow[idx.cidbAkhir])
+        : [];
+      newCidbAkhir = parseCidbAkhir_(cidbAkhirSource);
+      const cidbAlphaSource = isCidbRole
+        ? (data.cidbAlpha !== undefined ? data.cidbAlpha : existingRow[idx.cidbAlpha])
+        : {};
+      newCidbAlpha = normalizeCidbAlphaForDigits_(cidbAlphaSource, newCidbAkhir);
+      existingRow[idx.cidbAkhir] = serializeCidbAkhir_(newCidbAkhir);
+      existingRow[idx.cidbAlpha] = JSON.stringify(newCidbAlpha);
+    }
     
     sheet.getRange(targetRow, 1, 1, totalCols).setValues([existingRow]);
     
     // Kemaskini Firebase code jika PENGESYOR
-    const currentRole = data.role !== undefined ? data.role.toUpperCase() : existingRow[idx.role];
+    const currentRole = nextRole;
     const props = PropertiesService.getScriptProperties();
     const propKey = 'FIREBASE_CODE_MAP_' + email;
     
@@ -2768,11 +3427,32 @@ function handleUpdateUser(data) {
       // Jika role ditukar bukan PENGESYOR, padam Firebase code
       props.deleteProperty(propKey);
     }
-    
-    logActivity(data.adminName || "System", 'UPDATE_USER', `Kemaskini pengguna: ${email}`, '');
+
+    // Fasa 2A: jika peranan/tugasan CIDB/nama berubah, pindahkan rekod
+    // belum hantar kepada pegawai CIDB semasa.
+    const roleChanged = oldRole !== nextRole;
+    const assignmentChanged =
+      JSON.stringify(oldCidbAkhir) !== JSON.stringify(newCidbAkhir) ||
+      JSON.stringify(oldCidbAlpha) !== JSON.stringify(newCidbAlpha);
+    const nameChanged = data.name !== undefined &&
+      String(data.name || '').trim().toUpperCase() !== oldName.toUpperCase();
+    const oldIsCidbRole = oldRole === 'PENGESYOR' || oldRole === 'PELULUS';
+    const shouldHandover = (oldIsCidbRole || isCidbRole) && (roleChanged || assignmentChanged || nameChanged);
+    const handover = shouldHandover
+      ? runCidbHandoverForUserChange_(oldRole, nextRole, data.adminName || 'System', data.adminId || '')
+      : null;
+
+    logActivity(data.adminName || "System", 'UPDATE_USER',
+      `Kemaskini pengguna: ${email} - ID: ${existingUserId || '-'}` + buildHandoverMessageSuffix_(handover),
+      '', data.adminId || '');
     invalidateDataCache();
     invalidateUserCache(email);
-    return createJSONOutput({ status: "success", message: "Pengguna berjaya dikemaskini" });
+    return createJSONOutput({
+      status: "success",
+      message: "Pengguna berjaya dikemaskini" + buildHandoverMessageSuffix_(handover),
+      userId: existingUserId,
+      handover: handover
+    });
     
   } catch (error) {
     return createJSONOutput({ status: "error", message: error.toString() });
@@ -2797,17 +3477,24 @@ function handleDeleteUser(data) {
     const headers = dataRange.shift();
     let targetRow = -1;
     let userName = '';
+    let userId = '';
+    let userRole = '';
     for (let i = 0; i < dataRange.length; i++) {
       const rowEmail = dataRange[i][idx.email] ? dataRange[i][idx.email].toString().trim().toLowerCase() : '';
       if (rowEmail === email) {
         targetRow = i + 2;
         userName = dataRange[i][idx.name] || '';
+        userId = idx.userId !== -1 ? normalizeUserId_(dataRange[i][idx.userId]) : '';
+        userRole = idx.role !== -1 ? String(dataRange[i][idx.role] || '').toUpperCase().trim() : '';
         break;
       }
     }
     
     if (targetRow === -1) return createJSONOutput({ status: "error", message: "Pengguna tidak dijumpai: " + email });
     
+    // Fasa 0: pastikan ID yang dipadam tidak akan dijana semula.
+    bumpLastUserIdSeq_(userId);
+
     // Padam row
     sheet.deleteRow(targetRow);
     
@@ -2815,15 +3502,258 @@ function handleDeleteUser(data) {
     const props = PropertiesService.getScriptProperties();
     const propKey = 'FIREBASE_CODE_MAP_' + email;
     props.deleteProperty(propKey);
+
+    const handover = (userRole === 'PENGESYOR' || userRole === 'PELULUS')
+      ? runCidbHandoverForUserChange_(userRole, '', data.adminName || 'System', data.adminId || '')
+      : null;
     
-    logActivity(data.adminName || "System", 'DELETE_USER', `Padam pengguna: ${userName} (${email})`, '');
+    logActivity(data.adminName || "System", 'DELETE_USER',
+      `Padam pengguna: ${userName} (${email}) - ID: ${userId || '-'}` + buildHandoverMessageSuffix_(handover),
+      '', data.adminId || '');
     invalidateDataCache();
     invalidateUserCache(email);
-    return createJSONOutput({ status: "success", message: "Pengguna berjaya dipadam", deletedUser: { name: userName, email: email } });
+    return createJSONOutput({
+      status: "success",
+      message: "Pengguna berjaya dipadam" + buildHandoverMessageSuffix_(handover),
+      deletedUser: { name: userName, email: email, userId: userId },
+      handover: handover
+    });
     
   } catch (error) {
     return createJSONOutput({ status: "error", message: error.toString() });
   }
+}
+
+// =========================================================================
+// V7.13.2: PENUGASAN SEMULA REKOD BELUM HANTAR & BAKUL (Fasa 2A)
+// =========================================================================
+function getActiveCidbOfficers_(role, usersSheet) {
+  if (!usersSheet) return [];
+  const idx = getUsersColumnIndices(usersSheet);
+  const data = usersSheet.getDataRange().getDisplayValues();
+  if (!data || data.length < 2) return [];
+  data.shift();
+
+  const roleUpper = String(role || '').toUpperCase().trim();
+  const profiles = [];
+  for (let i = 0; i < data.length; i++) {
+    const row = data[i];
+    const rowRole = idx.role !== -1 ? String(row[idx.role] || '').toUpperCase().trim() : '';
+    if (rowRole !== roleUpper) continue;
+    const name = idx.name !== -1 ? String(row[idx.name] || '').trim() : '';
+    if (!name) continue;
+    const cidbAkhir = idx.cidbAkhir !== -1 ? parseCidbAkhir_(row[idx.cidbAkhir]) : [];
+    if (!cidbAkhir.length) continue;
+    const cidbAlpha = idx.cidbAlpha !== -1
+      ? normalizeCidbAlphaForDigits_(row[idx.cidbAlpha], cidbAkhir)
+      : {};
+    profiles.push({
+      userId: idx.userId !== -1 ? normalizeUserId_(row[idx.userId]) : '',
+      name: name,
+      email: idx.email !== -1 ? String(row[idx.email] || '').trim().toLowerCase() : '',
+      role: rowRole,
+      cidbAkhir: cidbAkhir,
+      cidbAlpha: cidbAlpha
+    });
+  }
+  return profiles;
+}
+
+function findAssignedCidbOfficer_(cidb, syarikat, profiles) {
+  if (!profiles || !profiles.length) return null;
+  const matches = profiles.filter(function (profile) {
+    return matchesCidbAssignmentData_(cidb, syarikat, profile);
+  });
+  if (!matches.length) return null;
+
+  // Buang pertindihan nama yang sama; jika masih >1 pegawai, jangan teka.
+  const unique = {};
+  matches.forEach(function (profile) {
+    unique[String(profile.name || '').trim().toUpperCase()] = profile;
+  });
+  const names = Object.keys(unique);
+  if (names.length === 1) return unique[names[0]];
+
+  Logger.log('[V7.13.2] Tugasan CIDB berganda untuk CIDB ' + cidb + ' / ' + syarikat + ': ' + names.join(', '));
+  return null;
+}
+
+function reassignPendingRecordsForCidb_(actorName, actorId) {
+  const result = { pengesyor: 0, pelulus: 0 };
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const usersSheet = ss.getSheetByName(USERS_SHEET_NAME);
+    const mainSheet = getMainSheet();
+    if (!usersSheet || !mainSheet) return result;
+
+    const pengesyorProfiles = getActiveCidbOfficers_(ROLE_PENGESYOR, usersSheet);
+    const pelulusProfiles = getActiveCidbOfficers_(ROLE_PELULUS, usersSheet);
+    if (!pengesyorProfiles.length && !pelulusProfiles.length) return result;
+
+    const lastRow = mainSheet.getLastRow();
+    if (lastRow < 2) return result;
+
+    const rowCount = lastRow - 1;
+    const values = mainSheet.getRange(2, 1, rowCount, 26).getValues(); // A:Z
+    const pengesyorColumn = [];
+    const pelulusColumn = [];
+    const samples = [];
+
+    for (let i = 0; i < values.length; i++) {
+      const row = values[i];
+      const syarikat = row[0];
+      const cidb = row[1];
+      pengesyorColumn.push([row[12] !== undefined ? row[12] : '']);
+      pelulusColumn.push([row[25] !== undefined ? row[25] : '']);
+
+      if (!String(syarikat || '').trim() && !String(cidb || '').trim()) continue;
+
+      const syorStatus = String(row[13] || '').trim().toUpperCase();
+      const tarikhSyor = String(row[14] || '').trim();
+      const kelulusan = String(row[23] || '').trim();
+      const tarikhLulus = String(row[24] || '').trim();
+      const isSiasat = syorStatus === 'SIASAT';
+      const currentPengesyor = String(row[12] || '').trim();
+      const currentPelulus = String(row[25] || '').trim();
+
+      // Rekod belum syor/lulus: pindahkan kepada pegawai CIDB semasa.
+      // SIASAT dikecualikan: nama pelaku asal dikekalkan.
+      if (!isSiasat && !syorStatus && !tarikhSyor && !kelulusan && !tarikhLulus) {
+        const targetPengesyor = findAssignedCidbOfficer_(cidb, syarikat, pengesyorProfiles);
+        if (targetPengesyor && targetPengesyor.name.toUpperCase() !== currentPengesyor.toUpperCase()) {
+          pengesyorColumn[i][0] = targetPengesyor.name;
+          result.pengesyor++;
+          if (samples.length < 20) {
+            samples.push(`baris ${i + 2} pengesyor: ${currentPengesyor || '-'} → ${targetPengesyor.name}`);
+          }
+        }
+      }
+
+      if (!isSiasat && !kelulusan && !tarikhLulus) {
+        const targetPelulus = findAssignedCidbOfficer_(cidb, syarikat, pelulusProfiles);
+        if (targetPelulus && targetPelulus.name.toUpperCase() !== currentPelulus.toUpperCase()) {
+          pelulusColumn[i][0] = targetPelulus.name;
+          result.pelulus++;
+          if (samples.length < 20) {
+            samples.push(`baris ${i + 2} pelulus: ${currentPelulus || '-'} → ${targetPelulus.name}`);
+          }
+        }
+      }
+    }
+
+    if (result.pengesyor > 0) {
+      mainSheet.getRange(2, 13, rowCount, 1).setValues(pengesyorColumn);
+    }
+    if (result.pelulus > 0) {
+      mainSheet.getRange(2, 26, rowCount, 1).setValues(pelulusColumn);
+    }
+
+    if (result.pengesyor > 0 || result.pelulus > 0) {
+      logActivity(actorName || 'System', 'HANDOVER_REASSIGN',
+        `Penugasan semula rekod belum hantar: ${result.pengesyor} Pengesyor, ${result.pelulus} Pelulus. ` +
+        samples.join('; ') + (samples.length >= 20 ? '; ...' : ''),
+        '', actorId || '');
+    }
+  } catch (error) {
+    Logger.log('[V7.13.2] Gagal penugasan semula rekod: ' + error.toString());
+  }
+  return result;
+}
+
+function reassignBakulItemsForCidb_(actorName, actorId) {
+  const result = { moved: 0, error: '' };
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const usersSheet = ss.getSheetByName(USERS_SHEET_NAME);
+    if (!usersSheet) return result;
+
+    const profiles = getActiveCidbOfficers_(ROLE_PENGESYOR, usersSheet);
+    if (!profiles.length) return result;
+
+    const props = PropertiesService.getScriptProperties();
+    profiles.forEach(function (profile) {
+      profile.firebaseCode = String(props.getProperty('FIREBASE_CODE_MAP_' + profile.email) || '').trim();
+    });
+
+    const docs = saRagFsQuery_('applications', {
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'status' },
+          op: 'EQUAL',
+          value: { stringValue: 'Pending' }
+        }
+      }
+    });
+
+    let noCodeCount = 0;
+    docs.forEach(function (doc) {
+      if (!doc || !doc._id) return;
+      const target = findAssignedCidbOfficer_(doc.cidb, doc.company, profiles);
+      if (!target) return;
+      if (!target.firebaseCode) {
+        noCodeCount++;
+        return;
+      }
+      const sameCode = String(doc.processedBy || '') === target.firebaseCode;
+      const sameName = String(doc.processorName || '') === target.name;
+      if (sameCode && sameName) return;
+
+      saRagFsFetch_('patch',
+        '/applications/' + encodeURIComponent(doc._id) +
+        '?updateMask.fieldPaths=processedBy&updateMask.fieldPaths=processorName',
+        {
+          fields: {
+            processedBy: { stringValue: target.firebaseCode },
+            processorName: { stringValue: target.name }
+          }
+        });
+      result.moved++;
+    });
+
+    if (result.moved > 0) {
+      logActivity(actorName || 'System', 'HANDOVER_BAKUL',
+        `Pindahkan ${result.moved} item Bakul Pending kepada pegawai CIDB semasa.`,
+        '', actorId || '');
+    }
+    if (noCodeCount > 0) {
+      result.error = `${noCodeCount} item Bakul sepadan tiada Firebase Code pada pegawai semasa.`;
+    }
+  } catch (error) {
+    result.error = String((error && error.message) || error);
+    Logger.log('[V7.13.2] Gagal penugasan semula Bakul: ' + result.error);
+  }
+  return result;
+}
+
+function runCidbHandoverForUserChange_(oldRole, newRole, actorName, actorId) {
+  const oldUpper = String(oldRole || '').toUpperCase();
+  const newUpper = String(newRole || '').toUpperCase();
+  const cidbRoles = [ROLE_PENGESYOR, ROLE_PELULUS];
+  const involvesCidb = cidbRoles.indexOf(oldUpper) !== -1 || cidbRoles.indexOf(newUpper) !== -1;
+  if (!involvesCidb) return { pengesyor: 0, pelulus: 0, bakul: 0, bakulError: '' };
+
+  const records = reassignPendingRecordsForCidb_(actorName, actorId);
+  let bakul = { moved: 0, error: '' };
+  if (oldUpper === ROLE_PENGESYOR || newUpper === ROLE_PENGESYOR) {
+    bakul = reassignBakulItemsForCidb_(actorName, actorId);
+  }
+  return {
+    pengesyor: records.pengesyor || 0,
+    pelulus: records.pelulus || 0,
+    bakul: bakul.moved || 0,
+    bakulError: bakul.error || ''
+  };
+}
+
+function buildHandoverMessageSuffix_(handover) {
+  if (!handover) return '';
+  const parts = [];
+  if (handover.pengesyor > 0) parts.push(`${handover.pengesyor} rekod Pengesyor`);
+  if (handover.pelulus > 0) parts.push(`${handover.pelulus} rekod Pelulus`);
+  if (handover.bakul > 0) parts.push(`${handover.bakul} item Bakul`);
+  let suffix = parts.length ? ` Tugasan semula: ${parts.join(', ')}.` : '';
+  if (handover.bakulError) suffix += ` (Amaran Bakul: ${handover.bakulError})`;
+  return suffix;
 }
 
 // V7.8: Bersihkan status SPI yang tersangkut.
@@ -4414,7 +5344,7 @@ function readChunkedAppDataCache(version, windowStart) {
 // - cache chunked ikut window (key: <version>_<windowStart>); data lama SKIP cache.
 // - V7.12.0: gred optional (G1-G7) ditapis SELEPAS tapisan peranan. Gred tertinggi
 //   digunakan ("G2G2G2G5" -> G5), sama seperti getHighestGrade() di frontend.
-function getApplicationsData(role, userName, clientVersion, forceRefresh, clientWindowStart, months, from, to, slim, gred) {
+function getApplicationsData(role, userName, clientVersion, forceRefresh, clientWindowStart, months, from, to, slim, gred, userProfile) {
   const props = PropertiesService.getScriptProperties();
   const currentVersion = (props.getProperty(APP_DATA_VERSION_KEY) || '0') + APP_DATA_SCHEMA_SUFFIX;
   const gredFilter = normalizeGredFilter_(gred);
@@ -4437,7 +5367,7 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
     sheetEntries.forEach(function (entry) {
       rangeRows = rangeRows.concat(readSheetRowsForMonthRange_(entry.sheet, fromDate, toDate, entry.archived));
     });
-    const filtered = applyGred(filterRowsByRole(rangeRows, role, userName));
+    const filtered = applyGred(filterRowsByRole(rangeRows, role, userName, userProfile, !slim));
     const output = slim ? filtered.map(slimApplicationForDashboard_) : filtered;
     Logger.log('[PERF] getData history rows=' + rangeRows.length + ' from=' + fromKey.key + ' to=' + toKey.key + ' slim=' + (!!slim) + ' gred=' + (gredFilter || 'ALL') + ' ms=' + (Date.now() - tRead));
     return createJSONOutput({
@@ -4471,7 +5401,7 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
   if (!forceRefresh) {
     const cachedAllRows = readChunkedAppDataCache(currentVersion, windowStart);
     if (cachedAllRows && Array.isArray(cachedAllRows)) {
-      const filtered = applyGred(filterRowsByRole(cachedAllRows, role, userName));
+      const filtered = applyGred(filterRowsByRole(cachedAllRows, role, userName, userProfile, !slim));
       return createJSONOutput({ cached: false, data: filtered, version: currentVersion, windowStart: windowStart, months: windowMonths, gred: gredFilter, engine: 'v610' });
     }
   }
@@ -4534,7 +5464,7 @@ function getApplicationsData(role, userName, clientVersion, forceRefresh, client
     }
 
     // Filter dan return
-    const filtered = applyGred(filterRowsByRole(windowRows, role, userName));
+    const filtered = applyGred(filterRowsByRole(windowRows, role, userName, userProfile, !slim));
     return createJSONOutput({ cached: false, data: filtered, version: currentVersion, windowStart: windowStart, months: windowMonths, gred: gredFilter, engine: 'v610' });
   } finally {
     // V6.11.0: Buang rebuild lock supaya eksekusi seterusnya boleh baca cache baru
@@ -4578,13 +5508,27 @@ function getSingleRowData(rowNum) {
   }
 }
 
-function filterRowsByRole(rows, role, userName) {
-  if (role === ROLE_PENGESYOR && userName) {
-    return rows.filter(r => r.pengesyor && r.pengesyor.toUpperCase() === userName.toUpperCase());
-  } else if (role === ROLE_PELULUS && userName) {
+function filterRowsByRole(rows, role, userName, userProfile, includeAssignment) {
+  const userUpper = String(userName || '').trim().toUpperCase();
+  const allowAssignment = includeAssignment !== false;
+  const hasAssignment = allowAssignment && userHasCidbAssignment_(userProfile);
+
+  if (role === ROLE_PENGESYOR && userUpper) {
+    // V7.13.2: Sertakan rekod sendiri + rekod bagi tugasan CIDB semasa.
+    // Penapis tab (Sejarah/Inbox) menentukan skop akhir di klien.
+    return rows.filter(function (r) {
+      const nameMatch = r.pengesyor && String(r.pengesyor).trim().toUpperCase() === userUpper;
+      if (nameMatch) return true;
+      return hasAssignment && recordMatchesCidbProfile_(r, userProfile);
+    });
+  } else if (role === ROLE_PELULUS && userUpper) {
     // V6.10.2: Tanpa syarat syor_status - selaras dengan kiraan getDashboardStats
     // (rekod pelulus==user dikira dalam kad, jadi mesti dikira dalam jadual juga).
-    return rows.filter(r => r.pelulus && r.pelulus.toString().toUpperCase() === userName.toUpperCase());
+    return rows.filter(function (r) {
+      const nameMatch = r.pelulus && String(r.pelulus).trim().toUpperCase() === userUpper;
+      if (nameMatch) return true;
+      return hasAssignment && recordMatchesCidbProfile_(r, userProfile);
+    });
   } else if (role === ROLE_PKA) {
     return rows.filter(r => !r.syor_lawatan || r.syor_lawatan.toString().toUpperCase() !== 'PEMUTIHAN');
   }
@@ -4998,7 +5942,7 @@ function handlePKAGetPengesyorContact(data) {
   }
 }
 
-function handleSiasatSahkan(data, sheet) {
+function handleSiasatSahkan(data, sheet, actorProfile) {
   try {
     const rowNum = parseInt(data.row);
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Row tidak sah" });
@@ -5035,14 +5979,16 @@ function handleSiasatSahkan(data, sheet) {
     try { addToSiasatQueue(emailData); } catch (e) { console.error("addToSiasatQueue gagal: " + e.toString()); }
     try { createSpiCalendarEvent(rowNum, data.syarikat || '', data.cidb || '', data.jenis || '', data.pengesyor || '', dateSubmit); } catch (e) { console.error("createSpiCalendarEvent gagal: " + e.toString()); }
     invalidateDataCache();
-    logActivity(data.email || data.pelulus || 'Pelulus', 'SIASAT_SAHKAN', `Siasat disahkan ke SPI (row ${rowNum}) - ${data.syarikat}`, '');
+    const actorName = (actorProfile && actorProfile.name) || data.pelulus || data.email || 'Pelulus';
+    const actorId = (actorProfile && actorProfile.userId) || '';
+    logActivity(actorName, 'SIASAT_SAHKAN', `Siasat disahkan ke SPI (row ${rowNum}) - ${data.syarikat}`, '', actorId);
     return createJSONOutput({ status: "success", success: true, message: "Siasat berjaya disahkan ke SPI (6 Petang)" });
   } catch (error) {
     return createJSONOutput({ status: "error", message: error.toString() });
   }
 }
 
-function handleSiasatTolak(data, sheet) {
+function handleSiasatTolak(data, sheet, actorProfile) {
   try {
     const rowNum = parseInt(data.row);
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Row tidak sah" });
@@ -5071,14 +6017,16 @@ function handleSiasatTolak(data, sheet) {
       const payload = JSON.parse(res.getContent());
       if (payload.success && payload.waLink) { waUrl = payload.waLink; pengesyorPhone = payload.phone || ""; }
     } catch (e) {}
-    logActivity(data.email || data.pelulus || 'Pelulus', 'SIASAT_TOLAK', `Siasat ditolak ke pengesyor (row ${rowNum}) - ${data.syarikat}: ${alasanTolak}`, '');
+    const actorName = (actorProfile && actorProfile.name) || data.pelulus || data.email || 'Pelulus';
+    const actorId = (actorProfile && actorProfile.userId) || '';
+    logActivity(actorName, 'SIASAT_TOLAK', `Siasat ditolak ke pengesyor (row ${rowNum}) - ${data.syarikat}: ${alasanTolak}`, '', actorId);
     return createJSONOutput({ status: "success", success: true, message: "Siasat ditolak ke pengesyor", pengesyorPhone: pengesyorPhone, waUrl: waUrl });
   } catch (error) {
     return createJSONOutput({ status: "error", message: error.toString() });
   }
 }
 
-function handleSiasatUndo(data, sheet) {
+function handleSiasatUndo(data, sheet, actorProfile) {
   try {
     const rowNum = parseInt(data.row);
     if (rowNum < 2) return createJSONOutput({ status: "error", message: "Row tidak sah" });
@@ -5128,7 +6076,9 @@ function handleSiasatUndo(data, sheet) {
     sheet.getRange(rowNum, 10).setValue(''); // J date_submit – keluar dari queue
 
     invalidateDataCache();
-    logActivity(data.email || data.pelulus || 'Pelulus', 'SIASAT_UNDO', `Undo pengesahan siasat (row ${rowNum}) - ${syarikat}`, '');
+    const actorName = (actorProfile && actorProfile.name) || data.pelulus || data.email || 'Pelulus';
+    const actorId = (actorProfile && actorProfile.userId) || '';
+    logActivity(actorName, 'SIASAT_UNDO', `Undo pengesahan siasat (row ${rowNum}) - ${syarikat}`, '', actorId);
     return createJSONOutput({ status: "success", success: true, message: "Undo berjaya. Permohonan dikeluarkan dari queue email SPI." });
   } catch (error) {
     return createJSONOutput({ status: "error", message: error.toString() });
@@ -5176,7 +6126,7 @@ function formatDateForFolder(dateString) {
   } catch (error) { return new Date().toISOString().split('T')[0].replace(/-/g, '-'); }
 }
 
-function logActivity(user, action, description, folderId) {
+function logActivity(user, action, description, folderId, userId) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let logSheet = ss.getSheetByName(LOGS_SHEET_NAME);
@@ -5189,7 +6139,8 @@ function logActivity(user, action, description, folderId) {
     }
     const timestamp = new Date();
     const url = folderId ? `https://drive.google.com/drive/folders/${folderId}` : '';
-    const newRow = [timestamp, user, action, description, folderId || '', url];
+    const actorLabel = userId ? `${user || 'System'} (${userId})` : (user || 'System');
+    const newRow = [timestamp, actorLabel, action, description, folderId || '', url];
     logSheet.appendRow(newRow);
     const lastRow = logSheet.getLastRow();
     if (lastRow > 1001) logSheet.deleteRows(2, lastRow - 1001);
