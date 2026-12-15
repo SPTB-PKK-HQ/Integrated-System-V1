@@ -3161,6 +3161,8 @@ async function handleCredentialResponse(response) {
   // Format lama dengan pemisah " - " masih dibaca.
   // =========================================================================
   const KONSULTANSI_LABELS = { emel: 'Emel', whatsapp: 'WhatsApp', call: 'Call' };
+  const KONSULTANSI_DOC_PREFIX = 'konsultansi_';
+  const KONSULTANSI_LOCK_MSG = 'Tarikh dikunci kerana ada lampiran. Padam semua lampiran untuk ubah tarikh.';
 
   function normalizeKonsultansiJenis(value) {
     const v = String(value || '').trim().toLowerCase();
@@ -3218,6 +3220,215 @@ async function handleCredentialResponse(response) {
     return parts.join(' | ');
   }
 
+  // V7.14.0: Lampiran dokumen bagi setiap tarikh konsultasi (Kolum V).
+  // Metadata disimpan dalam borang_json (Kolum AC) dengan kunci
+  // konsultansi_<jenis>_<yyyy-mm-dd> — Kolum V kekal format tarikh sahaja.
+  function konsultansiDocKey(jenis, tarikh) {
+    const j = normalizeKonsultansiJenis(jenis);
+    const t = parseKonsultansiDate(tarikh);
+    if (!j || !t) return '';
+    return KONSULTANSI_DOC_PREFIX + j + '_' + t;
+  }
+
+  function isKonsultansiDocKey(key) {
+    return /^konsultansi_(emel|whatsapp|call)_\d{4}-\d{2}-\d{2}$/.test(String(key || '').trim());
+  }
+
+  function konsultansiDocLabel(jenis) {
+    const j = normalizeKonsultansiJenis(jenis);
+    return KONSULTANSI_LABELS[j] || 'Konsultasi';
+  }
+
+  function konsultansiDocPrefix(jenis) {
+    return String(konsultansiDocLabel(jenis)).toUpperCase().replace(/[^A-Z0-9]+/g, '') || 'KONSULTANSI';
+  }
+
+  function getKonsultansiDocAllowedKeys() {
+    const allowed = new Set();
+    try {
+      getKonsultansiFormEntries().forEach(function(entry) {
+        const key = konsultansiDocKey(entry.jenis, entry.tarikh);
+        if (key) allowed.add(key);
+      });
+    } catch (e) {}
+    return allowed;
+  }
+
+  function clearKonsultansiDocFilesCache() {
+    try {
+      Object.keys(window.__docFiles || {}).forEach(function(k) {
+        if (isKonsultansiDocKey(k)) delete window.__docFiles[k];
+      });
+      persistDocFiles();
+    } catch (e) {}
+  }
+
+  function restoreKonsultansiDocFilesFromBorangJson(rawJson) {
+    try {
+      window.__docFiles = window.__docFiles || {};
+      Object.keys(window.__docFiles).forEach(function(k) {
+        if (isKonsultansiDocKey(k)) delete window.__docFiles[k];
+      });
+      let parsed = {};
+      if (rawJson && String(rawJson).trim() !== '') {
+        try { parsed = JSON.parse(rawJson) || {}; } catch (e) { parsed = {}; }
+      }
+      Object.keys(parsed).forEach(function(k) {
+        if (!isKonsultansiDocKey(k)) return;
+        const list = (typeof normFileList === 'function') ? normFileList(parsed[k]) : [];
+        if (list.length > 0) window.__docFiles[k] = list;
+      });
+      persistDocFiles();
+    } catch (e) {}
+    setTimeout(function() {
+      try { refreshKonsultansiDocSlots(); } catch (e) {}
+    }, 120);
+  }
+
+  function setKonsultansiDateLocked(input, locked) {
+    if (!input) return;
+    const isLocked = !!locked;
+    input.disabled = isLocked;
+    input.classList.toggle('is-locked', isLocked);
+    input.title = isLocked ? KONSULTANSI_LOCK_MSG : '';
+    const fp = input._flatpickr;
+    if (fp && fp.altInput) {
+      fp.altInput.disabled = isLocked;
+      fp.altInput.readOnly = isLocked;
+      fp.altInput.classList.toggle('is-locked', isLocked);
+      fp.altInput.title = isLocked ? KONSULTANSI_LOCK_MSG : '';
+      if (isLocked) { try { fp.close(); } catch (e) {} }
+    }
+  }
+
+  function refreshKonsultansiSlotAttachment(slot) {
+    if (!slot) return;
+    const input = slot.querySelector('.konsultansi-tarikh');
+    const docSlot = slot.querySelector('.konsultansi-doc-slot');
+    if (!input || !docSlot) return;
+    const jenis = normalizeKonsultansiJenis(input.getAttribute('data-jenis'));
+    const tarikh = parseKonsultansiDate(input.value);
+    if (!tarikh) {
+      docSlot.style.display = 'none';
+      setKonsultansiDateLocked(input, false);
+      slot.classList.remove('has-attachment');
+      delete slot.dataset.tarikh;
+      return;
+    }
+    const key = konsultansiDocKey(jenis, tarikh);
+    const list = key ? normFileList((window.__docFiles || {})[key]) : [];
+    const hasFiles = list.length > 0;
+    const label = konsultansiDocLabel(jenis);
+    docSlot.style.display = 'block';
+    const upBtn = docSlot.querySelector('.btn-konsultansi-upload');
+    const chipBox = docSlot.querySelector('.doc-upload-chip');
+    if (upBtn) {
+      const btnHtml = hasFiles
+        ? '<i class="fa-solid fa-plus fa-ico"></i>Tambah (' + list.length + ')'
+        : '<i class="fa-solid fa-upload fa-ico"></i>Muat Naik';
+      if (upBtn.innerHTML !== btnHtml) upBtn.innerHTML = btnHtml;
+      upBtn.title = 'Muat naik lampiran ' + label;
+    }
+    if (chipBox) {
+      const chipsHtml = hasFiles ? docFilesChipHtml(list, { compact: true }) : '';
+      if (chipBox.innerHTML !== chipsHtml) chipBox.innerHTML = chipsHtml;
+    }
+    setKonsultansiDateLocked(input, hasFiles);
+    slot.dataset.tarikh = tarikh;
+    slot.classList.toggle('has-attachment', hasFiles);
+  }
+
+  function refreshKonsultansiDocSlots() {
+    const container = document.getElementById('konsultansiEntries');
+    if (!container) return;
+    container.querySelectorAll('.konsultansi-slot').forEach(function(slot) {
+      refreshKonsultansiSlotAttachment(slot);
+    });
+  }
+
+  async function handleKonsultansiDocUpload(jenis, tarikh, fileObjs, slot) {
+    const normalized = normalizeKonsultansiJenis(jenis);
+    const tarikhIso = parseKonsultansiDate(tarikh);
+    const key = konsultansiDocKey(normalized, tarikhIso);
+    const files = Array.isArray(fileObjs) ? fileObjs : [fileObjs];
+    const bar = slot ? slot.querySelector('.doc-upload-bar') : null;
+    const txt = slot ? slot.querySelector('.doc-upload-txt') : null;
+    const prog = slot ? slot.querySelector('.doc-upload-prog') : null;
+    try {
+      if (!key) {
+        await CustomAppModal.alert('Sila pilih tarikh konsultasi terlebih dahulu sebelum memuat naik lampiran.', 'Tarikh Diperlukan', 'warning');
+        return;
+      }
+      if (!currentUser) { await CustomAppModal.alert('Sila log masuk dahulu.', 'Makluman', 'warning'); return; }
+      const folderId = await ensureDocFolder();
+      if (!folderId) return;
+      window.__docFiles = window.__docFiles || {};
+      if (prog) prog.style.display = 'block';
+      const syarikat = (document.getElementById('borang_syarikat')?.value || document.getElementById('db_syarikat')?.value || 'DOKUMEN').toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30);
+      const label = konsultansiDocLabel(normalized);
+      const prefix = konsultansiDocPrefix(normalized);
+      const existing = normFileList(window.__docFiles[key]);
+      let okCount = 0;
+      for (let fi = 0; fi < files.length; fi++) {
+        const fileObj = files[fi];
+        const ext = (fileObj.name && fileObj.name.includes('.')) ? fileObj.name.slice(fileObj.name.lastIndexOf('.')) : '';
+        const suffix = (files.length > 1 || existing.length > 0) ? '_' + (existing.length + okCount + 1) : '';
+        const upName = 'KONSULTANSI_' + prefix + '_' + syarikat + '_' + tarikhIso + suffix + ext;
+        const renamed = new File([fileObj], upName, { type: fileObj.type || 'application/octet-stream' });
+        if (txt) txt.textContent = 'Memuat naik ' + (fi + 1) + '/' + files.length + '...';
+        const res = await uploadSingleFileWithProgress(renamed, folderId, currentUser.email || '', function(f) {
+          const pct = Math.round(((fi + f) / files.length) * 100);
+          if (bar) bar.style.width = pct + '%';
+          if (txt) txt.textContent = 'Memuat naik ' + (fi + 1) + '/' + files.length + ' — ' + pct + '%...';
+        });
+        if (res && res.success && res.file) {
+          const f = res.file;
+          existing.push({
+            id: f.id || '', url: f.webViewLink || '', name: f.name || upName,
+            mimeType: f.mimeType || renamed.type || '', thumbnailLink: f.thumbnailLink || '',
+            uploadedAt: new Date().toISOString()
+          });
+          okCount++;
+        } else {
+          throw new Error((res && res.error) || 'Muat naik gagal');
+        }
+      }
+      if (okCount > 0) {
+        window.__docFiles[key] = existing;
+        persistDocFiles();
+        refreshKonsultansiDocSlots();
+        await playSuccessSound();
+        const syncRes = await queueSyncBorangJsonToSheet();
+        showToast('Lampiran ' + label + ' dimuat naik' + (syncRes === 'ok' ? ' — rekod dikemaskini' : ''), 'success');
+        if (syncRes === 'fail') showToast('Auto-simpan ke rekod gagal — sila tekan Simpan', 'warning');
+      } else {
+        throw new Error('Muat naik gagal');
+      }
+    } catch (err) {
+      if (txt) txt.textContent = 'Ralat: ' + err.message;
+      await CustomAppModal.alert('Gagal muat naik: ' + err.message, 'Ralat', 'error');
+    } finally {
+      setTimeout(function() { if (prog) prog.style.display = 'none'; }, 1500);
+    }
+  }
+
+  async function deleteKonsultansiDocOne(key, fileId) {
+    const list = normFileList((window.__docFiles || {})[key]);
+    const meta = list.find(function(m) { return String(m.id || '') === String(fileId || ''); }) || list[0];
+    if (!meta) { refreshKonsultansiDocSlots(); return; }
+    const scope = await askDeleteDocScope(meta.name || 'Lampiran konsultasi');
+    if (!scope) return;
+    if (scope === 'drive') await deleteDriveFileById(meta.id);
+    const remaining = list.filter(function(m) { return String(m.id || '') !== String(meta.id || ''); });
+    if (remaining.length > 0) window.__docFiles[key] = remaining;
+    else delete window.__docFiles[key];
+    persistDocFiles();
+    refreshKonsultansiDocSlots();
+    const syncDel = await queueSyncBorangJsonToSheet();
+    if (syncDel === 'ok') showToast(scope === 'drive' ? 'Fail dipadam dari Drive — rekod dikemaskini' : 'Lampiran dibuang dari borang — rekod dikemaskini', 'success');
+    else if (syncDel === 'fail') showToast(scope === 'drive' ? 'Fail dipadam dari Drive — tekan Simpan untuk kemaskini rekod' : 'Lampiran dibuang dari borang — tekan Simpan untuk kemaskini rekod', 'warning');
+  }
+
   function getKonsultansiFormEntries() {
     const container = document.getElementById('konsultansiEntries');
     if (!container) return [];
@@ -3261,6 +3472,7 @@ async function handleCredentialResponse(response) {
   function attachKonsultansiSlotHandlers(input, slot) {
     const handler = () => {
       updateKonsultansiSlotRemoveState(slot);
+      refreshKonsultansiSlotAttachment(slot);
       saveDatabaseFormData();
     };
     input.addEventListener('change', handler);
@@ -3286,6 +3498,10 @@ async function handleCredentialResponse(response) {
 
     const slot = document.createElement('div');
     slot.className = 'konsultansi-slot';
+    slot.setAttribute('data-jenis', normalized);
+
+    const row = document.createElement('div');
+    row.className = 'konsultansi-slot-row';
 
     const input = document.createElement('input');
     input.type = 'date';
@@ -3307,8 +3523,55 @@ async function handleCredentialResponse(response) {
       saveDatabaseFormData();
     });
 
-    slot.appendChild(input);
-    slot.appendChild(remove);
+    row.appendChild(input);
+    row.appendChild(remove);
+
+    // Lampiran per tarikh: tidak perlu tanda X — fail hanya disimpan jika
+    // pengguna memilih tarikh, dan tarikh dikunci selagi lampiran wujud.
+    const docSlot = document.createElement('div');
+    docSlot.className = 'konsultansi-doc-slot';
+    docSlot.style.display = 'none';
+    docSlot.innerHTML = '<input type="file" style="display:none;" accept="*/*" multiple>'
+      + '<div class="konsultansi-doc-btnrow">'
+      + '<button type="button" class="btn-konsultansi-upload" title="Muat naik lampiran dari peranti"><i class="fa-solid fa-upload fa-ico"></i>Muat Naik</button>'
+      + '<button type="button" class="btn-konsultansi-pick" title="Pilih lampiran dari Google Drive"><i class="fa-solid fa-folder-open fa-ico"></i>Pilih Drive</button>'
+      + '</div>'
+      + '<div class="doc-upload-prog" style="display:none; margin-top:6px;"><div style="background:#e2e8f0; border-radius:10px; height:5px; overflow:hidden;"><div class="doc-upload-bar" style="background:#2563eb; height:100%; width:0%;"></div></div><p class="doc-upload-txt" style="font-size:0.68rem; color:#64748b; margin:3px 0 0;"></p></div>'
+      + '<div class="doc-upload-chip"></div>';
+
+    const docFileInput = docSlot.querySelector('input[type="file"]');
+    docSlot.querySelector('.btn-konsultansi-upload').addEventListener('click', function() {
+      if (!parseKonsultansiDate(input.value)) {
+        CustomAppModal.alert('Sila pilih tarikh konsultasi terlebih dahulu sebelum memuat naik lampiran.', 'Tarikh Diperlukan', 'warning');
+        return;
+      }
+      docFileInput.click();
+    });
+    docSlot.querySelector('.btn-konsultansi-pick').addEventListener('click', function() {
+      const currentTarikh = parseKonsultansiDate(input.value);
+      if (!currentTarikh) {
+        CustomAppModal.alert('Sila pilih tarikh konsultasi terlebih dahulu sebelum memilih lampiran.', 'Tarikh Diperlukan', 'warning');
+        return;
+      }
+      openDocDrivePicker({ kind: 'konsultansi', jenis: normalized, tarikh: currentTarikh });
+    });
+    docFileInput.addEventListener('change', function() {
+      const currentTarikh = parseKonsultansiDate(input.value);
+      if (docFileInput.files && docFileInput.files.length > 0) {
+        handleKonsultansiDocUpload(normalized, currentTarikh, Array.prototype.slice.call(docFileInput.files), slot);
+      }
+      docFileInput.value = '';
+    });
+    docSlot.querySelector('.doc-upload-chip').addEventListener('click', function(e) {
+      const del = e.target.closest ? e.target.closest('.btn-doc-del-one') : null;
+      if (!del) return;
+      const currentTarikh = parseKonsultansiDate(input.value) || slot.dataset.tarikh || '';
+      const key = konsultansiDocKey(normalized, currentTarikh);
+      if (key) deleteKonsultansiDocOne(key, del.getAttribute('data-id'));
+    });
+
+    slot.appendChild(row);
+    slot.appendChild(docSlot);
     slotsWrap.appendChild(slot);
 
     try {
@@ -3317,6 +3580,7 @@ async function handleCredentialResponse(response) {
     } catch (e) {}
     attachKonsultansiSlotHandlers(input, slot);
     updateKonsultansiSlotRemoveState(slot);
+    refreshKonsultansiSlotAttachment(slot);
 
     if (focus) {
       if (input._flatpickr && input._flatpickr.altInput) input._flatpickr.altInput.focus();
@@ -3350,6 +3614,7 @@ async function handleCredentialResponse(response) {
       }
       refreshKonsultansiRemoveStates(jenis);
     });
+    refreshKonsultansiDocSlots();
   }
 
   // Gred tertinggi bagi satu rekod (selaras dengan getHighestGrade di borang).
@@ -12898,7 +13163,13 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     try {
       storageWrapper.get(['stb_doc_files']).then(function(res) {
         if (res && res.stb_doc_files && typeof res.stb_doc_files === 'object') {
-          window.__docFiles = Object.assign(window.__docFiles || {}, res.stb_doc_files);
+          const cached = Object.assign({}, res.stb_doc_files);
+          // Lampiran konsultasi hanya dipulihkan dari borang_json rekod yang
+          // dibuka — elak lampiran rekod lama terpakai pada rekod baharu.
+          Object.keys(cached).forEach(function(k) {
+            if (isKonsultansiDocKey(k)) delete cached[k];
+          });
+          window.__docFiles = Object.assign(window.__docFiles || {}, cached);
           refreshDocSlots();
         }
       });
@@ -12922,7 +13193,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
   // =========================================================================
   // PILIH DARI DRIVE (rename di tempat ikut format muat naik biasa)
-  // Sasaran: { kind:'static', def } atau { kind:'dynamic', cardUid, key }
+  // Sasaran: { kind:'static', def }, { kind:'dynamic', cardUid, key }
+  // atau { kind:'konsultansi', jenis, tarikh }
   // =========================================================================
   let docPickTarget = null;
   window._fmLastFiles = window._fmLastFiles || [];
@@ -12954,6 +13226,14 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const existing = normFileList((window.__docFiles || {})[def.fileKey]);
       const suffix = existing.length > 0 ? '_' + (existing.length + 1) : '';
       return docPrefixFor(def) + '_' + syarikat + '_' + today + suffix + ext;
+    }
+    if (target && target.kind === 'konsultansi') {
+      const syarikat = (document.getElementById('borang_syarikat')?.value || document.getElementById('db_syarikat')?.value || 'DOKUMEN').toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30);
+      const tarikh = parseKonsultansiDate(target.tarikh) || today;
+      const key = konsultansiDocKey(target.jenis, tarikh);
+      const existing = normFileList((window.__docFiles || {})[key]);
+      const suffix = existing.length > 0 ? '_' + (existing.length + 1) : '';
+      return 'KONSULTANSI_' + konsultansiDocPrefix(target.jenis) + '_' + syarikat + '_' + tarikh + suffix + ext;
     }
     // dynamic: cari kad + input semasa (DOM mungkin dibina semula)
     const card = target && target.cardUid ? document.querySelector('.bank-card[data-doc-uid="' + target.cardUid + '"], .person-card[data-doc-uid="' + target.cardUid + '"]') : null;
@@ -12987,6 +13267,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     } else if (target.kind === 'dynamic') {
       const c0 = target.cardUid ? document.querySelector('.bank-card[data-doc-uid="' + target.cardUid + '"], .person-card[data-doc-uid="' + target.cardUid + '"]') : null;
       if (c0 && isDup((c0._docFiles || {})[target.key])) { await CustomAppModal.alert('Fail ini sudah dilampirkan.', 'Makluman', 'warning'); return; }
+    } else if (target.kind === 'konsultansi') {
+      const keyK = konsultansiDocKey(target.jenis, target.tarikh);
+      if (keyK && isDup((window.__docFiles || {})[keyK])) { await CustomAppModal.alert('Fail ini sudah dilampirkan.', 'Makluman', 'warning'); return; }
     }
     const newName = buildPickNewName(target, f.name || '');
     const ok = await CustomAppModal.confirm('Lampirkan fail ini?<br><br><span style="font-size:0.8rem;">"' + escapeHtml(f.name || '') + '"</span><br>akan dinamakan semula kepada<br><strong>' + escapeHtml(newName) + '</strong>', 'Pilih dari Drive', 'info', 'Ya, Lampirkan', true);
@@ -13008,6 +13291,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         uploadedAt: new Date().toISOString()
       };
       let doneLabel = '';
+      let isKonsultansiPick = false;
       if (target.kind === 'static' && target.def) {
         const def = target.def;
         const existing = normFileList((window.__docFiles || {})[def.fileKey]);
@@ -13027,12 +13311,22 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         card.querySelectorAll('.status-input').forEach(function(inp) { try { if (cardDocKey(inp) === key) targetInput = inp; } catch (e) {} });
         setDocStatusTick(targetInput);
         doneLabel = cardDocLabel(targetInput);
+      } else if (target.kind === 'konsultansi') {
+        const keyK = konsultansiDocKey(target.jenis, target.tarikh);
+        if (!keyK) throw new Error('Tarikh konsultasi tidak sah.');
+        const existing = normFileList((window.__docFiles || {})[keyK]);
+        existing.push(meta);
+        window.__docFiles[keyK] = existing;
+        persistDocFiles();
+        isKonsultansiPick = true;
+        doneLabel = 'Lampiran ' + konsultansiDocLabel(target.jenis);
       }
       try { refreshDocSlots(); } catch (e) {}
       try { refreshDynamicDocSlots(); } catch (e) {}
+      try { refreshKonsultansiDocSlots(); } catch (e) {}
       try { playSuccessSound().catch(function() {}); } catch (e) {}
       const syncRes = await queueSyncBorangJsonToSheet();
-      showToast(doneLabel + ' dilampirkan dari Drive & ditanda ✓' + (syncRes === 'ok' ? ' — rekod dikemaskini' : ''), 'success');
+      showToast(doneLabel + ' dilampirkan dari Drive' + (isKonsultansiPick ? '' : ' & ditanda ✓') + (syncRes === 'ok' ? ' — rekod dikemaskini' : ''), 'success');
       if (syncRes === 'fail') showToast('Auto-simpan ke rekod gagal — sila tekan Simpan', 'warning');
       // Kekalkan pemilih terbuka untuk fail seterusnya — refresh senarai (paparan nama baru).
       // Tutup manual via X / klik luar bila selesai.
@@ -13048,9 +13342,19 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     return [];
   }
 
-  function docFileChipHtml(meta) {
+  function docFileChipHtml(meta, opts) {
     if (!meta || !meta.url) return '';
     const nm = escapeHtml(meta.name || 'Dokumen');
+    // Varian padat: tanpa thumbnail, satu baris — untuk slot konsultasi.
+    if (opts && opts.compact) {
+      return '<div style="display:flex; align-items:center; gap:8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:5px 8px; margin-top:6px; min-width:0;">'
+        + '<a href="' + escapeHtml(meta.url) + '" target="_blank" rel="noopener" style="display:flex; align-items:center; gap:7px; text-decoration:none; flex:1; min-width:0;">'
+        + '<span class="doc-chip-name" title="' + nm + '" style="font-size:0.72rem; color:#065f46; font-weight:600; flex:1; min-width:0;">' + nm + '</span>'
+        + '<span style="flex-shrink:0; background:#2563eb; color:white; font-size:0.58rem; font-weight:800; padding:1px 6px; border-radius:20px; letter-spacing:0.5px;">DRIVE</span>'
+        + '<span style="flex-shrink:0; color:#2563eb; font-weight:700; font-size:0.68rem;">Lihat ›</span>'
+        + '</a>'
+        + '<button type="button" class="btn-doc-del-one" data-id="' + escapeHtml(meta.id || '') + '" title="Padam fail ini" style="flex-shrink:0; padding:4px 7px; font-size:0.68rem; background:#fee2e2; border:1px solid #fecaca; border-radius:6px; cursor:pointer; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></div>';
+    }
     const isPdf = /\.pdf$/i.test(meta.name || '') || (meta.mimeType === 'application/pdf');
     const thumb = meta.thumbnailLink ? escapeHtml(String(meta.thumbnailLink).replace(/([?&])sz=s?\d+/i, '$1sz=w200')) : '';
     const prev = thumb
@@ -13059,12 +13363,14 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     return '<div style="display:flex; align-items:center; gap:8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:6px 8px; margin-top:6px;">'
       + '<a href="' + escapeHtml(meta.url) + '" target="_blank" rel="noopener" style="display:flex; align-items:center; gap:8px; text-decoration:none; flex:1; min-width:0;">'
       + prev
-      + '<span style="font-size:0.72rem; color:#065f46; word-break:break-word; flex:1;">' + nm + '<br><span style="display:inline-block; background:#2563eb; color:white; font-size:0.62rem; font-weight:800; padding:1px 7px; border-radius:20px; letter-spacing:0.5px; margin-top:2px;">DRIVE</span> <span style="color:#2563eb; font-weight:700;">Lihat ›</span></span></a>'
+      + '<span style="font-size:0.72rem; color:#065f46; word-break:break-word; flex:1; min-width:0;">'
+      + '<span class="doc-chip-name" title="' + nm + '">' + nm + '</span>'
+      + '<br><span style="display:inline-block; background:#2563eb; color:white; font-size:0.62rem; font-weight:800; padding:1px 7px; border-radius:20px; letter-spacing:0.5px; margin-top:2px;">DRIVE</span> <span style="color:#2563eb; font-weight:700;">Lihat ›</span></span></a>'
       + '<button type="button" class="btn-doc-del-one" data-id="' + escapeHtml(meta.id || '') + '" title="Padam fail ini" style="flex-shrink:0; padding:5px 8px; font-size:0.7rem; background:#fee2e2; border:1px solid #fecaca; border-radius:6px; cursor:pointer; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></div>';
   }
 
-  function docFilesChipHtml(list) {
-    return normFileList(list).map(docFileChipHtml).join('');
+  function docFilesChipHtml(list, opts) {
+    return normFileList(list).map(function(m) { return docFileChipHtml(m, opts); }).join('');
   }
 
   function refreshDocSlots() {
@@ -13154,6 +13460,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
     });
     refreshDynamicDocSlots();
+    try { refreshKonsultansiDocSlots(); } catch (e) {}
   }
 
   async function handleStaticDocUpload(def, fileObjs, slot) {
@@ -13327,9 +13634,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     o['personnel'] = plist;
     try { o['banks'] = (typeof collectBanks === 'function') ? collectBanks() : []; } catch (e) { o['banks'] = []; }
     try {
+      const allowedKonsultansiKeys = getKonsultansiDocAllowedKeys();
       Object.keys(window.__docFiles || {}).forEach(function(k) {
         const lst = normFileList(window.__docFiles[k]);
-        if (lst.length > 0) o[k] = lst;
+        if (lst.length === 0) return;
+        if (isKonsultansiDocKey(k) && allowedKonsultansiKeys && !allowedKonsultansiKeys.has(k)) return;
+        o[k] = lst;
       });
     } catch (e) {}
     if (currentUser) {
@@ -13356,6 +13666,11 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       try { old = JSON.parse(item.borang_json || '{}'); } catch (e) { old = {}; }
       const fresh = buildFreshBorangCore();
       const merged = Object.assign({}, old, fresh);
+      // Lampiran konsultasi yang sudah dipadam dari borang mesti dibuang dari
+      // borang_json juga — Object.assign sahaja tidak memadam kunci lama.
+      Object.keys(merged).forEach(function(k) {
+        if (isKonsultansiDocKey(k) && !Object.prototype.hasOwnProperty.call(fresh, k)) delete merged[k];
+      });
       const resp = await fetchWithRetry(SCRIPT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -17983,7 +18298,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
 
     const parsedKonsultansi = parseKonsultansiEntries(item.jenis_konsultansi || '');
+    clearKonsultansiDocFilesCache();
     setKonsultansiInputs(parsedKonsultansi.entries);
+    restoreKonsultansiDocFilesFromBorangJson(item.borang_json || '');
     
     // --- KOD BARU: Masukkan Nilai Due Date ke Borang ---
     const dbDueDate = document.getElementById('db_due_date');
@@ -18755,6 +19072,42 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
     }
 
+    // V7.14.0: Ringkasan konsultasi — setiap tarikh dipaparkan berasingan
+    // bersama butang dokumen lampiran (dibaca dari borang_json).
+    let konsultansiViewHtml = '';
+    try {
+      const parsedKons = parseKonsultansiEntries(i.jenis_konsultansi || '');
+      const dueIso = parsedKons.dueDate || parseKonsultansiDate(i.due_date || '');
+      if (parsedKons.entries.length > 0 || dueIso) {
+        konsultansiViewHtml = '<span class="konsultansi-view-list">' + parsedKons.entries.map(function(ent) {
+          const key = konsultansiDocKey(ent.jenis, ent.tarikh);
+          const meta = (bjParsed && key) ? bjParsed[key] : null;
+          const icon = ent.jenis === 'whatsapp'
+            ? '<i class="fa-brands fa-whatsapp fa-ico"></i>'
+            : ent.jenis === 'call'
+              ? '<i class="fa-solid fa-phone fa-ico"></i>'
+              : '<i class="fa-solid fa-envelope fa-ico"></i>';
+          return '<span class="konsultansi-view-item">'
+            + '<span class="konsultansi-view-kicker">'
+            + icon + escapeHtml(konsultansiDocLabel(ent.jenis)) + ' — ' + escapeHtml(formatDate(ent.tarikh)) + '</span>'
+            + docLinkSmall(meta)
+            + '</span>';
+        }).join('');
+        if (dueIso) {
+          konsultansiViewHtml += '<span class="konsultansi-view-item">'
+            + '<span class="konsultansi-view-kicker is-due"><i class="fa-solid fa-clock fa-ico"></i>Due Date — ' + escapeHtml(formatDate(dueIso)) + '</span>'
+            + '</span>';
+        }
+        konsultansiViewHtml += '</span>';
+      } else if (hasBorangVal(i.jenis_konsultansi)) {
+        konsultansiViewHtml = escapeHtml(String(i.jenis_konsultansi));
+      } else {
+        konsultansiViewHtml = '-';
+      }
+    } catch (e) {
+      konsultansiViewHtml = escapeHtml(String(i.jenis_konsultansi || '-'));
+    }
+
     c.innerHTML = `
       <div class="view-container">
         <div class="view-section">
@@ -18791,7 +19144,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             </div>` : ''}
             <div class="view-row full-width">
               <span class="view-label">JENIS KONSULTASI</span>
-              <span class="view-value">${safe(i.jenis_konsultansi)}</span>
+              <span class="view-value">${konsultansiViewHtml}</span>
             </div>
             <div class="view-row">
               <span class="view-label">PAUTAN DOKUMEN</span>

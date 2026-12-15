@@ -744,9 +744,72 @@
 
         .konsultansi-slot {
             display: flex;
-            align-items: center;
+            flex-direction: column;
+            align-items: stretch;
             gap: 4px;
             flex: 0 0 auto;
+            min-width: 0;
+        }
+
+        .konsultansi-slot.has-attachment {
+            flex: 0 1 300px;
+            max-width: 320px;
+        }
+
+        .konsultansi-slot-row {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .konsultansi-doc-slot {
+            width: 100%;
+            min-width: 0;
+        }
+
+        .konsultansi-doc-btnrow {
+            display: flex;
+            gap: 6px;
+        }
+
+        .konsultansi-doc-slot .doc-chip-name {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .btn-konsultansi-upload,
+        .btn-konsultansi-pick {
+            flex: 1;
+            min-width: 0;
+            padding: 6px 5px;
+            font-size: 0.66rem;
+            font-weight: 700;
+            line-height: 1.2;
+            white-space: nowrap;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .btn-konsultansi-upload {
+            background: #eff6ff;
+            border: 1.5px dashed #93c5fd;
+            color: #1d4ed8;
+        }
+
+        .btn-konsultansi-pick {
+            background: #fefce8;
+            border: 1.5px dashed #facc15;
+            color: #854d0e;
+        }
+
+        .konsultansi-slots .konsultansi-tarikh.is-locked,
+        .konsultansi-slots .fp-alt-input.is-locked {
+            background: #f1f5f9;
+            color: #64748b;
+            cursor: not-allowed;
+            opacity: 0.85;
         }
 
         .konsultansi-slots .konsultansi-tarikh,
@@ -821,8 +884,14 @@
                 flex: 1 1 100%;
             }
 
-            .konsultansi-slot {
+            .konsultansi-slot,
+            .konsultansi-slot.has-attachment {
                 flex: 1 1 100%;
+                max-width: none;
+            }
+
+            .konsultansi-doc-slot {
+                min-width: 0;
             }
 
             .konsultansi-slots .konsultansi-tarikh,
@@ -2894,6 +2963,13 @@
         .view-label { font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.3px; }
         .view-value { font-size: 0.92rem; color: #0f172a; font-weight: 500; word-break: break-word; line-height: 1.5; }
         .view-value.multiline { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+        .konsultansi-view-list { display: flex; flex-direction: column; gap: 2px; }
+        .konsultansi-view-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 3px 0; }
+        .konsultansi-view-kicker { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #334155; min-width: 150px; }
+        .konsultansi-view-kicker .fa-ico { color: #1d4ed8; }
+        .konsultansi-view-kicker .fa-whatsapp { color: #16a34a; }
+        .konsultansi-view-kicker.is-due { color: #92400e; }
+        .konsultansi-view-kicker.is-due .fa-ico { color: #b45309; }
         .person-neat { border-bottom: 1px solid #eef2f7 !important; }
         .person-neat:last-child { border-bottom: none !important; }
         /* Butang Dokumen moden (pill biru lembut + ikon mata dalam bulatan) */
@@ -4675,6 +4751,11 @@ input[type="month"].flatpickr-input::-webkit-calendar-picker-indicator { display
   html[data-theme="dark"] #listStatus { color: #94a3b8 !important; }
   html[data-theme="dark"] .view-label { color: #aab8cc; }
   html[data-theme="dark"] .view-value { color: #e2e8f0; }
+  html[data-theme="dark"] .konsultansi-view-kicker { color: #cbd5e1; }
+  html[data-theme="dark"] .konsultansi-view-kicker .fa-ico { color: #93c5fd; }
+  html[data-theme="dark"] .konsultansi-view-kicker .fa-whatsapp { color: #4ade80; }
+  html[data-theme="dark"] .konsultansi-view-kicker.is-due { color: #fde68a; }
+  html[data-theme="dark"] .konsultansi-view-kicker.is-due .fa-ico { color: #fbbf24; }
   html[data-theme="dark"] .view-section-header { background: #1e293b; color: #cbd5e1; }
   html[data-theme="dark"] #historyToolbar .btn-white { background: #1e293b; color: #cbd5e1; border-color: #334155; }
   html[data-theme="dark"] #oldDataPicker { background: #1e293b; border-color: #334155; }
@@ -5056,6 +5137,25 @@ input[type="month"].flatpickr-input::-webkit-calendar-picker-indicator { display
     background: #16213a;
     color: #64748b;
     border-color: #26334d;
+  }
+
+  html[data-theme="dark"] .btn-konsultansi-upload {
+    background: #132340;
+    border-color: #334155;
+    color: #93c5fd;
+  }
+
+  html[data-theme="dark"] .btn-konsultansi-pick {
+    background: #2c250f;
+    border-color: #8a6a1f;
+    color: #fde68a;
+  }
+
+  html[data-theme="dark"] .konsultansi-slots .konsultansi-tarikh.is-locked,
+  html[data-theme="dark"] .konsultansi-slots .fp-alt-input.is-locked {
+    background: #16213a;
+    color: #94a3b8;
+    border-color: #334155;
   }
 }
 
