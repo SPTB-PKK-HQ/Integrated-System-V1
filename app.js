@@ -3161,7 +3161,7 @@ async function handleCredentialResponse(response) {
   // Format lama dengan pemisah " - " masih dibaca.
   // =========================================================================
   const KONSULTANSI_LABELS = { emel: 'Emel', whatsapp: 'WhatsApp', call: 'Call' };
-  const KONSULTANSI_DOC_PREFIX = 'konsultansi_';
+  const KONSULTANSI_DOC_PREFIX = 'konsultasi_';
   const KONSULTANSI_LOCK_MSG = 'Tarikh dikunci kerana ada lampiran. Padam semua lampiran untuk ubah tarikh.';
 
   function normalizeKonsultansiJenis(value) {
@@ -3222,7 +3222,7 @@ async function handleCredentialResponse(response) {
 
   // V7.14.0: Lampiran dokumen bagi setiap tarikh konsultasi (Kolum V).
   // Metadata disimpan dalam borang_json (Kolum AC) dengan kunci
-  // konsultansi_<jenis>_<yyyy-mm-dd> — Kolum V kekal format tarikh sahaja.
+  // konsultasi_<jenis>_<yyyy-mm-dd> — Kolum V kekal format tarikh sahaja.
   function konsultansiDocKey(jenis, tarikh) {
     const j = normalizeKonsultansiJenis(jenis);
     const t = parseKonsultansiDate(tarikh);
@@ -3231,7 +3231,16 @@ async function handleCredentialResponse(response) {
   }
 
   function isKonsultansiDocKey(key) {
-    return /^konsultansi_(emel|whatsapp|call)_\d{4}-\d{2}-\d{2}$/.test(String(key || '').trim());
+    // Terima juga kunci lama (konsultansi_) untuk keserasian rekod sedia ada.
+    return /^(?:konsultasi|konsultansi)_(emel|whatsapp|call)_\d{4}-\d{2}-\d{2}$/.test(String(key || '').trim());
+  }
+
+  function normalizeKonsultansiDocKey(key) {
+    const k = String(key || '').trim();
+    if (k.indexOf('konsultansi_') === 0 && isKonsultansiDocKey(k)) {
+      return KONSULTANSI_DOC_PREFIX + k.slice('konsultansi_'.length);
+    }
+    return k;
   }
 
   function konsultansiDocLabel(jenis) {
@@ -3240,7 +3249,7 @@ async function handleCredentialResponse(response) {
   }
 
   function konsultansiDocPrefix(jenis) {
-    return String(konsultansiDocLabel(jenis)).toUpperCase().replace(/[^A-Z0-9]+/g, '') || 'KONSULTANSI';
+    return String(konsultansiDocLabel(jenis)).toUpperCase().replace(/[^A-Z0-9]+/g, '') || 'KONSULTASI';
   }
 
   function getKonsultansiDocAllowedKeys() {
@@ -3275,8 +3284,9 @@ async function handleCredentialResponse(response) {
       }
       Object.keys(parsed).forEach(function(k) {
         if (!isKonsultansiDocKey(k)) return;
+        const nk = normalizeKonsultansiDocKey(k);
         const list = (typeof normFileList === 'function') ? normFileList(parsed[k]) : [];
-        if (list.length > 0) window.__docFiles[k] = list;
+        if (list.length > 0) window.__docFiles[nk] = list;
       });
       persistDocFiles();
     } catch (e) {}
@@ -3373,7 +3383,7 @@ async function handleCredentialResponse(response) {
         const fileObj = files[fi];
         const ext = (fileObj.name && fileObj.name.includes('.')) ? fileObj.name.slice(fileObj.name.lastIndexOf('.')) : '';
         const suffix = (files.length > 1 || existing.length > 0) ? '_' + (existing.length + okCount + 1) : '';
-        const upName = 'KONSULTANSI_' + prefix + '_' + syarikat + '_' + tarikhIso + suffix + ext;
+        const upName = 'KONSULTASI_' + prefix + '_' + syarikat + '_' + tarikhIso + suffix + ext;
         const renamed = new File([fileObj], upName, { type: fileObj.type || 'application/octet-stream' });
         if (txt) txt.textContent = 'Memuat naik ' + (fi + 1) + '/' + files.length + '...';
         const res = await uploadSingleFileWithProgress(renamed, folderId, currentUser.email || '', function(f) {
@@ -13233,7 +13243,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const key = konsultansiDocKey(target.jenis, tarikh);
       const existing = normFileList((window.__docFiles || {})[key]);
       const suffix = existing.length > 0 ? '_' + (existing.length + 1) : '';
-      return 'KONSULTANSI_' + konsultansiDocPrefix(target.jenis) + '_' + syarikat + '_' + tarikh + suffix + ext;
+      return 'KONSULTASI_' + konsultansiDocPrefix(target.jenis) + '_' + syarikat + '_' + tarikh + suffix + ext;
     }
     // dynamic: cari kad + input semasa (DOM mungkin dibina semula)
     const card = target && target.cardUid ? document.querySelector('.bank-card[data-doc-uid="' + target.cardUid + '"], .person-card[data-doc-uid="' + target.cardUid + '"]') : null;

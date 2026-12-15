@@ -2145,9 +2145,9 @@ body.theme-navy .custom-modal-btn-cancel:hover {
 }
 
 body.theme-navy .custom-modal-btn-confirm {
-    background: linear-gradient(135deg, var(--nv-royal-600), var(--nv-royal-700));
+    background: linear-gradient(135deg, var(--modal-accent, var(--nv-royal-600)), var(--modal-accent-2, var(--nv-royal-700)));
     color: #ffffff;
-    box-shadow: 0 5px 14px rgba(31, 86, 168, 0.26);
+    box-shadow: 0 5px 14px var(--modal-accent-glow, rgba(31, 86, 168, 0.26));
 }
 
 body.theme-navy .custom-modal-btn-danger {
