@@ -465,6 +465,16 @@ document.addEventListener('DOMContentLoaded', () => {
   let pendingSounds = [];
   let sharedAudioCtx = null;
 
+  // Semasa gerbang/intro masuk sistem dipaparkan, sistem ada runut bunyinya sendiri.
+  // Jangan biarkan bunyi notifikasi/alert/success aplikasi (atau yang tertunda)
+  // bercampur dengan runut bunyi intro.
+  function isIntroSurfaceActive_() {
+    try {
+      return document.documentElement.classList.contains('stb-intro-waiting') ||
+             document.documentElement.classList.contains('stb-intro-playing');
+    } catch (e) { return false; }
+  }
+
   function unlockAudioOnGesture() {
     audioUnlocked = true;
     try {
@@ -474,6 +484,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
     } catch (e) {}
+    if (isIntroSurfaceActive_()) {
+      // Buang bunyi tertunda (cth. alert/success dari latar belakang) — jangan lepaskan di tengah intro
+      pendingSounds = [];
+      return;
+    }
     if (pendingSounds.length) {
       const q = pendingSounds.slice();
       pendingSounds = [];
@@ -515,6 +530,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function playSoundEffect(soundFile) {
+    // Gerbang/intro masuk sistem: abaikan bunyi aplikasi (alert/success/notifikasi/klik)
+    // supaya tidak mengganggu runut bunyi intro.
+    if (isIntroSurfaceActive_()) {
+      return false;
+    }
     // Dasar autoplay Chrome: jangan cuba main sebelum interaksi pertama —
     // queue dan main semula pada klik/kekunci pertama (elak NotAllowedError).
     if (!audioUnlocked) {
@@ -596,6 +616,9 @@ document.addEventListener('DOMContentLoaded', () => {
   
   function setupGlobalButtonClickSound() {
     document.addEventListener('click', async (e) => {
+      // Kawalan gerbang/intro ada bunyi sendiri — jangan tambah bunyi klik global
+      // (elak bunyi klik bertindih dengan runut bunyi intro di butang Mula/Bunyi/Langkau).
+      if (e.target && e.target.closest && e.target.closest('#stb-intro-gate, #stb-intro')) return;
       const target = e.target.closest('button, .btn, [role="button"], .tab-btn, .tick-btn, .filter-btn');
       
       if (target) {
@@ -1090,6 +1113,10 @@ async function handleCredentialResponse(response) {
       // Biarkan bar peratusan berjalan sehingga tamat untuk "User Experience" yang premium
       setTimeout(async () => {
         hideLoading();
+        // Intro masuk sistem (jika masih berjalan) — tunggu pudar sebelum aluan
+        try {
+          if (window.STBIntro && window.STBIntro.done) { await window.STBIntro.done; }
+        } catch (e) {}
         // V6.5.2: Papar greeting harian sebelum masuk sistem
         await playSuccessSound();
         // Poster aluan pegawai (10 saat) — muncul serta-merta selepas loading;
