@@ -3374,7 +3374,6 @@ async function handleCredentialResponse(response) {
       if (!folderId) return;
       window.__docFiles = window.__docFiles || {};
       if (prog) prog.style.display = 'block';
-      const syarikat = (document.getElementById('borang_syarikat')?.value || document.getElementById('db_syarikat')?.value || 'DOKUMEN').toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30);
       const label = konsultansiDocLabel(normalized);
       const prefix = konsultansiDocPrefix(normalized);
       const existing = normFileList(window.__docFiles[key]);
@@ -3383,7 +3382,7 @@ async function handleCredentialResponse(response) {
         const fileObj = files[fi];
         const ext = (fileObj.name && fileObj.name.includes('.')) ? fileObj.name.slice(fileObj.name.lastIndexOf('.')) : '';
         const suffix = (files.length > 1 || existing.length > 0) ? '_' + (existing.length + okCount + 1) : '';
-        const upName = 'KONSULTASI_' + prefix + '_' + syarikat + '_' + tarikhIso + suffix + ext;
+        const upName = 'KONSULTASI_' + prefix + '_' + tarikhIso + suffix + ext;
         const renamed = new File([fileObj], upName, { type: fileObj.type || 'application/octet-stream' });
         if (txt) txt.textContent = 'Memuat naik ' + (fi + 1) + '/' + files.length + '...';
         const res = await uploadSingleFileWithProgress(renamed, folderId, currentUser.email || '', function(f) {
@@ -9914,6 +9913,37 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     return folderName;
   }
 
+  // Nama fail cetakan browser (Save as PDF) ikut document.title.
+  // Ganti sementara tajuk sistem dengan nama borang/syarikat sebelum print,
+  // kemudian pulihkan selepas dialog cetakan ditutup.
+  let __printTitleTimer = null;
+  function getBorangSemakanPrintTitle(companyName) {
+    const nama = String(companyName || '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return nama ? ('Borang Semakan - ' + nama) : 'Borang Semakan';
+  }
+  function getLaporanHarianPrintTitle(tarikh) {
+    const t = String(tarikh || '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return t ? ('Laporan Harian BDR - ' + t) : 'Laporan Harian BDR';
+  }
+  function printWithDocumentTitle(title) {
+    const prevTitle = document.title;
+    const clean = String(title || '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean) document.title = clean;
+    const restore = function() {
+      if (__printTitleTimer) { clearTimeout(__printTitleTimer); __printTitleTimer = null; }
+      document.title = prevTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    __printTitleTimer = setTimeout(restore, 120000);
+    try {
+      window.print();
+    } catch (e) {
+      restore();
+      throw e;
+    }
+  }
+
   if(triggerPrintBtn) {
     triggerPrintBtn.addEventListener('click', async () => {
       preparePrintView();
@@ -9938,7 +9968,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         
         // Jika pengguna pilih "Batal" (Mahu cetak biasa sahaja)
         if (!updateDrive) {
-            window.print();
+            printWithDocumentTitle(getBorangSemakanPrintTitle(document.getElementById('borang_syarikat')?.value || ''));
             hasPrinted = true;
             storageWrapper.set({ 'stb_has_printed': true });
             if (btnSyncToDb) {
@@ -9961,7 +9991,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         );
         
         if (!userConfirmed) {
-          window.print();
+          printWithDocumentTitle(getBorangSemakanPrintTitle(document.getElementById('borang_syarikat')?.value || ''));
           hasPrinted = true;
           storageWrapper.set({ 'stb_has_printed': true });
           if (btnSyncToDb) {
@@ -10076,19 +10106,19 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         
         if (printLayoutElement) printLayoutElement.style.display = 'none';
         
-        // Format Nama File (Title Case)
+        // Format Nama File (sertakan nama syarikat untuk semua variasi)
         const syorChoice = document.getElementById('borang_syor_status')?.value;
-        let customFileName = `Borang Semakan ${companyName}`; 
+        let customFileName = `Borang Semakan - ${companyName}`; 
         
         if (syorChoice === 'SOKONG') {
             const tProses = document.getElementById('borang_tarikh_proses')?.value || '';
-            customFileName = `Borang Semakan Sokong-${tProses}`;
+            customFileName = `Borang Semakan Sokong - ${companyName}${tProses ? ' - ' + tProses : ''}`;
         } else if (syorChoice === 'TIDAK DISOKONG') {
             const tProses = document.getElementById('borang_tarikh_proses')?.value || '';
-            customFileName = `Borang Semakan Tidak Disokong-${tProses}`;
+            customFileName = `Borang Semakan Tidak Disokong - ${companyName}${tProses ? ' - ' + tProses : ''}`;
         } else if (syorChoice === 'SIASAT') {
             const tLengkap = document.getElementById('borang_tarikh_lengkap')?.value || '';
-            customFileName = `Borang Semakan Siasat-${tLengkap}`;
+            customFileName = `Borang Semakan Siasat - ${companyName}${tLengkap ? ' - ' + tLengkap : ''}`;
         }
 
         const payload = {
@@ -10148,7 +10178,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               if (loadingOverlay) loadingOverlay.style.display = 'none';
               if (printLayoutElement) printLayoutElement.style.display = '';
               
-              window.print();
+              printWithDocumentTitle(getBorangSemakanPrintTitle(companyName));
               hasPrinted = true;
               storageWrapper.set({ 'stb_has_printed': true });
               if (btnSyncToDb) btnSyncToDb.style.display = 'inline-block';
@@ -10171,7 +10201,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           
           await CustomAppModal.alert(`Gagal menyimpan ke Drive: ${error.message}<br><br>Cetakan akan diteruskan tanpa simpanan Drive.`, "Ralat Drive", "error");
           
-          window.print();
+          printWithDocumentTitle(getBorangSemakanPrintTitle(document.getElementById('borang_syarikat')?.value || ''));
           hasPrinted = true;
           storageWrapper.set({ 'stb_has_printed': true });
           if (btnSyncToDb) btnSyncToDb.style.display = 'inline-block';
@@ -10872,7 +10902,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
       // Trigger cetakan
       setTimeout(() => {
-        window.print();
+        printWithDocumentTitle(getLaporanHarianPrintTitle(data.tarikh || data.tarikhLaporan || ''));
         // Selepas cetak/cancel, pulihkan dan sembunyikan
         setTimeout(() => {
           laporanEl.style.display = 'none';
@@ -13238,12 +13268,11 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       return docPrefixFor(def) + '_' + syarikat + '_' + today + suffix + ext;
     }
     if (target && target.kind === 'konsultansi') {
-      const syarikat = (document.getElementById('borang_syarikat')?.value || document.getElementById('db_syarikat')?.value || 'DOKUMEN').toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30);
       const tarikh = parseKonsultansiDate(target.tarikh) || today;
       const key = konsultansiDocKey(target.jenis, tarikh);
       const existing = normFileList((window.__docFiles || {})[key]);
       const suffix = existing.length > 0 ? '_' + (existing.length + 1) : '';
-      return 'KONSULTASI_' + konsultansiDocPrefix(target.jenis) + '_' + syarikat + '_' + tarikh + suffix + ext;
+      return 'KONSULTASI_' + konsultansiDocPrefix(target.jenis) + '_' + tarikh + suffix + ext;
     }
     // dynamic: cari kad + input semasa (DOM mungkin dibina semula)
     const card = target && target.cardUid ? document.querySelector('.bank-card[data-doc-uid="' + target.cardUid + '"], .person-card[data-doc-uid="' + target.cardUid + '"]') : null;
@@ -23357,6 +23386,48 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     try { el.setSelectionRange(start, end); } catch (e) { /* abaikan */ }
   }
 
+  // Senarai kad bank yang ditanda X (ikut mod aktif CEK / ONLINE BANKING).
+  // Pulangkan { bank, account } untuk ayat emel khusus + lampiran PDF.
+  function emailGenBankXList() {
+    const list = [];
+    const seen = {};
+    document.querySelectorAll('#bankList .bank-card').forEach(function(card) {
+      const modes = [];
+      card.querySelectorAll('.bank-mode-btn.active').forEach(function(b) { modes.push(b.dataset.mode); });
+      const hasCek = modes.indexOf('CEK') !== -1;
+      const hasOnline = modes.indexOf('ONLINE') !== -1;
+      const signEl = card.querySelector('.bank-sign-status');
+      const makerEl = card.querySelector('.bank-online-maker');
+      const checkerEl = card.querySelector('.bank-online-checker');
+      const signX = emailIsXMark(signEl ? signEl.value : '');
+      const makerX = emailIsXMark(makerEl ? makerEl.value : '');
+      const checkerX = emailIsXMark(checkerEl ? checkerEl.value : '');
+      const adaX = (hasCek && signX) || (hasOnline && (makerX || checkerX)) || (!hasCek && !hasOnline && (signX || makerX || checkerX));
+      if (!adaX) return;
+      const bank = (card.querySelector('.bank-name')?.value || '').trim();
+      const account = (card.querySelector('.bank-account')?.value || '').trim();
+      const key = bank.toLowerCase() + '|' + account.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      list.push({ bank: bank, account: account });
+    });
+    // Sandaran rekod lama (medan bank tunggal legasi)
+    if (list.length === 0 && window.__legacyBankData && emailIsXMark(window.__legacyBankData.sign_status)) {
+      const legacyBank = String(window.__legacyBankData.bank || '').trim();
+      const legacyAccount = String(window.__legacyBankData.account || '').trim();
+      const legacyKey = legacyBank.toLowerCase() + '|' + legacyAccount.toLowerCase();
+      if (!seen[legacyKey]) list.push({ bank: legacyBank, account: legacyAccount });
+    }
+    return list;
+  }
+
+  // Lampiran template surat pengesahan bank (satu fail walaupun banyak bank X)
+  const EMAIL_BANK_TEMPLATE_URL = 'assets/BORANG-PENGESAHAN-BANK-2026.pdf';
+  const EMAIL_BANK_TEMPLATE_NAME = 'BORANG-PENGESAHAN-BANK-2026.pdf';
+  function emailGenBankNeedsAttachment() {
+    return emailGenBankXList().length > 0;
+  }
+
   // Bina senarai ayat (<li> HTML) daripada medan yang ditanda X sahaja
   function buildEmailAyatItems() {
     const items = [];
@@ -23466,28 +23537,22 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
     });
 
-    // --- Bank — status ikut mod aktif setiap kad (CEK / ONLINE BANKING) ---
-    let bankAdaX = false;
-    document.querySelectorAll('#bankList .bank-card').forEach(function(card) {
-      const modes = [];
-      card.querySelectorAll('.bank-mode-btn.active').forEach(function(b) { modes.push(b.dataset.mode); });
-      const hasCek = modes.indexOf('CEK') !== -1;
-      const hasOnline = modes.indexOf('ONLINE') !== -1;
-      const signEl = card.querySelector('.bank-sign-status');
-      const makerEl = card.querySelector('.bank-online-maker');
-      const checkerEl = card.querySelector('.bank-online-checker');
-      const signX = emailIsXMark(signEl ? signEl.value : '');
-      const makerX = emailIsXMark(makerEl ? makerEl.value : '');
-      const checkerX = emailIsXMark(checkerEl ? checkerEl.value : '');
-      if (hasCek && signX) bankAdaX = true;
-      if (hasOnline && (makerX || checkerX)) bankAdaX = true;
-      if (!hasCek && !hasOnline && (signX || makerX || checkerX)) bankAdaX = true;
+    // --- Bank — ayat khusus mengikut nama bank / no. akaun bagi setiap kad X ---
+    const bankXList = emailGenBankXList();
+    bankXList.forEach(function(b) {
+      const bankName = escapeHtml(b.bank || '');
+      const accountNo = escapeHtml(b.account || '');
+      const bankPhrase = emailBlueText('Surat pengesahan bank bertarikh terkini');
+      if (bankName && accountNo) {
+        items.push('Sila sertakan ' + bankPhrase + ' bagi akaun ' + emailBlackText(accountNo) + ' di ' + emailBlackText(bankName) + '.');
+      } else if (bankName) {
+        items.push('Sila sertakan ' + bankPhrase + ' bagi akaun di ' + emailBlackText(bankName) + '.');
+      } else if (accountNo) {
+        items.push('Sila sertakan ' + bankPhrase + ' bagi akaun ' + emailBlackText(accountNo) + '.');
+      } else {
+        items.push('Sila sertakan ' + bankPhrase);
+      }
     });
-    // Sandaran rekod lama (medan bank tunggal legasi)
-    if (!bankAdaX && window.__legacyBankData && emailIsXMark(window.__legacyBankData.sign_status)) bankAdaX = true;
-    if (bankAdaX) {
-      items.push('Sila sertakan ' + emailBlueText('Surat pengesahan bank bertarikh terkini'));
-    }
 
     // --- KWSP 3 bulan (satu ayat jika mana-mana bulan ditanda X) ---
     const kwspAdaX = ['kwsp_s1', 'kwsp_s2', 'kwsp_s3'].some(function(id) {
@@ -23774,6 +23839,24 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       + valOrRaw('borang_syarikat', '(NAMA SYARIKAT)') + ' ( ' + valOrRaw('borang_cidb', '(NO. CIDB)') + ' )';
   }
 
+  // Tandatangan emel — nama penuh & no. telefon diambil automatik daripada
+  // medan Nama Penuh Pegawai dan profil pegawai (currentUser.phone).
+  function buildEmailSignatureHtml(namaPenuh, noTelefon) {
+    const nama = escapeHtml(String(namaPenuh || '').trim() || '(NAMA PEGAWAI)');
+    const tel = escapeHtml(String(noTelefon || '').trim() || '(NO. TELEFON)');
+    return '<div class="email-gen-signature" style="font-weight:normal; color:#111827;">' +
+      '<span style="font-weight:bold; color:#000000;">“MALAYSIA MADANI”</span><br>' +
+      '<span style="font-weight:bold; color:#000000;">“BERKHIDMAT UNTUK NEGARA”</span><br><br>' +
+      'Saya yang menjalankan amanah,<br><br><br>' +
+      '<span style="font-weight:bold; color:#000000;">' + nama + '</span><br>' +
+      'Seksyen Penarafan Taraf Bumiputera<br>' +
+      'Pusat Khidmat Kontraktor (PKK)<br>' +
+      'Kementerian Pembangunan Usahawan dan Koperasi (KUSKOP)<br>' +
+      'Tel: ' + tel + '<br>' +
+      '<span style="color:#2e7d32; font-style:italic; font-weight:600;">Think Green - please consider the environment before you print this email!</span>' +
+      '</div>';
+  }
+
   // Bina emel penuh (HTML, semua bold) daripada templat surat + nilai dalam borang
   function buildEmailFullHtml(items) {
     const bold = function(html) { return '<span style="font-weight:bold;">' + html + '</span>'; };
@@ -23803,8 +23886,20 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       '<ul>' + bullets + '</ul>',
       para('Pihak tuan/puan boleh layari laman web yang diberikan untuk memuat turun borang atau menyemak senarai semak yang diperlukan bagi ' + emailLinkText('Permohonan STB', 'https://www.kuskop.gov.my/index.php?id=11&amp;page_id=22&amp;articleid=366') + '. Untuk makluman pihak tuan/puan, PKK telah mengeluarkan Panduan Pengiktirafan Sijil Taraf Bumiputera bagi Perolehan Kerja Kerajaan terbaru yang berkuatkuasa 1 Jun 2023.'),
       para('3. Sehubungan dengan itu, dimohon kerjasama pihak tuan/puan untuk mengemukakan dokumen berikut melalui email ini ' + emelPengguna + ' sebelum atau pada ' + tarikh + '. Sebarang maklumat lanjut boleh hubungi atau mesej pegawai ' + namaPegawai + ' di ' + noTel + '. Kerjasama dan perhatian pihak tuan/puan amatlah diharap bagi memastikan permohonan pengiktirafan taraf Bumiputera syarikat tuan/puan berjalan lancar.'),
-      para('Sekian, terima kasih.')
+      para('Sekian, terima kasih.'),
+      buildEmailSignatureHtml(namaRaw, noTelRaw || '(NO. TELEFON)')
     ].join('');
+  }
+
+  // Papar maklumat lampiran PDF bank dalam modal emel (jika bahagian bank X)
+  function refreshEmailGenAttachmentInfo() {
+    const info = document.getElementById('emailGenAttachmentInfo');
+    if (!info) return;
+    const needsAtt = emailGenBankNeedsAttachment();
+    info.style.display = needsAtt ? 'flex' : 'none';
+    info.innerHTML = needsAtt
+      ? '<i class="fa-solid fa-paperclip fa-ico"></i> Lampiran: <strong>[PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME + '</strong> (disertakan automatik dalam draf Gmail)'
+      : '';
   }
 
   // Jana semula pratonton emel penuh + kemas kini keadaan butang Salin
@@ -23812,6 +23907,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const previewEl = document.getElementById('emailGenPreview');
     if (!previewEl) return;
     previewEl.innerHTML = buildEmailFullHtml(buildEmailAyatItems());
+    refreshEmailGenAttachmentInfo();
     updateEmailGenCopyState();
   }
 
@@ -23908,6 +24004,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     refreshEmailGenWhatsAppState();
 
     previewEl.innerHTML = buildEmailFullHtml(items);
+    refreshEmailGenAttachmentInfo();
     updateEmailGenCopyState();
 
     overlay.style.display = 'flex';
@@ -23934,6 +24031,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           lis.push('• ' + (li.innerText || li.textContent || '').replace(/\s+/g, ' ').trim());
         });
         if (lis.length > 0) blocks.push(lis.join('\n'));
+      } else if (node.classList && node.classList.contains('email-gen-signature')) {
+        const sig = (node.innerText || node.textContent || '').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
+        if (sig) blocks.push(sig);
       } else {
         const t = (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
         if (t) blocks.push(t);
@@ -24041,20 +24141,256 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     return url;
   }
 
-  // Buka Gmail: salin emel berwarna dahulu, kemudian buka compose.
-  // PC: URL compose Gmail (tab baru). Telefon: mailto: (app Gmail) + tampal.
-  async function openGmailCompose() {
-    const gmailBtn = document.getElementById('emailGenGmailBtn');
-    if (gmailBtn && gmailBtn.disabled) return;
-    const kepadaEl = emailGenKepadaInput();
-    const kepada = kepadaEl ? kepadaEl.value.trim() : '';
-    if (!kepada) {
-      CustomAppModal.alert('Sila isi <strong>Emel Penerima (Kepada)</strong> dahulu.', 'Emel Kosong', 'warning');
-      return;
-    }
+  // =========================================================================
+  // GMAIL API — cipta draf Gmail lengkap (HTML + lampiran PDF) melalui OAuth
+  // Skop: https://www.googleapis.com/auth/gmail.compose
+  // =========================================================================
+  const GMAIL_COMPOSE_SCOPE = 'https://www.googleapis.com/auth/gmail.compose';
+  const GMAIL_CONSENT_FLAG_KEY = 'stb_gmail_compose_consent_v1';
+  let gmailComposeTokenCache = null; // { token, expiresAt }
 
+  function emailGenUtf8Base64(str) {
+    const text = String(str == null ? '' : str);
+    try {
+      const bytes = new TextEncoder().encode(text);
+      let bin = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    } catch (e) {
+      return btoa(unescape(encodeURIComponent(text)));
+    }
+  }
+
+  function emailGenWrapBase64(b64) {
+    return String(b64 || '').replace(/(.{76})(?=.)/g, '$1\r\n');
+  }
+
+  function emailGenToBase64Url(str) {
+    return emailGenUtf8Base64(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function emailGenBytesToBase64(bytes) {
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  let emailBankTemplateB64Cache = null;
+  async function emailGenFetchBankTemplateBase64() {
+    if (emailBankTemplateB64Cache) return emailBankTemplateB64Cache;
+    const resp = await fetch(EMAIL_BANK_TEMPLATE_URL, { cache: 'force-cache' });
+    if (!resp.ok) throw new Error('Gagal memuatkan templat surat pengesahan bank (' + resp.status + ')');
+    const bytes = new Uint8Array(await resp.arrayBuffer());
+    emailBankTemplateB64Cache = emailGenBytesToBase64(bytes);
+    return emailBankTemplateB64Cache;
+  }
+
+  function emailGenDownloadBankTemplate() {
+    try {
+      const a = document.createElement('a');
+      a.href = EMAIL_BANK_TEMPLATE_URL;
+      a.download = EMAIL_BANK_TEMPLATE_NAME;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {}
+  }
+
+  function emailGenBuildMimeMessage(opts) {
+    const o = opts || {};
+    const boundaryMixed = '----=_Mixed_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+    const boundaryAlt = '----=_Alt_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+    const to = String(o.to || '').split(/[,;]+/).map(function(s) { return s.replace(/[\r\n]/g, '').trim(); }).filter(Boolean).join(', ');
+    const from = String(o.from || '').replace(/[\r\n]/g, '').trim();
+    const subjectEncoded = '=?UTF-8?B?' + emailGenUtf8Base64(o.subject || '') + '?=';
+    const lines = [];
+    lines.push('MIME-Version: 1.0');
+    if (from) lines.push('From: ' + from);
+    lines.push('To: ' + to);
+    lines.push('Subject: ' + subjectEncoded);
+    lines.push('Content-Type: multipart/mixed; boundary="' + boundaryMixed + '"');
+    lines.push('');
+    lines.push('--' + boundaryMixed);
+    lines.push('Content-Type: multipart/alternative; boundary="' + boundaryAlt + '"');
+    lines.push('');
+    lines.push('--' + boundaryAlt);
+    lines.push('Content-Type: text/plain; charset="UTF-8"');
+    lines.push('Content-Transfer-Encoding: base64');
+    lines.push('');
+    lines.push(emailGenWrapBase64(emailGenUtf8Base64(o.plainText || '')));
+    lines.push('--' + boundaryAlt);
+    lines.push('Content-Type: text/html; charset="UTF-8"');
+    lines.push('Content-Transfer-Encoding: base64');
+    lines.push('');
+    lines.push(emailGenWrapBase64(emailGenUtf8Base64(o.html || '')));
+    lines.push('--' + boundaryAlt + '--');
+    if (o.attachmentBase64) {
+      const safeName = String(o.attachmentName || 'lampiran.pdf').replace(/["\r\n]/g, '');
+      lines.push('--' + boundaryMixed);
+      lines.push('Content-Type: application/pdf; name="' + safeName + '"');
+      lines.push('Content-Disposition: attachment; filename="' + safeName + '"');
+      lines.push('Content-Transfer-Encoding: base64');
+      lines.push('');
+      lines.push(emailGenWrapBase64(o.attachmentBase64));
+    }
+    lines.push('--' + boundaryMixed + '--');
+    return lines.join('\r\n');
+  }
+
+  function emailGenGmailConsentKey() {
+    const em = (currentUser && currentUser.email) ? currentUser.email.toLowerCase() : 'umum';
+    return GMAIL_CONSENT_FLAG_KEY + '_' + em;
+  }
+  function emailGenGmailConsentGranted() {
+    try { return localStorage.getItem(emailGenGmailConsentKey()) === '1'; } catch (e) { return false; }
+  }
+  function emailGenMarkGmailConsentGranted() {
+    try { localStorage.setItem(emailGenGmailConsentKey(), '1'); } catch (e) {}
+  }
+
+  function emailGenGetGmailAccessToken() {
+    const curEmail = (currentUser && currentUser.email) ? currentUser.email.toLowerCase() : '';
+    return new Promise(function(resolve, reject) {
+      if (gmailComposeTokenCache && gmailComposeTokenCache.email === curEmail && Date.now() < gmailComposeTokenCache.expiresAt - 60000) {
+        resolve(gmailComposeTokenCache.token);
+        return;
+      }
+      if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2 || !google.accounts.oauth2.initTokenClient) {
+        reject(new Error('Google Identity Services (OAuth) belum tersedia. Sila muat semula halaman.'));
+        return;
+      }
+      let settled = false;
+      let oauthTimer = null;
+      const finish = function(ok, val) {
+        if (settled) return;
+        settled = true;
+        if (oauthTimer) { clearTimeout(oauthTimer); oauthTimer = null; }
+        if (ok) resolve(val); else reject(val);
+      };
+      oauthTimer = setTimeout(function() {
+        finish(false, new Error('Kebenaran Gmail tamat masa. Sila cuba lagi.'));
+      }, 120000);
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: GMAIL_COMPOSE_SCOPE,
+        callback: function(resp) {
+          if (resp && resp.access_token) {
+            const ttl = Math.max(60, parseInt(resp.expires_in || '3600', 10) || 3600);
+            gmailComposeTokenCache = { token: resp.access_token, expiresAt: Date.now() + ttl * 1000, email: curEmail };
+            emailGenMarkGmailConsentGranted();
+            finish(true, resp.access_token);
+          } else {
+            finish(false, new Error((resp && (resp.error_description || resp.error)) || 'Kebenaran Gmail tidak diberikan.'));
+          }
+        },
+        error_callback: function(err) {
+          const code = (err && (err.type || err.message)) || 'unknown';
+          finish(false, new Error('Kebenaran Gmail gagal atau ditutup (' + code + ').'));
+        }
+      });
+      try {
+        client.requestAccessToken({ prompt: emailGenGmailConsentGranted() ? '' : 'consent' });
+      } catch (e) {
+        finish(false, e);
+      }
+    });
+  }
+
+  async function emailGenPostGmailDraft(rawBase64Url, token) {
+    const resp = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ message: { raw: rawBase64Url } })
+    });
+    let data = {};
+    try { data = await resp.json(); } catch (e) {}
+    if (!resp.ok) {
+      const err = new Error((data && data.error && data.error.message) || ('Gmail API HTTP ' + resp.status));
+      err.status = resp.status;
+      throw err;
+    }
+    return data;
+  }
+
+  async function emailGenCreateGmailDraft(rawBase64Url, accessToken) {
+    try {
+      return await emailGenPostGmailDraft(rawBase64Url, accessToken);
+    } catch (err) {
+      if (err && err.status === 401) {
+        gmailComposeTokenCache = null;
+        const newToken = await emailGenGetGmailAccessToken();
+        return await emailGenPostGmailDraft(rawBase64Url, newToken);
+      }
+      throw err;
+    }
+  }
+
+  async function emailGenGetGmailProfile(accessToken) {
+    const resp = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
+      headers: { 'Authorization': 'Bearer ' + accessToken }
+    });
+    let data = {};
+    try { data = await resp.json(); } catch (e) {}
+    if (!resp.ok) {
+      const err = new Error((data && data.error && data.error.message) || ('Gmail API HTTP ' + resp.status));
+      err.status = resp.status;
+      throw err;
+    }
+    return data;
+  }
+
+  async function emailGenSendGmailMessage(rawBase64Url, accessToken) {
+    const post = async function(token) {
+      const resp = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ raw: rawBase64Url })
+      });
+      let data = {};
+      try { data = await resp.json(); } catch (e) {}
+      if (!resp.ok) {
+        const err = new Error((data && data.error && data.error.message) || ('Gmail API HTTP ' + resp.status));
+        err.status = resp.status;
+        throw err;
+      }
+      return data;
+    };
+    try {
+      return await post(accessToken);
+    } catch (err) {
+      if (err && err.status === 401) {
+        gmailComposeTokenCache = null;
+        const newToken = await emailGenGetGmailAccessToken();
+        return await post(newToken);
+      }
+      throw err;
+    }
+  }
+
+  function buildGmailDraftUrl(draft) {
+    const msgId = draft && draft.message && draft.message.id ? String(draft.message.id) : '';
+    if (msgId) return 'https://mail.google.com/mail/u/0/#drafts?compose=' + encodeURIComponent(msgId);
+    return 'https://mail.google.com/mail/u/0/#drafts';
+  }
+
+  // Fallback (telefon / jika Gmail API gagal): salin emel berwarna + buka compose.
+  async function openGmailComposeFallback(kepada, reason, preOpenedWin) {
     const isMobile = isMobileMailBrowser();
     const previewEl = document.getElementById('emailGenPreview');
+    const needsAtt = emailGenBankNeedsAttachment();
     const copied = await emailWriteRichToClipboard(isMobile);
 
     // Telefon: mailto: buka app Gmail dengan penerima + subjek.
@@ -24068,6 +24404,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         );
         if (!proceed) return;
       }
+      if (needsAtt) emailGenDownloadBankTemplate();
       const mailtoUrl = buildGmailMailtoUrl(kepada, emailGenSubjectPlain());
       try {
         window.location.href = mailtoUrl;
@@ -24077,25 +24414,130 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       return;
     }
 
-    // PC: kekal guna URL compose Gmail — jika salinan gagal, badan diisi teks biasa.
+    // PC: URL compose Gmail — jika salinan gagal, badan diisi teks biasa.
     const bodyFallback = copied ? '' : (previewEl ? emailPreviewPlainText(previewEl) : '');
     const url = buildGmailComposeUrl(kepada, emailGenSubjectPlain(), bodyFallback);
-    let win = null;
-    try { win = window.open(url, '_blank'); } catch (e) { win = null; }
+    let win = preOpenedWin;
+    if (win && win.closed) win = null;
+    if (win) {
+      try { win.location.href = url; } catch (e) { win = null; }
+    }
+    if (!win) {
+      try { win = window.open(url, '_blank'); } catch (e) { win = null; }
+    }
+    if (needsAtt) emailGenDownloadBankTemplate();
 
-    // Arahan untuk pengguna
+    const reasonHtml = reason ? '<br><br><span style="color:#b45309;">Punca: ' + escapeHtml(String(reason)) + '</span>' : '';
+    const attNote = needsAtt ? '<br><br>Lampiran <strong>[PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME + '</strong> telah dimuat turun ke peranti anda — seret/pilih fail itu sebagai lampiran dalam Gmail.' : '';
     if (!win) {
       if (copied) {
-        CustomAppModal.alert('Popup disekat oleh pelayar.<br><br>Emel berwarna sudah <strong>disalin</strong> — buka Gmail anda sendiri, isi penerima/subjek, kemudian tekan <strong>Ctrl+V</strong>.', 'Popup Disekat', 'warning');
+        await CustomAppModal.alert('Popup disekat oleh pelayar.' + reasonHtml + '<br><br>Emel berwarna sudah <strong>disalin</strong> — buka Gmail anda sendiri, isi penerima/subjek, kemudian tekan <strong>Ctrl+V</strong>.' + attNote, 'Popup Disekat', 'warning');
       } else {
-        CustomAppModal.alert('Popup disekat oleh pelayar. Benarkan popup untuk laman ini, atau guna butang <strong>Salin Emel</strong>.', 'Popup Disekat', 'error');
+        await CustomAppModal.alert('Popup disekat oleh pelayar. Benarkan popup untuk laman ini, atau guna butang <strong>Salin Emel</strong>.' + reasonHtml + attNote, 'Popup Disekat', 'error');
       }
       return;
     }
     if (copied) {
-      CustomAppModal.alert('Gmail dibuka dengan <strong>penerima</strong> &amp; <strong>subjek</strong> diisi.<br><br>Klik pada badan emel di Gmail, kemudian tekan <strong>Ctrl+V</strong> — kandungan berwarna akan masuk.', 'Gmail Dibuka', 'success');
+      await CustomAppModal.alert('Gmail dibuka dengan <strong>penerima</strong> &amp; <strong>subjek</strong> diisi.' + reasonHtml + '<br><br>Klik pada badan emel di Gmail, kemudian tekan <strong>Ctrl+V</strong> — kandungan berwarna akan masuk.' + attNote, 'Gmail Dibuka', 'warning');
     } else {
-      CustomAppModal.alert('Gmail dibuka (kandungan diletak sebagai teks biasa kerana salinan berwarna gagal). Sila semak format sebelum hantar.', 'Gmail Dibuka', 'warning');
+      await CustomAppModal.alert('Gmail dibuka (kandungan diletak sebagai teks biasa kerana salinan berwarna gagal). Sila semak format sebelum hantar.' + reasonHtml + attNote, 'Gmail Dibuka', 'warning');
+    }
+  }
+
+  // Buka Gmail (PC): cipta DRAF Gmail melalui API dengan format HTML (termasuk
+  // tandatangan) + lampiran PDF, kemudian buka terus compose draf tersebut di
+  // Gmail untuk disemak dan dihantar oleh pengguna (tidak dihantar automatik).
+  async function openGmailCompose() {
+    const gmailBtn = document.getElementById('emailGenGmailBtn');
+    if (gmailBtn && gmailBtn.disabled) return;
+    const kepadaEl = emailGenKepadaInput();
+    const kepada = kepadaEl ? kepadaEl.value.trim() : '';
+    if (!kepada) {
+      CustomAppModal.alert('Sila isi <strong>Emel Penerima (Kepada)</strong> dahulu.', 'Emel Kosong', 'warning');
+      return;
+    }
+
+    if (isMobileMailBrowser()) {
+      await openGmailComposeFallback(kepada, '', null);
+      return;
+    }
+
+    const previewEl = document.getElementById('emailGenPreview');
+    const htmlBody = '<div>' + (previewEl ? previewEl.innerHTML : '') + '</div>';
+    const plainBody = previewEl ? emailPreviewPlainText(previewEl) : '';
+    const subject = emailGenSubjectPlain();
+    const needsAtt = emailGenBankNeedsAttachment();
+    const originalBtnHtml = gmailBtn ? gmailBtn.innerHTML : '<i class="fa-brands fa-google fa-ico"></i>Buka Gmail';
+
+    let draftWin = null;
+    try {
+      // Minta token OAuth serta-merta semasa gesture klik (popup pertama perlu Allow)
+      const tokenPromise = emailGenGetGmailAccessToken();
+      // Buka tab awal supaya Gmail tidak disekat popup blocker selepas proses async
+      try { draftWin = window.open('', '_blank'); } catch (e) { draftWin = null; }
+      if (draftWin) {
+        try {
+          draftWin.document.write('<!DOCTYPE html><html><head><title>Menyediakan Draf Gmail...</title></head><body style="font-family:Arial,sans-serif;padding:40px;color:#334155;"><h2 style="margin:0 0 8px;">Menyediakan draf Gmail...</h2><p style="margin:0;">Sila selesaikan kebenaran Google jika dipaparkan. Draf emel anda akan dibuka untuk disemak sebentar lagi.</p></body></html>');
+          draftWin.document.close();
+        } catch (e) {}
+      }
+      if (gmailBtn) {
+        gmailBtn.disabled = true;
+        gmailBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin fa-ico"></i>Menyediakan Draf...';
+      }
+
+      const tokenAndAtt = await Promise.all([
+        tokenPromise,
+        needsAtt ? emailGenFetchBankTemplateBase64() : Promise.resolve('')
+      ]);
+      const accessToken = tokenAndAtt[0];
+      const attachmentBase64 = tokenAndAtt[1];
+      let fromEmail = (currentUser && currentUser.email) ? currentUser.email : '';
+      try {
+        const profile = await emailGenGetGmailProfile(accessToken);
+        if (profile && profile.emailAddress) fromEmail = profile.emailAddress;
+      } catch (e) {}
+      const raw = emailGenBuildMimeMessage({
+        from: fromEmail,
+        to: kepada,
+        subject: subject,
+        html: htmlBody,
+        plainText: plainBody,
+        attachmentBase64: attachmentBase64,
+        attachmentName: EMAIL_BANK_TEMPLATE_NAME
+      });
+      const createdDraft = await emailGenCreateGmailDraft(emailGenToBase64Url(raw), accessToken);
+      const draftUrl = buildGmailDraftUrl(createdDraft);
+
+      if (draftWin && !draftWin.closed) {
+        try { draftWin.location.href = draftUrl; } catch (e) { try { draftWin = window.open(draftUrl, '_blank'); } catch (e2) { draftWin = null; } }
+      } else {
+        try { draftWin = window.open(draftUrl, '_blank'); } catch (e) { draftWin = null; }
+      }
+      if (!draftWin) {
+        await CustomAppModal.alert('Draf Gmail sedia dengan format &amp; lampiran, tetapi tab Gmail disekat oleh pelayar.<br><br>Buka Gmail → <strong>Draf</strong> untuk melihat dan menghantar draf tersebut.', 'Buka Gmail', 'success');
+      } else {
+        await CustomAppModal.alert(
+          'Draf Gmail telah dicipta dengan <strong>format penuh (termasuk tandatangan) &amp; ' +
+          (needsAtt ? 'lampiran [PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME : 'kandungan') +
+          '</strong> — emel <strong>belum dihantar</strong>.<br><br>Compose draf dibuka di Gmail untuk anda semak dan tekan <strong>Send</strong>.',
+          'Buka Gmail',
+          'success'
+        );
+      }
+    } catch (err) {
+      console.warn('Gmail API draft gagal:', err);
+      if (draftWin && !draftWin.closed) { try { draftWin.close(); } catch (e) {} }
+      await CustomAppModal.alert(
+        'Gagal menyediakan draf Gmail: <strong>' + escapeHtml((err && err.message) ? err.message : 'Ralat tidak diketahui') + '</strong><br><br>Pastikan popup dibenarkan, skop <code>gmail.compose</code> diluluskan dan Gmail API telah diaktifkan. Anda masih boleh guna butang <strong>Salin Emel</strong>.',
+        'Ralat Gmail',
+        'error'
+      );
+    } finally {
+      if (gmailBtn) {
+        gmailBtn.innerHTML = originalBtnHtml;
+        updateEmailGenCopyState();
+      }
     }
   }
 
@@ -24700,7 +25142,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
               document.documentElement.style.setProperty('--user-theme-color', userColorHex);
               hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
-              window.print();
+              printWithDocumentTitle(getBorangSemakanPrintTitle(item.syarikat || ''));
               document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
               
               return;
@@ -24717,7 +25159,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
                   document.documentElement.style.setProperty('--user-theme-color', userColorHex);
                   hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
-                  window.print();
+                  printWithDocumentTitle(getBorangSemakanPrintTitle(item.syarikat || ''));
                   document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
                   return;
               }
@@ -24733,7 +25175,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
                   document.documentElement.style.setProperty('--user-theme-color', userColorHex);
                   hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
-                  window.print();
+                  printWithDocumentTitle(getBorangSemakanPrintTitle(item.syarikat || ''));
                   document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
                   return;
               }
@@ -24761,7 +25203,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               const payload = {
                   action: 'cetak_dan_simpan_pdf',
                   company_name: item.syarikat,
-                  custom_file_name: `Borang Semakan ${keputusanLabel} (${item.tarikh_lulus || ''})`,
+                  custom_file_name: `Borang Semakan ${keputusanLabel} - ${item.syarikat || ''} (${item.tarikh_lulus || ''})`,
                   application_type: `${item.jenis}${specificType} - ${formatDateDisplay(item.start_date)}`.replace(/\//g, '-'),
                   month_year: `${new Date().toLocaleString('ms-MY', { month: 'long' }).toUpperCase()} ${new Date().getFullYear()}`,
                   user_name: item.pengesyor || currentUser.name,
@@ -24826,7 +25268,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   // KOD BARU: Terapkan warna Pengesyor sebelum print dialog
                   document.documentElement.style.setProperty('--user-theme-color', userColorHex);
                   hideLoading(true); // V6.11.2: Pastikan overlay "Menghantar data..." tertutup sebelum cetak
-                  window.print();
+                  printWithDocumentTitle(getBorangSemakanPrintTitle(item.syarikat || ''));
                   document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
                   
               } else {
@@ -24935,7 +25377,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           
           // --- 4. TERUS CETAK BIASA ---
           hideLoading(true); // V6.11.2: Pastikan overlay tertutup sebelum cetak
-          window.print();
+          printWithDocumentTitle(getBorangSemakanPrintTitle(item.syarikat || ''));
 
           // KOD BARU: Kembalikan warna tema asal Pelulus selepas cetak
           document.documentElement.style.setProperty('--user-theme-color', originalThemeColor);
