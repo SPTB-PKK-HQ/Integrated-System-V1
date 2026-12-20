@@ -31,8 +31,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/plugins/monthSelect/style.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="style.css?v=20261220d">
-    <link rel="stylesheet" href="theme-navy.css?v=20261220d">
+    <link rel="stylesheet" href="style.css?v=20261220v2">
+    <link rel="stylesheet" href="theme-navy.css?v=20261220v2">
     <link rel="stylesheet" href="intro.css?v=20261220f">
     <script src="intro.js?v=20261220f"></script>
     <noscript><style>#stb-intro,#stb-intro-gate{display:none!important;}</style></noscript>
@@ -285,43 +285,42 @@
 
             <!-- Grid dua kolum: carousel kiri + login kanan -->
             <div class="login-grid">
-                <!-- Kiri: Pengumuman & Hebahan -->
-                <section class="announce-card" aria-label="Pengumuman dan hebahan">
+                <!-- Kiri: Ciri Baharu Mengikut Peranan (video Sebelum → Sekarang) -->
+                <section class="announce-card role-video-card" aria-label="Ciri baharu mengikut peranan">
                     <div class="announce-head">
                         <div class="announce-head-left">
-                            <span class="announce-icon"><i class="fa-solid fa-bullhorn"></i></span>
+                            <span class="announce-icon"><i class="fa-solid fa-circle-play"></i></span>
                             <div>
-                                <h2 class="announce-title">Pengumuman &amp; Hebahan</h2>
-                                <p class="announce-subtitle">Maklumat terkini, hebahan rasmi dan panduan penggunaan sistem.</p>
+                                <h2 class="announce-title">Ciri Baharu Mengikut Peranan</h2>
+                                <p class="announce-subtitle">Pilih peranan anda untuk melihat perubahan sebelum dan sekarang.</p>
                             </div>
                         </div>
                         <div class="announce-controls">
-                            <button type="button" class="carousel-btn" id="announcePrevTop" aria-label="Slaid sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
-                            <div class="carousel-dots" id="announceDots" role="tablist" aria-label="Pilih slaid"></div>
-                            <button type="button" class="carousel-btn" id="announceNextTop" aria-label="Slaid seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
-                            <button type="button" class="carousel-btn" id="announcePause" aria-label="Jeda / sambung pertukaran automatik"><i class="fa-solid fa-pause"></i></button>
+                            <button type="button" class="carousel-btn" id="announcePrevTop" aria-label="Peranan sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                            <div class="carousel-dots" id="announceDots" role="tablist" aria-label="Pilih peranan"></div>
+                            <button type="button" class="carousel-btn" id="announceNextTop" aria-label="Peranan seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
+                            <button type="button" class="carousel-btn" id="announcePause" aria-label="Jeda video" aria-pressed="false"><i class="fa-solid fa-pause"></i></button>
                         </div>
                     </div>
-                    <div class="carousel-viewport" id="announceViewport">
-                        <div class="carousel-track" id="announceTrack">
-                            <div class="carousel-slide is-active">
-                                <img src="assets/posters/poster-surat-arahan-sptb.jpg" alt="Poster ciri baharu: Surat Arahan SPTB kini lebih mudah — butang Surat Arahan di sebelah Inbox, carian, preview PDF dan muat turun untuk Pengesyor, Pelulus, KS SPTB dan Pengarah" draggable="false">
-                            </div>
-                            <div class="carousel-slide">
-                                <img src="assets/posters/poster-ciri-baharu-v8.jpg" alt="Poster ciri baharu V7.6: Emel ikut syarikat, badge status SPI dan simpanan emel ke sheet" draggable="false">
-                            </div>
-                            <div class="carousel-slide">
-                                <img src="assets/posters/poster-pengesyor.jpg" alt="Poster ciri baharu untuk Pengesyor" draggable="false">
-                            </div>
-                            <div class="carousel-slide">
-                                <img src="assets/posters/poster-pelulus.jpg" alt="Poster ciri baharu untuk Pelulus" draggable="false">
-                            </div>
-                            <div class="carousel-slide">
-                                <img src="assets/posters/poster-pka.jpg" alt="Poster ciri baharu untuk PKA dan semua pengguna" draggable="false">
-                            </div>
-                        </div>
-                        <button type="button" class="carousel-side prev" id="announcePrevSide" aria-label="Slaid sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
-                        <button type="button" class="carousel-side next" id="announceNextSide" aria-label="Slaid seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
+                    <div class="role-video-tabs" id="roleVideoTabs" role="tablist" aria-label="Pilih peranan untuk video ciri baharu">
+                        <button type="button" class="role-tab is-active" role="tab" aria-selected="true" data-role-index="0" id="roleTabPengesyor" aria-controls="announceViewport"><i class="fa-solid fa-user-check"></i><span>Pengesyor</span></button>
+                        <button type="button" class="role-tab" role="tab" aria-selected="false" data-role-index="1" id="roleTabPelulus" aria-controls="announceViewport"><i class="fa-solid fa-scale-balanced"></i><span>Pelulus</span></button>
+                        <button type="button" class="role-tab" role="tab" aria-selected="false" data-role-index="2" id="roleTabPka" aria-controls="announceViewport"><i class="fa-solid fa-chart-column"></i><span>PKA &amp; Semua</span></button>
+                    </div>
+                    <div class="carousel-viewport role-video-viewport is-paused" id="announceViewport" role="tabpanel" aria-labelledby="roleTabPengesyor">
+                        <video id="roleVideo" class="role-video" src="assets/videos/peranan/pengesyor-sebelum-sekarang.mp4" poster="assets/videos/peranan/pengesyor-sebelum-sekarang.jpg" muted playsinline preload="metadata" disablepictureinpicture aria-label="Video ciri baharu untuk Pengesyor: sebelum dan sekarang">
+                            Pelayar anda tidak menyokong video HTML5.
+                        </video>
+                        <div class="role-video-badge" id="roleVideoBadge">Pengesyor · Sebelum → Sekarang</div>
+                        <button type="button" class="role-video-sound" id="roleVideoSound" aria-label="Hidupkan bunyi video" aria-pressed="false" title="Hidupkan bunyi"><i class="fa-solid fa-volume-xmark"></i></button>
+                        <button type="button" class="role-video-fullscreen" id="roleVideoFullscreen" aria-label="Papar video dalam skrin penuh" aria-pressed="false" title="Skrin penuh"><i class="fa-solid fa-expand"></i></button>
+                        <button type="button" class="role-video-overlay-play" id="roleVideoOverlayPlay" aria-label="Main video peranan ini"><i class="fa-solid fa-play"></i><span>Main video</span></button>
+                        <button type="button" class="carousel-side prev" id="announcePrevSide" aria-label="Peranan sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                        <button type="button" class="carousel-side next" id="announceNextSide" aria-label="Peranan seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                    <div class="role-video-meta">
+                        <span id="roleVideoCaption">Pengesyor: konsultasi berbilang tarikh, draf Gmail lengkap dan semakan SPKK/EPF.</span>
+                        <span class="role-video-note"><i class="fa-solid fa-closed-captioning"></i> Sari kata BM · VO disertakan</span>
                     </div>
                 </section>
 
@@ -1687,6 +1686,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/plugins/monthSelect/index.js"></script>
     <script src="banks.js?v=20260714"></script>
-    <script src="app.js?v=20261220g"></script>
+    <script src="app.js?v=20261220v2"></script>
 </body>
 </html>

@@ -1,0 +1,23 @@
+{
+  "name": "sptb-ciri-baharu-videos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Video Remotion 60fps 'Sebelum vs Sekarang' untuk carousel log masuk SPTB.",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node scripts/render-all.mjs",
+    "render:pengesyor": "remotion render src/index.ts PengesyorWhatNew out/pengesyor.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p",
+    "render:pelulus": "remotion render src/index.ts PelulusWhatNew out/pelulus.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p",
+    "render:pka": "remotion render src/index.ts PkaSemuaWhatNew out/pka-semua.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.6.0"
+  }
+}

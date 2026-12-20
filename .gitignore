@@ -14,6 +14,7 @@ android/keystore.properties
 .idea/
 *.iml
 captures/
+!video-whatsnew/public/captures/
 
 # Output build laman statik
 _site/
@@ -21,3 +22,8 @@ _site/
 # Wrangler / Workers
 .wrangler/
 node_modules/
+
+# Rakaman & render video (lihat video-whatsnew/README.md)
+.capture/
+video-whatsnew/out/
+tools/capture/out/

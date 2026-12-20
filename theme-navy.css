@@ -2496,6 +2496,48 @@ body.theme-navy .carousel-side:hover {
     color: var(--nv-navy-950);
 }
 
+/* V7.14.0 — carousel video peranan */
+body.theme-navy .role-tab {
+    background: var(--nv-surface, #ffffff);
+    color: var(--nv-royal-700, #1d4ed8);
+    border-color: var(--nv-border-strong, #c7d5e6);
+}
+
+body.theme-navy .role-tab:hover {
+    background: var(--nv-surface-2, #eff6ff);
+    border-color: var(--nv-royal-600, #2563eb);
+}
+
+body.theme-navy .role-tab.is-active {
+    background: linear-gradient(135deg, var(--nv-navy-900, #0b1e4b) 0%, var(--nv-royal-600, #2563eb) 100%);
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow: 0 8px 18px rgba(29, 78, 216, 0.28);
+}
+
+body.theme-navy .role-video-viewport {
+    background: #0B1026;
+    border-color: var(--nv-border, rgba(30, 58, 138, 0.24));
+    border-radius: 12px;
+}
+
+body.theme-navy .role-video {
+    background: #0B1026;
+}
+
+body.theme-navy .role-video-note {
+    color: var(--nv-royal-700, #1d4ed8);
+}
+
+body.theme-navy .role-video-card .carousel-dots button {
+    background: #94a3b8;
+}
+
+body.theme-navy .role-video-card .carousel-dots button.is-active {
+    background: var(--nv-gold-500);
+    box-shadow: 0 0 0 4px rgba(212, 160, 23, 0.18);
+}
+
 body.theme-navy .login-panel {
     position: relative;
     display: flex;

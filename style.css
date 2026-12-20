@@ -3623,7 +3623,7 @@
             width: 10px; height: 10px;
             border-radius: 50%;
             border: none;
-            background: #cbd5e1;
+            background: #94a3b8;
             cursor: pointer;
             padding: 0;
             transition: all 0.25s ease;
@@ -3681,6 +3681,254 @@
         .carousel-side:hover { background: #1d4ed8; transform: translateY(-50%) scale(1.08); }
         .carousel-side.prev { left: 12px; }
         .carousel-side.next { right: 12px; }
+
+        /* V7.14.0 — Carousel video ciri baharu mengikut peranan */
+        .role-video-card { min-width: 0; }
+        .role-video-tabs {
+            display: flex;
+            gap: 8px;
+            margin: 0 0 12px 0;
+            flex-wrap: wrap;
+        }
+        .role-tab {
+            flex: 1 1 0;
+            min-width: 118px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 9px 12px;
+            border-radius: 12px;
+            border: 1px solid rgba(30,58,138,0.18);
+            background: #ffffff;
+            color: #1e3a8a;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 800;
+            line-height: 1.15;
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .role-tab i { font-size: 0.9rem; flex-shrink: 0; }
+        .role-tab:hover { border-color: #2563eb; background: #eff6ff; }
+        .role-tab:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+        .role-tab.is-active {
+            background: linear-gradient(135deg, #0b1e4b 0%, #1d4ed8 100%);
+            color: #ffffff;
+            border-color: transparent;
+            box-shadow: 0 8px 18px rgba(29,78,216,0.28);
+        }
+        .role-video-viewport {
+            position: relative;
+            overflow: hidden;
+            border-radius: 16px;
+            background: #0B1026;
+            border: 1px solid rgba(30,58,138,0.24);
+            aspect-ratio: 16 / 9;
+            max-height: 430px;
+            box-shadow: 0 16px 36px rgba(2,8,30,0.28);
+        }
+        .role-video {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #0B1026;
+            cursor: pointer;
+        }
+        .role-video-viewport .carousel-side {
+            width: 38px;
+            height: 38px;
+            opacity: 0.86;
+        }
+        .role-video-viewport .carousel-side:hover { opacity: 1; }
+        .role-video-badge {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 4;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(7,13,34,0.68);
+            border: 1px solid rgba(255,255,255,0.24);
+            color: #f8fafc;
+            font-size: 0.72rem;
+            font-weight: 700;
+            line-height: 1.2;
+            letter-spacing: 0.1px;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            pointer-events: none;
+            max-width: calc(100% - 110px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .role-video-sound {
+            position: absolute;
+            left: 12px;
+            bottom: 12px;
+            z-index: 5;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(7,13,34,0.72);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.82rem;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            transition: background 0.2s ease, transform 0.2s ease;
+        }
+        .role-video-sound:hover { background: #1d4ed8; transform: scale(1.06); }
+        .role-video-fullscreen {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            z-index: 5;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(7,13,34,0.72);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.82rem;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            transition: background 0.2s ease, transform 0.2s ease;
+        }
+        .role-video-fullscreen:hover { background: #1d4ed8; transform: scale(1.06); }
+        .role-video-sound:focus-visible, .role-video-fullscreen:focus-visible, .role-video-overlay-play:focus-visible {
+            outline: 3px solid #93c5fd;
+            outline-offset: 2px;
+        }
+        /* Skrin penuh: viewport mengisi skrin, video dikekalkan 16:9 (letterbox jika perlu) */
+        .role-video-viewport:fullscreen,
+        .role-video-viewport:-webkit-full-screen {
+            width: 100vw;
+            height: 100vh;
+            max-height: none;
+            aspect-ratio: auto;
+            border: none;
+            border-radius: 0;
+            background: #070D22;
+            box-shadow: none;
+        }
+        .role-video-viewport:fullscreen .role-video,
+        .role-video-viewport:-webkit-full-screen .role-video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            cursor: default;
+        }
+        .role-video-viewport:fullscreen .role-video-badge,
+        .role-video-viewport:-webkit-full-screen .role-video-badge {
+            top: 28px;
+            left: 28px;
+            max-width: calc(100% - 220px);
+            padding: 10px 18px;
+            font-size: 1rem;
+        }
+        .role-video-viewport:fullscreen .role-video-sound,
+        .role-video-viewport:-webkit-full-screen .role-video-sound {
+            left: 28px;
+            bottom: 28px;
+            width: 52px;
+            height: 52px;
+            font-size: 1.15rem;
+        }
+        .role-video-viewport:fullscreen .role-video-fullscreen,
+        .role-video-viewport:-webkit-full-screen .role-video-fullscreen {
+            right: 28px;
+            bottom: 28px;
+            width: 52px;
+            height: 52px;
+            font-size: 1.15rem;
+        }
+        .role-video-viewport:fullscreen .carousel-side,
+        .role-video-viewport:-webkit-full-screen .carousel-side {
+            width: 56px;
+            height: 56px;
+            font-size: 1.2rem;
+            opacity: 0.72;
+        }
+        .role-video-viewport:fullscreen .carousel-side:hover,
+        .role-video-viewport:-webkit-full-screen .carousel-side:hover { opacity: 1; }
+        .role-video-viewport:fullscreen .carousel-side.prev,
+        .role-video-viewport:-webkit-full-screen .carousel-side.prev { left: 28px; }
+        .role-video-viewport:fullscreen .carousel-side.next,
+        .role-video-viewport:-webkit-full-screen .carousel-side.next { right: 28px; }
+        .role-video-viewport:fullscreen .role-video-overlay-play,
+        .role-video-viewport:-webkit-full-screen .role-video-overlay-play {
+            min-width: 190px;
+            padding: 18px 30px;
+            font-size: 1.15rem;
+        }
+        .role-video-overlay-play {
+            position: absolute;
+            inset: 0;
+            margin: auto;
+            z-index: 6;
+            width: max-content;
+            height: max-content;
+            min-width: 150px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 13px 24px;
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.35);
+            background: rgba(11,30,75,0.82);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 800;
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: 0 12px 30px rgba(2,8,30,0.45);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: scale(0.94);
+            transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease, background 0.2s ease;
+        }
+        .role-video-viewport.is-paused .role-video-overlay-play {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transform: scale(1);
+        }
+        .role-video-overlay-play:hover { background: #1d4ed8; }
+        .role-video-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+            color: #475569;
+            font-size: 0.78rem;
+            line-height: 1.35;
+        }
+        .role-video-meta #roleVideoCaption { flex: 1 1 260px; min-width: 0; }
+        .role-video-note {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            font-weight: 700;
+            color: #1e3a8a;
+        }
         /* KANAN — panel login kaca biru */
         .login-panel {
             position: relative;
@@ -3941,12 +4189,15 @@
             .login-grid { grid-template-columns: 1fr; }
             .login-panel { order: -1; }
             .carousel-track { max-height: 340px; }
+            .role-video-viewport { max-height: none; }
+            .role-tab { font-size: 0.78rem; padding: 8px 10px; }
             .topbar-title { font-size: 1.15rem; }
         }
         @media (max-width: 768px) {
             .login-panel-title { font-size: 1.4rem; }
             .login-panel { padding: 24px 18px; }
             .announce-card { padding: 16px 14px 12px 14px; }
+            .role-video-meta { font-size: 0.74rem; }
         }
         @media (max-width: 480px) {
             .landing-features { grid-template-columns: 1fr; }
@@ -3958,10 +4209,24 @@
             .carousel-side { width: 36px; height: 36px; }
             .carousel-track { max-height: 260px; }
             .announce-controls { width: 100%; justify-content: center; }
+            .role-video-tabs { gap: 6px; }
+            .role-tab { flex: 1 1 30%; min-width: 0; padding: 8px 6px; font-size: 0.72rem; gap: 5px; }
+            .role-tab i { font-size: 0.78rem; }
+            .role-video-badge { font-size: 0.64rem; padding: 5px 9px; top: 9px; left: 9px; max-width: calc(100% - 92px); }
+            .role-video-sound, .role-video-fullscreen { width: 32px; height: 32px; bottom: 9px; font-size: 0.74rem; }
+            .role-video-sound { left: 9px; }
+            .role-video-fullscreen { right: 9px; }
+            .role-video-viewport .carousel-side { width: 32px; height: 32px; }
+            .role-video-viewport .carousel-side.prev { left: 7px; }
+            .role-video-viewport .carousel-side.next { right: 7px; }
+            .role-video-overlay-play { min-width: 128px; padding: 11px 18px; font-size: 0.8rem; }
+            .role-video-meta { font-size: 0.72rem; gap: 6px; }
+            .role-video-note { white-space: normal; }
         }
         @media (prefers-reduced-motion: reduce) {
             /* Slide carousel dilumpuhkan (tukaran serta-merta) */
             .carousel-track { transition: none; }
+            .role-tab, .role-video-sound, .role-video-fullscreen, .role-video-overlay-play { transition: none; }
             .landing-wrapper { animation: none; }
         }
 

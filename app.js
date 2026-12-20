@@ -1094,6 +1094,7 @@ async function handleCredentialResponse(response) {
       });
 
       // --- KOD PENYELAMAT: Tukar paparan di belakang tabir loading ---
+      try { if (window.__stopRoleVideo) window.__stopRoleVideo(); } catch (e) {}
       if (loginScreen) loginScreen.style.display = 'none';
       if (appContainer) appContainer.style.display = 'block';
       
@@ -1298,126 +1299,337 @@ async function handleCredentialResponse(response) {
   }
 
   // =========================================================================
-  // V6.6.0: CAROUSEL PENGUMUMAN (landing login — statik, tiada backend)
-  // Slaid dibaca terus dari DOM (#announceTrack > .carousel-slide).
-  // Untuk tambah poster: letak JPG/PNG dalam assets/posters/ dan tambah
-  // satu blok .carousel-slide dalam index.html. Nisbah asal dikekalkan
-  // melalui CSS object-fit:contain (tiada crop).
+  // V7.14.0: CAROUSEL VIDEO CIRI BAHARU MENGIKUT PERANAN (landing login)
+  // Tiga video "Sebelum → Sekarang" menggantikan slaid poster. Video main
+  // automatik secara senyap; pengguna boleh pilih peranan, jeda, hidupkan
+  // bunyi VO atau main semula. Hormati prefers-reduced-motion.
   // =========================================================================
-  function initAnnouncementCarousel() {
-    const track = document.getElementById('announceTrack');
+  const ROLE_VIDEOS = [
+    {
+      key: 'pengesyor',
+      label: 'Pengesyor',
+      badge: 'Pengesyor · Sebelum → Sekarang',
+      caption: 'Pengesyor: konsultasi berbilang tarikh, draf Gmail lengkap dan semakan SPKK/EPF.',
+      poster: 'assets/videos/peranan/pengesyor-sebelum-sekarang.jpg',
+      src: 'assets/videos/peranan/pengesyor-sebelum-sekarang.mp4',
+      aria: 'Video ciri baharu untuk Pengesyor: sebelum dan sekarang'
+    },
+    {
+      key: 'pelulus',
+      label: 'Pelulus',
+      badge: 'Pelulus · Sebelum → Sekarang',
+      caption: 'Pelulus: Inbox ikut nama pegawai, Ringkasan lengkap dan kawalan keputusan.',
+      poster: 'assets/videos/peranan/pelulus-sebelum-sekarang.jpg',
+      src: 'assets/videos/peranan/pelulus-sebelum-sekarang.mp4',
+      aria: 'Video ciri baharu untuk Pelulus: sebelum dan sekarang'
+    },
+    {
+      key: 'pka',
+      label: 'PKA & Semua Pengguna',
+      badge: 'PKA & Semua Pengguna · Sebelum → Sekarang',
+      caption: 'PKA & Semua: tema Navy, penapis gred G1–G7 dan arkib tahunan automatik.',
+      poster: 'assets/videos/peranan/pka-semua-pengguna-sebelum-sekarang.jpg',
+      src: 'assets/videos/peranan/pka-semua-pengguna-sebelum-sekarang.mp4',
+      aria: 'Video ciri baharu untuk PKA dan semua pengguna: sebelum dan sekarang'
+    }
+  ];
+
+  function initRoleVideoCarousel() {
     const viewport = document.getElementById('announceViewport');
+    const video = document.getElementById('roleVideo');
+    const tabsWrap = document.getElementById('roleVideoTabs');
     const dotsWrap = document.getElementById('announceDots');
-    if (!track || !viewport || track.dataset.init === '1') return;
-    track.dataset.init = '1';
+    if (!viewport || !video || !tabsWrap || !dotsWrap || viewport.dataset.init === '1') return;
+    viewport.dataset.init = '1';
 
-    const slides = Array.from(track.children);
-    if (slides.length < 2) return; // satu slaid: tiada navigasi diperlukan
-    let index = 0;
-    let timer = null;
-    let paused = false;
-    const DELAY = 6000;
-
-    // Bina dots mengikut bilangan slaid
-    slides.forEach((_, i) => {
-      const d = document.createElement('button');
-      d.type = 'button';
-      d.setAttribute('role', 'tab');
-      d.setAttribute('aria-label', 'Ke slaid ' + (i + 1));
-      if (i === 0) d.classList.add('is-active');
-      d.addEventListener('click', () => { go(i); restart(); });
-      dotsWrap.appendChild(d);
-    });
-    const dots = Array.from(dotsWrap.children);
+    const tabs = Array.from(tabsWrap.querySelectorAll('.role-tab'));
+    const badgeEl = document.getElementById('roleVideoBadge');
+    const captionEl = document.getElementById('roleVideoCaption');
     const pauseBtn = document.getElementById('announcePause');
     const pauseIcon = pauseBtn ? pauseBtn.querySelector('i, svg') : null;
-
-    // V7.7: Transisi slide kiri/kanan (bukan fade/zoom).
-    // Track bergerak translateX; setiap slaid ialah flex 100% lebar.
-    // Kurang-gerakan (prefers-reduced-motion): tukar serta-merta.
+    const soundBtn = document.getElementById('roleVideoSound');
+    const soundIcon = soundBtn ? soundBtn.querySelector('i, svg') : null;
+    const fullscreenBtn = document.getElementById('roleVideoFullscreen');
+    const fullscreenIcon = fullscreenBtn ? fullscreenBtn.querySelector('i, svg') : null;
+    const overlayPlay = document.getElementById('roleVideoOverlayPlay');
     const reduceMotion = (typeof window !== 'undefined' && window.matchMedia)
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false;
-    if (reduceMotion) track.style.transition = 'none';
-    track.style.transform = 'translateX(0%)';
-    slides.forEach(function(s, k) {
-      s.setAttribute('aria-hidden', k === 0 ? 'false' : 'true');
-    });
 
-    function go(i) {
-      const n = (i + slides.length) % slides.length;
-      if (n === index) return;
-      index = n;
-      dots.forEach((d, k) => d.classList.toggle('is-active', k === index));
-      slides.forEach(function(s, k) {
-        s.classList.toggle('is-active', k === index);
-        s.setAttribute('aria-hidden', k === index ? 'false' : 'true');
-      });
-      track.style.transform = 'translateX(-' + (index * 100) + '%)';
-    }
-    function next() { go(index + 1); }
-    function prev() { go(index - 1); }
-    function start() {
-      stop();
-      if (!paused) timer = setInterval(next, DELAY);
-    }
-    function stop() { if (timer) { clearInterval(timer); timer = null; } }
-    function restart() { start(); }
-    function setPaused(p) {
-      paused = p;
+    let index = 0;
+    let userPaused = reduceMotion;
+    let preferSound = false;
+    let hiddenPause = false;
+
+    ROLE_VIDEOS.forEach(function(item, i) {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.setAttribute('role', 'tab');
+      d.setAttribute('aria-label', 'Peranan ' + (i + 1) + ': ' + item.label);
+      if (i === 0) d.classList.add('is-active');
+      d.addEventListener('click', function() { selectRole(i, true); });
+      dotsWrap.appendChild(d);
+    });
+    const dots = Array.from(dotsWrap.children);
+
+    function updatePlayUi() {
+      const paused = userPaused || video.paused || video.ended;
+      viewport.classList.toggle('is-paused', paused);
       if (pauseBtn) {
-        pauseBtn.setAttribute('aria-pressed', p ? 'true' : 'false');
-        pauseBtn.setAttribute('aria-label', p ? 'Sambung pertukaran automatik' : 'Jeda pertukaran automatik');
-        if (pauseIcon) pauseIcon.className = p ? 'fa-solid fa-play' : 'fa-solid fa-pause';
+        pauseBtn.setAttribute('aria-pressed', userPaused ? 'true' : 'false');
+        pauseBtn.setAttribute('aria-label', userPaused ? 'Main video' : 'Jeda video');
       }
-      if (p) stop(); else start();
+      if (pauseIcon) pauseIcon.className = userPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
     }
 
-    ['announceNextTop', 'announceNextSide'].forEach(id => {
-      const b = document.getElementById(id);
-      if (b) b.addEventListener('click', () => { next(); restart(); });
-    });
-    ['announcePrevTop', 'announcePrevSide'].forEach(id => {
-      const b = document.getElementById(id);
-      if (b) b.addEventListener('click', () => { prev(); restart(); });
-    });
-    if (pauseBtn) pauseBtn.addEventListener('click', () => setPaused(!paused));
+    function updateSoundUi() {
+      const on = preferSound && !video.muted;
+      if (soundBtn) {
+        soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        soundBtn.setAttribute('aria-label', on ? 'Senyapkan bunyi video' : 'Hidupkan bunyi video');
+        soundBtn.title = on ? 'Senyapkan bunyi' : 'Hidupkan bunyi';
+      }
+      if (soundIcon) soundIcon.className = on ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
+    }
 
-    // Jeda semasa hover/fokus supaya pengguna sempat membaca
-    viewport.addEventListener('mouseenter', stop);
-    viewport.addEventListener('mouseleave', start);
-    viewport.addEventListener('focusin', stop);
-    viewport.addEventListener('focusout', start);
+    function attemptPlay() {
+      if (!video || userPaused) return;
+      video.muted = !preferSound;
+      let playPromise;
+      try { playPromise = video.play(); } catch (e) { updatePlayUi(); return; }
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(function() {
+          // Autoplay dengan bunyi mungkin disekat: jatuh balik ke main senyap.
+          if (!video.muted) {
+            preferSound = false;
+            video.muted = true;
+            updateSoundUi();
+            let retry;
+            try { retry = video.play(); } catch (e) { updatePlayUi(); return; }
+            if (retry && typeof retry.catch === 'function') retry.catch(function() { updatePlayUi(); });
+          } else {
+            // Pelayar sekat autoplay senyap: tunggu pengguna tekan Main.
+            userPaused = true;
+            updatePlayUi();
+          }
+        });
+      }
+    }
 
-    // Sokongan swipe pada telefon pintar
+    function applyRole(i) {
+      index = (i + ROLE_VIDEOS.length) % ROLE_VIDEOS.length;
+      const item = ROLE_VIDEOS[index];
+      tabs.forEach(function(tab, k) {
+        const active = k === index;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        tab.tabIndex = active ? 0 : -1;
+      });
+      dots.forEach(function(d, k) { d.classList.toggle('is-active', k === index); });
+      if (tabs[index] && tabs[index].id) viewport.setAttribute('aria-labelledby', tabs[index].id);
+      if (badgeEl) badgeEl.textContent = item.badge;
+      if (captionEl) captionEl.textContent = item.caption;
+      video.setAttribute('aria-label', item.aria);
+      video.poster = item.poster;
+      video.src = item.src;
+      try { video.load(); } catch (e) {}
+      updateSoundUi();
+      updatePlayUi();
+    }
+
+    function selectRole(i, fromUser) {
+      const target = (i + ROLE_VIDEOS.length) % ROLE_VIDEOS.length;
+      if (fromUser) userPaused = false;
+      applyRole(target);
+      if (fromUser || !userPaused) {
+        try { video.currentTime = 0; } catch (e) {}
+        attemptPlay();
+      }
+      updatePlayUi();
+    }
+
+    function togglePause() {
+      if (video.ended) {
+        userPaused = false;
+        try { video.currentTime = 0; } catch (e) {}
+        attemptPlay();
+        updatePlayUi();
+        return;
+      }
+      if (video.paused) {
+        userPaused = false;
+        attemptPlay();
+      } else {
+        userPaused = true;
+        try { video.pause(); } catch (e) {}
+      }
+      updatePlayUi();
+    }
+
+    function toggleSound() {
+      preferSound = !preferSound;
+      video.muted = !preferSound;
+      if (preferSound) {
+        try { video.volume = 1; } catch (e) {}
+        if (video.paused && !userPaused) attemptPlay();
+      }
+      updateSoundUi();
+    }
+
+    function activeFullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function updateFullscreenUi() {
+      const isFullscreen = activeFullscreenElement() === viewport;
+      viewport.classList.toggle('is-fullscreen', isFullscreen);
+      if (fullscreenBtn) {
+        fullscreenBtn.setAttribute('aria-pressed', isFullscreen ? 'true' : 'false');
+        fullscreenBtn.setAttribute('aria-label', isFullscreen ? 'Keluar dari skrin penuh' : 'Papar video dalam skrin penuh');
+        fullscreenBtn.title = isFullscreen ? 'Keluar skrin penuh' : 'Skrin penuh';
+      }
+      if (fullscreenIcon) fullscreenIcon.className = isFullscreen ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+    }
+
+    function toggleFullscreen() {
+      const fsEl = activeFullscreenElement();
+      if (fsEl === viewport) {
+        const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exitFs) {
+          try {
+            const r = exitFs.call(document);
+            if (r && typeof r.catch === 'function') r.catch(function() {});
+          } catch (e) {}
+        }
+        return;
+      }
+      const requestFs = viewport.requestFullscreen || viewport.webkitRequestFullscreen;
+      const allowFs = document.fullscreenEnabled !== false || typeof viewport.webkitRequestFullscreen === 'function';
+      if (requestFs && allowFs) {
+        try {
+          const r = requestFs.call(viewport);
+          if (r && typeof r.then === 'function') {
+            r.then(updateFullscreenUi).catch(function() { updateFullscreenUi(); });
+          }
+        } catch (e) {
+          updateFullscreenUi();
+        }
+        return;
+      }
+      // Fallback telefon (contoh iPhone): skrin penuh natif pemain video.
+      if (typeof video.webkitEnterFullscreen === 'function') {
+        try { video.webkitEnterFullscreen(); } catch (e) {}
+      }
+    }
+
+    if (fullscreenBtn) {
+      fullscreenBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        toggleFullscreen();
+      });
+    }
+    document.addEventListener('fullscreenchange', updateFullscreenUi);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenUi);
+
+    tabs.forEach(function(tab, k) {
+      tab.addEventListener('click', function() { selectRole(k, true); });
+      tab.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const dir = e.key === 'ArrowRight' ? 1 : -1;
+          const next = (k + dir + ROLE_VIDEOS.length) % ROLE_VIDEOS.length;
+          selectRole(next, true);
+          if (tabs[next]) tabs[next].focus();
+        }
+      });
+    });
+
+    ['announceNextTop', 'announceNextSide'].forEach(function(id) {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener('click', function() { selectRole(index + 1, true); });
+    });
+    ['announcePrevTop', 'announcePrevSide'].forEach(function(id) {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener('click', function() { selectRole(index - 1, true); });
+    });
+    if (pauseBtn) pauseBtn.addEventListener('click', togglePause);
+    if (soundBtn) soundBtn.addEventListener('click', toggleSound);
+    if (overlayPlay) {
+      overlayPlay.addEventListener('click', function() {
+        userPaused = false;
+        if (video.ended) { try { video.currentTime = 0; } catch (e) {} }
+        attemptPlay();
+        updatePlayUi();
+      });
+    }
+    viewport.addEventListener('click', function(e) {
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      togglePause();
+    });
+
+    video.addEventListener('play', updatePlayUi);
+    video.addEventListener('pause', updatePlayUi);
+    video.addEventListener('playing', updatePlayUi);
+    video.addEventListener('ended', function() {
+      updatePlayUi();
+      if (userPaused) return;
+      // Teruskan ke peranan seterusnya, seperti carousel lama yang bergerak automatik.
+      window.setTimeout(function() {
+        if (userPaused) return;
+        selectRole(index + 1, false);
+      }, 700);
+    });
+    video.addEventListener('error', updatePlayUi);
+
     let touchX = null;
-    viewport.addEventListener('touchstart', e => {
+    viewport.addEventListener('touchstart', function(e) {
       touchX = e.touches[0].clientX;
-      stop();
     }, { passive: true });
-    viewport.addEventListener('touchend', e => {
-      if (touchX === null) { start(); return; }
+    viewport.addEventListener('touchend', function(e) {
+      if (touchX === null) return;
       const dx = e.changedTouches[0].clientX - touchX;
-      if (Math.abs(dx) > 40) { if (dx < 0) next(); else prev(); }
       touchX = null;
-      start();
+      if (Math.abs(dx) > 44) selectRole(index + (dx < 0 ? 1 : -1), true);
     }, { passive: true });
 
-    // Navigasi papan kekunci
     viewport.setAttribute('tabindex', '0');
-    viewport.addEventListener('keydown', e => {
-      if (e.key === 'ArrowRight') { next(); restart(); }
-      else if (e.key === 'ArrowLeft') { prev(); restart(); }
+    viewport.addEventListener('keydown', function(e) {
+      if (e.key === 'ArrowRight') { e.preventDefault(); selectRole(index + 1, true); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); selectRole(index - 1, true); }
+      else if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
+        if (e.target === viewport) { e.preventDefault(); togglePause(); }
+      }
+      else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault(); toggleFullscreen();
+      }
     });
 
-    // Jeda auto-slaid bila tab pelayar disembunyikan (jimat bateri)
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stop();
-      else if (!paused) start();
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden) {
+        if (!video.paused) { hiddenPause = true; try { video.pause(); } catch (e) {} }
+      } else if (hiddenPause) {
+        hiddenPause = false;
+        if (!userPaused) attemptPlay();
+        updatePlayUi();
+      }
     });
 
-    go(0);
-    start();
+    // Hentikan video apabila log masuk berjaya (elak main di latar).
+    window.__stopRoleVideo = function() {
+      hiddenPause = false;
+      try { video.pause(); } catch (e) {}
+      updatePlayUi();
+    };
+
+    applyRole(0);
+    updateSoundUi();
+    updateFullscreenUi();
+    if (!reduceMotion) {
+      userPaused = false;
+      try { video.currentTime = 0; } catch (e) {}
+      attemptPlay();
+    }
+    updatePlayUi();
   }
 
   // =========================================================================
@@ -9198,7 +9410,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       // Initialize Google Sign-In pada skrin login
       initializeGoogleSignIn();
       // V6.6.0: Hidupkan carousel pengumuman (bebas daripada logik auth)
-      try { initAnnouncementCarousel(); } catch (e) { console.warn('Carousel init gagal:', e); }
+      try { initRoleVideoCarousel(); } catch (e) { console.warn('Carousel video init gagal:', e); }
     }
   }
 

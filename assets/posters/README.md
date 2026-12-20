@@ -1,23 +1,20 @@
-# Poster Pengumuman (Carousel Login)
+# Poster & Video Pengumuman
 
-Carousel di halaman login membaca slaid terus dari `index.html`
-(`#announceTrack > .carousel-slide`). Tiada backend / `code.gs` diperlukan.
+## Carousel video peranan (skrin log masuk)
 
-## Menambah poster baharu
+Sejak V7.14.0, carousel **Pengumuman & Hebahan** di halaman login menggunakan tiga video "Sebelum → Sekarang" mengikut peranan. Fail video dan poster berada dalam:
 
-1. Letakkan fail JPG atau PNG dalam folder ini, contoh:
-   `assets/posters/poster-4-program-baharu.jpg`
-2. Buka `index.html`, cari `id="announceTrack"`.
-3. Tambah satu blok slaid (ikut tertib paparan):
-   ```html
-   <div class="carousel-slide">
-       <img src="assets/posters/poster-4-program-baharu.jpg" alt="Penerangan poster" draggable="false">
-   </div>
-   ```
-4. Siap — dots navigasi dibina automatik oleh `initAnnouncementCarousel()` dalam `app.js`.
+`assets/videos/peranan/`
 
-## Peraturan gambar
+- `pengesyor-sebelum-sekarang.mp4` / `.jpg`
+- `pelulus-sebelum-sekarang.mp4` / `.jpg`
+- `pka-semua-pengguna-sebelum-sekarang.mp4` / `.jpg`
 
-- Nisbah bebas — CSS menggunakan `object-fit: contain`, kandungan tidak akan dipotong.
-- Saiz disyorkan: lebar 1200–1600px, bawah 300KB setiap satu.
-- Latar login: `assets/login-bg.jpg` (panorama Perdana Putra, Putrajaya).
+Struktur HTML ialah `.role-video-card` dalam `index.html`, dan logik pemain berada dalam `initRoleVideoCarousel()` (`app.js`). Lihat `assets/videos/peranan/README.md`.
+
+## Poster lama (arkib)
+
+Poster JPG dalam folder ini tidak lagi dipaparkan dalam carousel login. Fail dikekalkan sebagai arkib dan untuk **poster aluan pegawai** selepas log masuk (`WELCOME_POSTERS` dalam `app.js`).
+
+- `poster-noorain.jpg`, `poster-norhamizi.jpg`, `poster-nur-ilyanadia.jpg`, `poster-wan-khairul.jpg`, `poster-nor-aini.jpg`, `poster-zariff.jpg`, `poster-rozaan.jpg`, `poster-norhafidah.jpg` — poster aluan per pegawai.
+- `poster-pengesyor.jpg`, `poster-pelulus.jpg`, `poster-pka.jpg`, `poster-surat-arahan-sptb.jpg`, `poster-ciri-baharu-v8.jpg` — poster kempen lama (arkib).

@@ -1,0 +1,2433 @@
+{
+  "pengesyor": {
+    "duration": 62.1975625,
+    "language": "ms",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 4.48,
+        "text": "Pengesuh, ada beberapa perubahan baharu yang perlu anda tahu.",
+        "words": [
+          {
+            "word": " Pengesuh,",
+            "start": 0.0,
+            "end": 0.78,
+            "prob": 0.444
+          },
+          {
+            "word": " ada",
+            "start": 1.2,
+            "end": 1.38,
+            "prob": 0.974
+          },
+          {
+            "word": " beberapa",
+            "start": 1.38,
+            "end": 1.92,
+            "prob": 0.995
+          },
+          {
+            "word": " perubahan",
+            "start": 1.92,
+            "end": 2.4,
+            "prob": 0.998
+          },
+          {
+            "word": " baharu",
+            "start": 2.4,
+            "end": 2.92,
+            "prob": 0.976
+          },
+          {
+            "word": " yang",
+            "start": 2.92,
+            "end": 3.3,
+            "prob": 0.992
+          },
+          {
+            "word": " perlu",
+            "start": 3.3,
+            "end": 3.76,
+            "prob": 0.958
+          },
+          {
+            "word": " anda",
+            "start": 3.76,
+            "end": 4.02,
+            "prob": 0.987
+          },
+          {
+            "word": " tahu.",
+            "start": 4.02,
+            "end": 4.48,
+            "prob": 0.995
+          }
+        ]
+      },
+      {
+        "start": 5.12,
+        "end": 10.84,
+        "text": "Sebelum ini, anda hanya boleh masukkan satu tarikh konsultasi bagi setiap jenis.",
+        "words": [
+          {
+            "word": " Sebelum",
+            "start": 5.12,
+            "end": 5.4,
+            "prob": 0.987
+          },
+          {
+            "word": " ini,",
+            "start": 5.4,
+            "end": 5.8,
+            "prob": 0.995
+          },
+          {
+            "word": " anda",
+            "start": 6.24,
+            "end": 6.32,
+            "prob": 0.989
+          },
+          {
+            "word": " hanya",
+            "start": 6.32,
+            "end": 6.6,
+            "prob": 0.984
+          },
+          {
+            "word": " boleh",
+            "start": 6.6,
+            "end": 6.84,
+            "prob": 0.999
+          },
+          {
+            "word": " masukkan",
+            "start": 6.84,
+            "end": 7.5,
+            "prob": 0.992
+          },
+          {
+            "word": " satu",
+            "start": 7.5,
+            "end": 8.0,
+            "prob": 0.596
+          },
+          {
+            "word": " tarikh",
+            "start": 8.0,
+            "end": 8.3,
+            "prob": 0.979
+          },
+          {
+            "word": " konsultasi",
+            "start": 8.3,
+            "end": 9.08,
+            "prob": 0.982
+          },
+          {
+            "word": " bagi",
+            "start": 9.08,
+            "end": 9.56,
+            "prob": 0.993
+          },
+          {
+            "word": " setiap",
+            "start": 9.56,
+            "end": 10.08,
+            "prob": 0.998
+          },
+          {
+            "word": " jenis.",
+            "start": 10.08,
+            "end": 10.84,
+            "prob": 0.997
+          }
+        ]
+      },
+      {
+        "start": 11.0,
+        "end": 17.28,
+        "text": "Tiada kemudahan lampiran dan e-mail pula perlu disalin serta ditampal secara manual.",
+        "words": [
+          {
+            "word": " Tiada",
+            "start": 11.0,
+            "end": 11.38,
+            "prob": 0.966
+          },
+          {
+            "word": " kemudahan",
+            "start": 11.38,
+            "end": 11.88,
+            "prob": 0.984
+          },
+          {
+            "word": " lampiran",
+            "start": 11.88,
+            "end": 12.46,
+            "prob": 0.918
+          },
+          {
+            "word": " dan",
+            "start": 12.46,
+            "end": 13.08,
+            "prob": 0.748
+          },
+          {
+            "word": " e",
+            "start": 13.08,
+            "end": 13.44,
+            "prob": 0.647
+          },
+          {
+            "word": "-mail",
+            "start": 13.44,
+            "end": 13.56,
+            "prob": 0.96
+          },
+          {
+            "word": " pula",
+            "start": 13.56,
+            "end": 14.04,
+            "prob": 0.997
+          },
+          {
+            "word": " perlu",
+            "start": 14.04,
+            "end": 14.4,
+            "prob": 0.987
+          },
+          {
+            "word": " disalin",
+            "start": 14.4,
+            "end": 15.14,
+            "prob": 0.942
+          },
+          {
+            "word": " serta",
+            "start": 15.14,
+            "end": 15.6,
+            "prob": 0.991
+          },
+          {
+            "word": " ditampal",
+            "start": 15.6,
+            "end": 16.42,
+            "prob": 0.973
+          },
+          {
+            "word": " secara",
+            "start": 16.42,
+            "end": 16.78,
+            "prob": 0.998
+          },
+          {
+            "word": " manual.",
+            "start": 16.78,
+            "end": 17.28,
+            "prob": 0.987
+          }
+        ]
+      },
+      {
+        "start": 17.9,
+        "end": 23.42,
+        "text": "Semakan SPKK dan EPF juga belum mempunyai paparan amaran khas.",
+        "words": [
+          {
+            "word": " Semakan",
+            "start": 17.9,
+            "end": 18.34,
+            "prob": 0.865
+          },
+          {
+            "word": " SPKK",
+            "start": 18.34,
+            "end": 19.12,
+            "prob": 0.979
+          },
+          {
+            "word": " dan",
+            "start": 19.12,
+            "end": 19.42,
+            "prob": 0.973
+          },
+          {
+            "word": " EPF",
+            "start": 19.42,
+            "end": 19.98,
+            "prob": 0.991
+          },
+          {
+            "word": " juga",
+            "start": 19.98,
+            "end": 20.62,
+            "prob": 0.986
+          },
+          {
+            "word": " belum",
+            "start": 20.62,
+            "end": 21.22,
+            "prob": 0.886
+          },
+          {
+            "word": " mempunyai",
+            "start": 21.22,
+            "end": 21.76,
+            "prob": 0.998
+          },
+          {
+            "word": " paparan",
+            "start": 21.76,
+            "end": 22.24,
+            "prob": 0.903
+          },
+          {
+            "word": " amaran",
+            "start": 22.24,
+            "end": 22.6,
+            "prob": 0.825
+          },
+          {
+            "word": " khas.",
+            "start": 22.6,
+            "end": 23.42,
+            "prob": 0.974
+          }
+        ]
+      },
+      {
+        "start": 23.7,
+        "end": 26.28,
+        "text": "Sekarang, semuanya lebih mudah!",
+        "words": [
+          {
+            "word": " Sekarang,",
+            "start": 23.7,
+            "end": 24.64,
+            "prob": 0.999
+          },
+          {
+            "word": " semuanya",
+            "start": 25.04,
+            "end": 25.4,
+            "prob": 0.993
+          },
+          {
+            "word": " lebih",
+            "start": 25.4,
+            "end": 25.7,
+            "prob": 0.999
+          },
+          {
+            "word": " mudah!",
+            "start": 25.7,
+            "end": 26.28,
+            "prob": 0.999
+          }
+        ]
+      },
+      {
+        "start": 26.28,
+        "end": 29.6,
+        "text": "Anda boleh masukkan beberapa tarikh konsultasi,",
+        "words": [
+          {
+            "word": " Anda",
+            "start": 26.28,
+            "end": 26.78,
+            "prob": 0.226
+          },
+          {
+            "word": " boleh",
+            "start": 26.78,
+            "end": 27.04,
+            "prob": 0.997
+          },
+          {
+            "word": " masukkan",
+            "start": 27.04,
+            "end": 27.6,
+            "prob": 0.994
+          },
+          {
+            "word": " beberapa",
+            "start": 27.6,
+            "end": 28.34,
+            "prob": 0.998
+          },
+          {
+            "word": " tarikh",
+            "start": 28.34,
+            "end": 28.62,
+            "prob": 0.984
+          },
+          {
+            "word": " konsultasi,",
+            "start": 28.62,
+            "end": 29.6,
+            "prob": 0.991
+          }
+        ]
+      },
+      {
+        "start": 29.8,
+        "end": 36.02,
+        "text": "sertakan file atau pautan Google Drive, dan lihat semuanya terus dalam ringkasan.",
+        "words": [
+          {
+            "word": " sertakan",
+            "start": 29.8,
+            "end": 30.3,
+            "prob": 0.721
+          },
+          {
+            "word": " file",
+            "start": 30.3,
+            "end": 30.78,
+            "prob": 0.946
+          },
+          {
+            "word": " atau",
+            "start": 30.78,
+            "end": 31.1,
+            "prob": 0.968
+          },
+          {
+            "word": " pautan",
+            "start": 31.1,
+            "end": 31.52,
+            "prob": 0.975
+          },
+          {
+            "word": " Google",
+            "start": 31.52,
+            "end": 31.88,
+            "prob": 0.972
+          },
+          {
+            "word": " Drive,",
+            "start": 31.88,
+            "end": 32.26,
+            "prob": 0.991
+          },
+          {
+            "word": " dan",
+            "start": 32.68,
+            "end": 32.78,
+            "prob": 0.995
+          },
+          {
+            "word": " lihat",
+            "start": 32.78,
+            "end": 33.24,
+            "prob": 0.987
+          },
+          {
+            "word": " semuanya",
+            "start": 33.24,
+            "end": 34.12,
+            "prob": 0.988
+          },
+          {
+            "word": " terus",
+            "start": 34.12,
+            "end": 34.62,
+            "prob": 0.987
+          },
+          {
+            "word": " dalam",
+            "start": 34.62,
+            "end": 34.92,
+            "prob": 0.998
+          },
+          {
+            "word": " ringkasan.",
+            "start": 34.92,
+            "end": 36.02,
+            "prob": 0.978
+          }
+        ]
+      },
+      {
+        "start": 36.34,
+        "end": 40.62,
+        "text": "Medan e-mail syarikat juga kini tersedia dalam borang dan cetakkan.",
+        "words": [
+          {
+            "word": " Medan",
+            "start": 36.34,
+            "end": 36.6,
+            "prob": 0.977
+          },
+          {
+            "word": " e",
+            "start": 36.6,
+            "end": 36.74,
+            "prob": 0.254
+          },
+          {
+            "word": "-mail",
+            "start": 36.74,
+            "end": 36.84,
+            "prob": 0.966
+          },
+          {
+            "word": " syarikat",
+            "start": 36.84,
+            "end": 37.28,
+            "prob": 0.989
+          },
+          {
+            "word": " juga",
+            "start": 37.28,
+            "end": 37.84,
+            "prob": 0.99
+          },
+          {
+            "word": " kini",
+            "start": 37.84,
+            "end": 38.1,
+            "prob": 0.987
+          },
+          {
+            "word": " tersedia",
+            "start": 38.1,
+            "end": 38.76,
+            "prob": 0.998
+          },
+          {
+            "word": " dalam",
+            "start": 38.76,
+            "end": 39.14,
+            "prob": 0.999
+          },
+          {
+            "word": " borang",
+            "start": 39.14,
+            "end": 39.62,
+            "prob": 0.988
+          },
+          {
+            "word": " dan",
+            "start": 39.62,
+            "end": 39.94,
+            "prob": 0.994
+          },
+          {
+            "word": " cetakkan.",
+            "start": 39.94,
+            "end": 40.62,
+            "prob": 0.798
+          }
+        ]
+      },
+      {
+        "start": 41.0,
+        "end": 44.9,
+        "text": "Malah, draft Gmail boleh dijana secara otomatik,",
+        "words": [
+          {
+            "word": " Malah,",
+            "start": 41.0,
+            "end": 41.72,
+            "prob": 0.993
+          },
+          {
+            "word": " draft",
+            "start": 41.84,
+            "end": 42.12,
+            "prob": 0.942
+          },
+          {
+            "word": " Gmail",
+            "start": 42.12,
+            "end": 42.58,
+            "prob": 0.934
+          },
+          {
+            "word": " boleh",
+            "start": 42.58,
+            "end": 43.12,
+            "prob": 0.993
+          },
+          {
+            "word": " dijana",
+            "start": 43.12,
+            "end": 43.56,
+            "prob": 0.762
+          },
+          {
+            "word": " secara",
+            "start": 43.56,
+            "end": 44.0,
+            "prob": 0.999
+          },
+          {
+            "word": " otomatik,",
+            "start": 44.0,
+            "end": 44.9,
+            "prob": 0.911
+          }
+        ]
+      },
+      {
+        "start": 45.0,
+        "end": 48.98,
+        "text": "lengkap dengan ayat bank, tanda tangan dan lampiran PDF.",
+        "words": [
+          {
+            "word": " lengkap",
+            "start": 45.0,
+            "end": 45.48,
+            "prob": 0.998
+          },
+          {
+            "word": " dengan",
+            "start": 45.48,
+            "end": 45.78,
+            "prob": 0.999
+          },
+          {
+            "word": " ayat",
+            "start": 45.78,
+            "end": 46.14,
+            "prob": 0.926
+          },
+          {
+            "word": " bank,",
+            "start": 46.14,
+            "end": 46.5,
+            "prob": 0.656
+          },
+          {
+            "word": " tanda",
+            "start": 46.8,
+            "end": 47.02,
+            "prob": 0.971
+          },
+          {
+            "word": " tangan",
+            "start": 47.02,
+            "end": 47.56,
+            "prob": 0.977
+          },
+          {
+            "word": " dan",
+            "start": 47.56,
+            "end": 47.96,
+            "prob": 0.569
+          },
+          {
+            "word": " lampiran",
+            "start": 47.96,
+            "end": 48.44,
+            "prob": 0.944
+          },
+          {
+            "word": " PDF.",
+            "start": 48.44,
+            "end": 48.98,
+            "prob": 0.871
+          }
+        ]
+      },
+      {
+        "start": 49.58,
+        "end": 56.1,
+        "text": "Sebelum menghantar, anda juga boleh menyema amaran SPKK dan status EPF personel khas.",
+        "words": [
+          {
+            "word": " Sebelum",
+            "start": 49.58,
+            "end": 49.92,
+            "prob": 0.998
+          },
+          {
+            "word": " menghantar,",
+            "start": 49.92,
+            "end": 50.74,
+            "prob": 0.986
+          },
+          {
+            "word": " anda",
+            "start": 50.86,
+            "end": 51.1,
+            "prob": 0.732
+          },
+          {
+            "word": " juga",
+            "start": 51.1,
+            "end": 51.42,
+            "prob": 0.99
+          },
+          {
+            "word": " boleh",
+            "start": 51.42,
+            "end": 51.76,
+            "prob": 0.999
+          },
+          {
+            "word": " menyema",
+            "start": 51.76,
+            "end": 52.38,
+            "prob": 0.889
+          },
+          {
+            "word": " amaran",
+            "start": 52.38,
+            "end": 52.84,
+            "prob": 0.887
+          },
+          {
+            "word": " SPKK",
+            "start": 52.84,
+            "end": 53.58,
+            "prob": 0.979
+          },
+          {
+            "word": " dan",
+            "start": 53.58,
+            "end": 54.16,
+            "prob": 0.978
+          },
+          {
+            "word": " status",
+            "start": 54.16,
+            "end": 54.66,
+            "prob": 0.97
+          },
+          {
+            "word": " EPF",
+            "start": 54.66,
+            "end": 55.28,
+            "prob": 0.98
+          },
+          {
+            "word": " personel",
+            "start": 55.28,
+            "end": 55.72,
+            "prob": 0.627
+          },
+          {
+            "word": " khas.",
+            "start": 55.72,
+            "end": 56.1,
+            "prob": 0.985
+          }
+        ]
+      },
+      {
+        "start": 56.28,
+        "end": 62.04,
+        "text": "Lebih mudah, lebih teliti, dan lebih yakin semasa membuat pengesoran.",
+        "words": [
+          {
+            "word": " Lebih",
+            "start": 56.28,
+            "end": 56.98,
+            "prob": 0.761
+          },
+          {
+            "word": " mudah,",
+            "start": 56.98,
+            "end": 57.7,
+            "prob": 0.999
+          },
+          {
+            "word": " lebih",
+            "start": 57.9,
+            "end": 58.12,
+            "prob": 0.993
+          },
+          {
+            "word": " teliti,",
+            "start": 58.12,
+            "end": 58.74,
+            "prob": 0.958
+          },
+          {
+            "word": " dan",
+            "start": 59.12,
+            "end": 59.28,
+            "prob": 0.995
+          },
+          {
+            "word": " lebih",
+            "start": 59.28,
+            "end": 59.76,
+            "prob": 0.996
+          },
+          {
+            "word": " yakin",
+            "start": 59.76,
+            "end": 60.34,
+            "prob": 0.96
+          },
+          {
+            "word": " semasa",
+            "start": 60.34,
+            "end": 61.0,
+            "prob": 0.949
+          },
+          {
+            "word": " membuat",
+            "start": 61.0,
+            "end": 61.34,
+            "prob": 0.994
+          },
+          {
+            "word": " pengesoran.",
+            "start": 61.34,
+            "end": 62.04,
+            "prob": 0.818
+          }
+        ]
+      }
+    ]
+  },
+  "pelulus": {
+    "duration": 50.28575,
+    "language": "ms",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 4.0,
+        "text": "Pelulus, ini pula perubahan baharu yang disediakan untuk anda.",
+        "words": [
+          {
+            "word": " Pelulus,",
+            "start": 0.0,
+            "end": 0.68,
+            "prob": 0.824
+          },
+          {
+            "word": " ini",
+            "start": 1.1,
+            "end": 1.24,
+            "prob": 0.908
+          },
+          {
+            "word": " pula",
+            "start": 1.24,
+            "end": 1.58,
+            "prob": 0.987
+          },
+          {
+            "word": " perubahan",
+            "start": 1.58,
+            "end": 2.04,
+            "prob": 0.992
+          },
+          {
+            "word": " baharu",
+            "start": 2.04,
+            "end": 2.4,
+            "prob": 0.961
+          },
+          {
+            "word": " yang",
+            "start": 2.4,
+            "end": 2.62,
+            "prob": 0.995
+          },
+          {
+            "word": " disediakan",
+            "start": 2.62,
+            "end": 3.26,
+            "prob": 0.978
+          },
+          {
+            "word": " untuk",
+            "start": 3.26,
+            "end": 3.52,
+            "prob": 0.992
+          },
+          {
+            "word": " anda.",
+            "start": 3.52,
+            "end": 4.0,
+            "prob": 0.974
+          }
+        ]
+      },
+      {
+        "start": 4.62,
+        "end": 10.46,
+        "text": "Sebelum ini, paparan inbox dan notifikasi loceng disusun mengikut tugasan CIDB.",
+        "words": [
+          {
+            "word": " Sebelum",
+            "start": 4.62,
+            "end": 4.9,
+            "prob": 0.987
+          },
+          {
+            "word": " ini,",
+            "start": 4.9,
+            "end": 5.3,
+            "prob": 0.997
+          },
+          {
+            "word": " paparan",
+            "start": 5.52,
+            "end": 5.78,
+            "prob": 0.764
+          },
+          {
+            "word": " inbox",
+            "start": 5.78,
+            "end": 6.2,
+            "prob": 0.557
+          },
+          {
+            "word": " dan",
+            "start": 6.2,
+            "end": 6.44,
+            "prob": 0.969
+          },
+          {
+            "word": " notifikasi",
+            "start": 6.44,
+            "end": 7.06,
+            "prob": 0.997
+          },
+          {
+            "word": " loceng",
+            "start": 7.06,
+            "end": 7.52,
+            "prob": 0.754
+          },
+          {
+            "word": " disusun",
+            "start": 7.52,
+            "end": 8.06,
+            "prob": 0.979
+          },
+          {
+            "word": " mengikut",
+            "start": 8.06,
+            "end": 8.48,
+            "prob": 0.986
+          },
+          {
+            "word": " tugasan",
+            "start": 8.48,
+            "end": 9.08,
+            "prob": 0.972
+          },
+          {
+            "word": " CIDB.",
+            "start": 9.08,
+            "end": 10.46,
+            "prob": 0.965
+          }
+        ]
+      },
+      {
+        "start": 10.62,
+        "end": 16.34,
+        "text": "Ringkasan pula hanya memaparkan satu tarikh konsultasi tanpa lampiran dan amaran SPKK.",
+        "words": [
+          {
+            "word": " Ringkasan",
+            "start": 10.62,
+            "end": 11.12,
+            "prob": 0.96
+          },
+          {
+            "word": " pula",
+            "start": 11.12,
+            "end": 11.44,
+            "prob": 0.998
+          },
+          {
+            "word": " hanya",
+            "start": 11.44,
+            "end": 11.76,
+            "prob": 0.96
+          },
+          {
+            "word": " memaparkan",
+            "start": 11.76,
+            "end": 12.38,
+            "prob": 0.988
+          },
+          {
+            "word": " satu",
+            "start": 12.38,
+            "end": 12.88,
+            "prob": 0.541
+          },
+          {
+            "word": " tarikh",
+            "start": 12.88,
+            "end": 13.14,
+            "prob": 0.977
+          },
+          {
+            "word": " konsultasi",
+            "start": 13.14,
+            "end": 13.9,
+            "prob": 0.998
+          },
+          {
+            "word": " tanpa",
+            "start": 13.9,
+            "end": 14.44,
+            "prob": 0.971
+          },
+          {
+            "word": " lampiran",
+            "start": 14.44,
+            "end": 14.92,
+            "prob": 0.927
+          },
+          {
+            "word": " dan",
+            "start": 14.92,
+            "end": 15.28,
+            "prob": 0.984
+          },
+          {
+            "word": " amaran",
+            "start": 15.28,
+            "end": 15.62,
+            "prob": 0.982
+          },
+          {
+            "word": " SPKK.",
+            "start": 15.62,
+            "end": 16.34,
+            "prob": 0.98
+          }
+        ]
+      },
+      {
+        "start": 17.0,
+        "end": 21.42,
+        "text": "Kini, paparan inbox dan notifikasi disusun mengikut nama pegawai.",
+        "words": [
+          {
+            "word": " Kini,",
+            "start": 17.0,
+            "end": 17.38,
+            "prob": 0.995
+          },
+          {
+            "word": " paparan",
+            "start": 17.64,
+            "end": 17.92,
+            "prob": 0.976
+          },
+          {
+            "word": " inbox",
+            "start": 17.92,
+            "end": 18.36,
+            "prob": 0.985
+          },
+          {
+            "word": " dan",
+            "start": 18.36,
+            "end": 18.56,
+            "prob": 0.994
+          },
+          {
+            "word": " notifikasi",
+            "start": 18.56,
+            "end": 19.34,
+            "prob": 0.999
+          },
+          {
+            "word": " disusun",
+            "start": 19.34,
+            "end": 19.94,
+            "prob": 0.99
+          },
+          {
+            "word": " mengikut",
+            "start": 19.94,
+            "end": 20.34,
+            "prob": 0.989
+          },
+          {
+            "word": " nama",
+            "start": 20.34,
+            "end": 20.68,
+            "prob": 0.996
+          },
+          {
+            "word": " pegawai.",
+            "start": 20.68,
+            "end": 21.42,
+            "prob": 0.981
+          }
+        ]
+      },
+      {
+        "start": 21.56,
+        "end": 26.26,
+        "text": "Namun, bahagian sejarah masih mengekalkan susunan mengikut CIDB.",
+        "words": [
+          {
+            "word": " Namun,",
+            "start": 21.56,
+            "end": 22.04,
+            "prob": 0.993
+          },
+          {
+            "word": " bahagian",
+            "start": 22.14,
+            "end": 22.48,
+            "prob": 0.995
+          },
+          {
+            "word": " sejarah",
+            "start": 22.48,
+            "end": 23.0,
+            "prob": 0.993
+          },
+          {
+            "word": " masih",
+            "start": 23.0,
+            "end": 23.4,
+            "prob": 0.998
+          },
+          {
+            "word": " mengekalkan",
+            "start": 23.4,
+            "end": 24.02,
+            "prob": 0.897
+          },
+          {
+            "word": " susunan",
+            "start": 24.02,
+            "end": 24.5,
+            "prob": 0.989
+          },
+          {
+            "word": " mengikut",
+            "start": 24.5,
+            "end": 24.96,
+            "prob": 0.994
+          },
+          {
+            "word": " CIDB.",
+            "start": 24.96,
+            "end": 26.26,
+            "prob": 0.998
+          }
+        ]
+      },
+      {
+        "start": 26.26,
+        "end": 35.14,
+        "text": "Ringkasan juga lebih lengkap dengan paparan beberapa tarikh konsultasi, lampiran, amaran SPKK dan semakan EPF personel khas.",
+        "words": [
+          {
+            "word": " Ringkasan",
+            "start": 26.26,
+            "end": 26.9,
+            "prob": 0.955
+          },
+          {
+            "word": " juga",
+            "start": 26.9,
+            "end": 27.14,
+            "prob": 0.972
+          },
+          {
+            "word": " lebih",
+            "start": 27.14,
+            "end": 27.36,
+            "prob": 0.997
+          },
+          {
+            "word": " lengkap",
+            "start": 27.36,
+            "end": 27.82,
+            "prob": 0.999
+          },
+          {
+            "word": " dengan",
+            "start": 27.82,
+            "end": 28.12,
+            "prob": 0.992
+          },
+          {
+            "word": " paparan",
+            "start": 28.12,
+            "end": 28.5,
+            "prob": 0.912
+          },
+          {
+            "word": " beberapa",
+            "start": 28.5,
+            "end": 29.0,
+            "prob": 0.998
+          },
+          {
+            "word": " tarikh",
+            "start": 29.0,
+            "end": 29.22,
+            "prob": 0.966
+          },
+          {
+            "word": " konsultasi,",
+            "start": 29.22,
+            "end": 30.14,
+            "prob": 0.995
+          },
+          {
+            "word": " lampiran,",
+            "start": 30.38,
+            "end": 30.86,
+            "prob": 0.932
+          },
+          {
+            "word": " amaran",
+            "start": 31.22,
+            "end": 31.5,
+            "prob": 0.933
+          },
+          {
+            "word": " SPKK",
+            "start": 31.5,
+            "end": 32.16,
+            "prob": 0.968
+          },
+          {
+            "word": " dan",
+            "start": 32.16,
+            "end": 32.68,
+            "prob": 0.807
+          },
+          {
+            "word": " semakan",
+            "start": 32.68,
+            "end": 33.18,
+            "prob": 0.949
+          },
+          {
+            "word": " EPF",
+            "start": 33.18,
+            "end": 33.96,
+            "prob": 0.975
+          },
+          {
+            "word": " personel",
+            "start": 33.96,
+            "end": 34.44,
+            "prob": 0.596
+          },
+          {
+            "word": " khas.",
+            "start": 34.44,
+            "end": 35.14,
+            "prob": 0.998
+          }
+        ]
+      },
+      {
+        "start": 35.42,
+        "end": 41.9,
+        "text": "Dari segi kawalan keputusan, pengesur hanya boleh membatalkan sure selepas pelulus melakukan undo terlebih dahulu.",
+        "words": [
+          {
+            "word": " Dari",
+            "start": 35.42,
+            "end": 35.56,
+            "prob": 0.985
+          },
+          {
+            "word": " segi",
+            "start": 35.56,
+            "end": 35.84,
+            "prob": 0.865
+          },
+          {
+            "word": " kawalan",
+            "start": 35.84,
+            "end": 36.12,
+            "prob": 0.997
+          },
+          {
+            "word": " keputusan,",
+            "start": 36.12,
+            "end": 36.88,
+            "prob": 0.971
+          },
+          {
+            "word": " pengesur",
+            "start": 37.06,
+            "end": 37.46,
+            "prob": 0.497
+          },
+          {
+            "word": " hanya",
+            "start": 37.46,
+            "end": 37.8,
+            "prob": 0.991
+          },
+          {
+            "word": " boleh",
+            "start": 37.8,
+            "end": 38.04,
+            "prob": 0.995
+          },
+          {
+            "word": " membatalkan",
+            "start": 38.04,
+            "end": 38.74,
+            "prob": 0.975
+          },
+          {
+            "word": " sure",
+            "start": 38.74,
+            "end": 39.02,
+            "prob": 0.319
+          },
+          {
+            "word": " selepas",
+            "start": 39.02,
+            "end": 39.64,
+            "prob": 0.992
+          },
+          {
+            "word": " pelulus",
+            "start": 39.64,
+            "end": 40.06,
+            "prob": 0.958
+          },
+          {
+            "word": " melakukan",
+            "start": 40.06,
+            "end": 40.62,
+            "prob": 0.991
+          },
+          {
+            "word": " undo",
+            "start": 40.62,
+            "end": 41.1,
+            "prob": 0.823
+          },
+          {
+            "word": " terlebih",
+            "start": 41.1,
+            "end": 41.48,
+            "prob": 0.996
+          },
+          {
+            "word": " dahulu.",
+            "start": 41.48,
+            "end": 41.9,
+            "prob": 1.0
+          }
+        ]
+      },
+      {
+        "start": 42.42,
+        "end": 46.26,
+        "text": "Inbox juga kini disusun mengikut status belum baca dan tarikh.",
+        "words": [
+          {
+            "word": " Inbox",
+            "start": 42.42,
+            "end": 42.66,
+            "prob": 0.97
+          },
+          {
+            "word": " juga",
+            "start": 42.66,
+            "end": 43.06,
+            "prob": 0.99
+          },
+          {
+            "word": " kini",
+            "start": 43.06,
+            "end": 43.36,
+            "prob": 0.985
+          },
+          {
+            "word": " disusun",
+            "start": 43.36,
+            "end": 43.8,
+            "prob": 0.98
+          },
+          {
+            "word": " mengikut",
+            "start": 43.8,
+            "end": 44.18,
+            "prob": 0.984
+          },
+          {
+            "word": " status",
+            "start": 44.18,
+            "end": 44.64,
+            "prob": 0.98
+          },
+          {
+            "word": " belum",
+            "start": 44.64,
+            "end": 45.0,
+            "prob": 0.798
+          },
+          {
+            "word": " baca",
+            "start": 45.0,
+            "end": 45.44,
+            "prob": 0.994
+          },
+          {
+            "word": " dan",
+            "start": 45.44,
+            "end": 45.78,
+            "prob": 0.984
+          },
+          {
+            "word": " tarikh.",
+            "start": 45.78,
+            "end": 46.26,
+            "prob": 0.978
+          }
+        ]
+      },
+      {
+        "start": 46.64,
+        "end": 50.1,
+        "text": "Semak dengan lebih mudah. Buat keputusan dengan lebih terkawal.",
+        "words": [
+          {
+            "word": " Semak",
+            "start": 46.64,
+            "end": 46.88,
+            "prob": 0.98
+          },
+          {
+            "word": " dengan",
+            "start": 46.88,
+            "end": 47.1,
+            "prob": 0.999
+          },
+          {
+            "word": " lebih",
+            "start": 47.1,
+            "end": 47.32,
+            "prob": 0.997
+          },
+          {
+            "word": " mudah.",
+            "start": 47.32,
+            "end": 47.86,
+            "prob": 0.999
+          },
+          {
+            "word": " Buat",
+            "start": 48.04,
+            "end": 48.24,
+            "prob": 0.997
+          },
+          {
+            "word": " keputusan",
+            "start": 48.24,
+            "end": 48.88,
+            "prob": 0.99
+          },
+          {
+            "word": " dengan",
+            "start": 48.88,
+            "end": 49.2,
+            "prob": 0.995
+          },
+          {
+            "word": " lebih",
+            "start": 49.2,
+            "end": 49.56,
+            "prob": 0.984
+          },
+          {
+            "word": " terkawal.",
+            "start": 49.56,
+            "end": 50.1,
+            "prob": 0.996
+          }
+        ]
+      }
+    ]
+  },
+  "pka": {
+    "duration": 57.887375,
+    "language": "ms",
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 1.98,
+        "text": "PKA dan semua pengguna",
+        "words": [
+          {
+            "word": " PKA",
+            "start": 0.0,
+            "end": 0.58,
+            "prob": 0.732
+          },
+          {
+            "word": " dan",
+            "start": 0.58,
+            "end": 0.98,
+            "prob": 0.942
+          },
+          {
+            "word": " semua",
+            "start": 0.98,
+            "end": 1.3,
+            "prob": 0.984
+          },
+          {
+            "word": " pengguna",
+            "start": 1.3,
+            "end": 1.98,
+            "prob": 0.996
+          }
+        ]
+      },
+      {
+        "start": 1.98,
+        "end": 4.9,
+        "text": "lihat perubahan baru pada paparan sistem kita.",
+        "words": [
+          {
+            "word": " lihat",
+            "start": 1.98,
+            "end": 2.46,
+            "prob": 0.773
+          },
+          {
+            "word": " perubahan",
+            "start": 2.46,
+            "end": 2.88,
+            "prob": 0.999
+          },
+          {
+            "word": " baru",
+            "start": 2.88,
+            "end": 3.22,
+            "prob": 0.951
+          },
+          {
+            "word": " pada",
+            "start": 3.22,
+            "end": 3.5,
+            "prob": 0.984
+          },
+          {
+            "word": " paparan",
+            "start": 3.5,
+            "end": 3.92,
+            "prob": 0.734
+          },
+          {
+            "word": " sistem",
+            "start": 3.92,
+            "end": 4.24,
+            "prob": 0.979
+          },
+          {
+            "word": " kita.",
+            "start": 4.24,
+            "end": 4.9,
+            "prob": 0.991
+          }
+        ]
+      },
+      {
+        "start": 5.26,
+        "end": 5.76,
+        "text": "Sebelum ini,",
+        "words": [
+          {
+            "word": " Sebelum",
+            "start": 5.26,
+            "end": 5.46,
+            "prob": 0.994
+          },
+          {
+            "word": " ini,",
+            "start": 5.46,
+            "end": 5.76,
+            "prob": 0.995
+          }
+        ]
+      },
+      {
+        "start": 6.32,
+        "end": 7.68,
+        "text": "Dashboard menggunakan tema cerah",
+        "words": [
+          {
+            "word": " Dashboard",
+            "start": 6.32,
+            "end": 6.44,
+            "prob": 0.669
+          },
+          {
+            "word": " menggunakan",
+            "start": 6.44,
+            "end": 6.9,
+            "prob": 0.996
+          },
+          {
+            "word": " tema",
+            "start": 6.9,
+            "end": 7.16,
+            "prob": 0.993
+          },
+          {
+            "word": " cerah",
+            "start": 7.16,
+            "end": 7.68,
+            "prob": 0.989
+          }
+        ]
+      },
+      {
+        "start": 7.68,
+        "end": 8.88,
+        "text": "dengan carta biasa",
+        "words": [
+          {
+            "word": " dengan",
+            "start": 7.68,
+            "end": 7.94,
+            "prob": 0.986
+          },
+          {
+            "word": " carta",
+            "start": 7.94,
+            "end": 8.24,
+            "prob": 0.298
+          },
+          {
+            "word": " biasa",
+            "start": 8.24,
+            "end": 8.88,
+            "prob": 0.998
+          }
+        ]
+      },
+      {
+        "start": 8.88,
+        "end": 10.16,
+        "text": "tanpa penapis grade.",
+        "words": [
+          {
+            "word": " tanpa",
+            "start": 8.88,
+            "end": 9.44,
+            "prob": 0.902
+          },
+          {
+            "word": " penapis",
+            "start": 9.44,
+            "end": 9.82,
+            "prob": 0.832
+          },
+          {
+            "word": " grade.",
+            "start": 9.82,
+            "end": 10.16,
+            "prob": 0.896
+          }
+        ]
+      },
+      {
+        "start": 10.64,
+        "end": 13.14,
+        "text": "Rekod arkep pula masih bergantung pada tab bulanan.",
+        "words": [
+          {
+            "word": " Rekod",
+            "start": 10.64,
+            "end": 10.86,
+            "prob": 0.893
+          },
+          {
+            "word": " arkep",
+            "start": 10.86,
+            "end": 11.18,
+            "prob": 0.534
+          },
+          {
+            "word": " pula",
+            "start": 11.18,
+            "end": 11.48,
+            "prob": 0.989
+          },
+          {
+            "word": " masih",
+            "start": 11.48,
+            "end": 11.78,
+            "prob": 0.991
+          },
+          {
+            "word": " bergantung",
+            "start": 11.78,
+            "end": 12.36,
+            "prob": 0.999
+          },
+          {
+            "word": " pada",
+            "start": 12.36,
+            "end": 12.58,
+            "prob": 0.997
+          },
+          {
+            "word": " tab",
+            "start": 12.58,
+            "end": 12.74,
+            "prob": 0.837
+          },
+          {
+            "word": " bulanan.",
+            "start": 12.74,
+            "end": 13.14,
+            "prob": 0.986
+          }
+        ]
+      },
+      {
+        "start": 13.8,
+        "end": 14.16,
+        "text": "Kini,",
+        "words": [
+          {
+            "word": " Kini,",
+            "start": 13.8,
+            "end": 14.16,
+            "prob": 0.991
+          }
+        ]
+      },
+      {
+        "start": 14.52,
+        "end": 17.74,
+        "text": "Dashboard tampil dengan tema Navy Corporate yang lebih modern.",
+        "words": [
+          {
+            "word": " Dashboard",
+            "start": 14.52,
+            "end": 14.88,
+            "prob": 0.977
+          },
+          {
+            "word": " tampil",
+            "start": 14.88,
+            "end": 15.34,
+            "prob": 0.998
+          },
+          {
+            "word": " dengan",
+            "start": 15.34,
+            "end": 15.58,
+            "prob": 0.998
+          },
+          {
+            "word": " tema",
+            "start": 15.58,
+            "end": 15.94,
+            "prob": 0.986
+          },
+          {
+            "word": " Navy",
+            "start": 15.94,
+            "end": 16.32,
+            "prob": 0.885
+          },
+          {
+            "word": " Corporate",
+            "start": 16.32,
+            "end": 16.72,
+            "prob": 0.811
+          },
+          {
+            "word": " yang",
+            "start": 16.72,
+            "end": 17.04,
+            "prob": 0.997
+          },
+          {
+            "word": " lebih",
+            "start": 17.04,
+            "end": 17.36,
+            "prob": 0.996
+          },
+          {
+            "word": " modern.",
+            "start": 17.36,
+            "end": 17.74,
+            "prob": 0.901
+          }
+        ]
+      },
+      {
+        "start": 18.24,
+        "end": 20.48,
+        "text": "Paparan turut dilengkapi card statistik,",
+        "words": [
+          {
+            "word": " Paparan",
+            "start": 18.24,
+            "end": 18.66,
+            "prob": 0.973
+          },
+          {
+            "word": " turut",
+            "start": 18.66,
+            "end": 18.88,
+            "prob": 0.99
+          },
+          {
+            "word": " dilengkapi",
+            "start": 18.88,
+            "end": 19.44,
+            "prob": 0.979
+          },
+          {
+            "word": " card",
+            "start": 19.44,
+            "end": 19.62,
+            "prob": 0.225
+          },
+          {
+            "word": " statistik,",
+            "start": 19.62,
+            "end": 20.48,
+            "prob": 0.92
+          }
+        ]
+      },
+      {
+        "start": 20.76,
+        "end": 22.14,
+        "text": "graph trend mengikut kawasan,",
+        "words": [
+          {
+            "word": " graph",
+            "start": 20.76,
+            "end": 20.92,
+            "prob": 0.475
+          },
+          {
+            "word": " trend",
+            "start": 20.92,
+            "end": 21.08,
+            "prob": 0.918
+          },
+          {
+            "word": " mengikut",
+            "start": 21.08,
+            "end": 21.42,
+            "prob": 0.962
+          },
+          {
+            "word": " kawasan,",
+            "start": 21.42,
+            "end": 22.14,
+            "prob": 0.996
+          }
+        ]
+      },
+      {
+        "start": 22.3,
+        "end": 24.22,
+        "text": "carta donat dan animasi loading.",
+        "words": [
+          {
+            "word": " carta",
+            "start": 22.3,
+            "end": 22.6,
+            "prob": 0.985
+          },
+          {
+            "word": " donat",
+            "start": 22.6,
+            "end": 23.02,
+            "prob": 0.841
+          },
+          {
+            "word": " dan",
+            "start": 23.02,
+            "end": 23.44,
+            "prob": 0.851
+          },
+          {
+            "word": " animasi",
+            "start": 23.44,
+            "end": 23.86,
+            "prob": 0.999
+          },
+          {
+            "word": " loading.",
+            "start": 23.86,
+            "end": 24.22,
+            "prob": 0.996
+          }
+        ]
+      },
+      {
+        "start": 24.84,
+        "end": 25.76,
+        "text": "Lebih menarik,",
+        "words": [
+          {
+            "word": " Lebih",
+            "start": 24.84,
+            "end": 25.14,
+            "prob": 0.998
+          },
+          {
+            "word": " menarik,",
+            "start": 25.14,
+            "end": 25.76,
+            "prob": 0.998
+          }
+        ]
+      },
+      {
+        "start": 25.96,
+        "end": 26.96,
+        "text": "Dashboard utama,",
+        "words": [
+          {
+            "word": " Dashboard",
+            "start": 25.96,
+            "end": 26.3,
+            "prob": 0.969
+          },
+          {
+            "word": " utama,",
+            "start": 26.3,
+            "end": 26.96,
+            "prob": 0.988
+          }
+        ]
+      },
+      {
+        "start": 27.16,
+        "end": 29.1,
+        "text": "export CSV dan laporan harian",
+        "words": [
+          {
+            "word": " export",
+            "start": 27.16,
+            "end": 27.48,
+            "prob": 0.366
+          },
+          {
+            "word": " CSV",
+            "start": 27.48,
+            "end": 27.9,
+            "prob": 0.972
+          },
+          {
+            "word": " dan",
+            "start": 27.9,
+            "end": 28.16,
+            "prob": 0.941
+          },
+          {
+            "word": " laporan",
+            "start": 28.16,
+            "end": 28.56,
+            "prob": 0.991
+          },
+          {
+            "word": " harian",
+            "start": 28.56,
+            "end": 29.1,
+            "prob": 0.991
+          }
+        ]
+      },
+      {
+        "start": 29.1,
+        "end": 32.8,
+        "text": "kini boleh ditapis mengikut grade G1 hingga G7,",
+        "words": [
+          {
+            "word": " kini",
+            "start": 29.1,
+            "end": 29.48,
+            "prob": 0.973
+          },
+          {
+            "word": " boleh",
+            "start": 29.48,
+            "end": 29.68,
+            "prob": 0.993
+          },
+          {
+            "word": " ditapis",
+            "start": 29.68,
+            "end": 30.3,
+            "prob": 0.98
+          },
+          {
+            "word": " mengikut",
+            "start": 30.3,
+            "end": 30.7,
+            "prob": 0.983
+          },
+          {
+            "word": " grade",
+            "start": 30.7,
+            "end": 30.9,
+            "prob": 0.849
+          },
+          {
+            "word": " G1",
+            "start": 30.9,
+            "end": 31.64,
+            "prob": 0.979
+          },
+          {
+            "word": " hingga",
+            "start": 31.64,
+            "end": 32.04,
+            "prob": 0.981
+          },
+          {
+            "word": " G7,",
+            "start": 32.04,
+            "end": 32.8,
+            "prob": 0.999
+          }
+        ]
+      },
+      {
+        "start": 33.04,
+        "end": 34.86,
+        "text": "manakala Dashboard Admin dan PKA",
+        "words": [
+          {
+            "word": " manakala",
+            "start": 33.04,
+            "end": 33.38,
+            "prob": 0.938
+          },
+          {
+            "word": " Dashboard",
+            "start": 33.38,
+            "end": 33.8,
+            "prob": 0.875
+          },
+          {
+            "word": " Admin",
+            "start": 33.8,
+            "end": 34.1,
+            "prob": 0.968
+          },
+          {
+            "word": " dan",
+            "start": 34.1,
+            "end": 34.3,
+            "prob": 0.923
+          },
+          {
+            "word": " PKA",
+            "start": 34.3,
+            "end": 34.86,
+            "prob": 0.795
+          }
+        ]
+      },
+      {
+        "start": 34.86,
+        "end": 36.78,
+        "text": "masih memaparkan semua grade.",
+        "words": [
+          {
+            "word": " masih",
+            "start": 34.86,
+            "end": 35.42,
+            "prob": 0.987
+          },
+          {
+            "word": " memaparkan",
+            "start": 35.42,
+            "end": 36.04,
+            "prob": 0.985
+          },
+          {
+            "word": " semua",
+            "start": 36.04,
+            "end": 36.54,
+            "prob": 0.995
+          },
+          {
+            "word": " grade.",
+            "start": 36.54,
+            "end": 36.78,
+            "prob": 0.994
+          }
+        ]
+      },
+      {
+        "start": 37.44,
+        "end": 40.62,
+        "text": "Proses arkep tahunan juga kini berjalan secara otomatik.",
+        "words": [
+          {
+            "word": " Proses",
+            "start": 37.44,
+            "end": 37.68,
+            "prob": 0.969
+          },
+          {
+            "word": " arkep",
+            "start": 37.68,
+            "end": 37.98,
+            "prob": 0.442
+          },
+          {
+            "word": " tahunan",
+            "start": 37.98,
+            "end": 38.34,
+            "prob": 0.878
+          },
+          {
+            "word": " juga",
+            "start": 38.34,
+            "end": 38.7,
+            "prob": 0.93
+          },
+          {
+            "word": " kini",
+            "start": 38.7,
+            "end": 38.94,
+            "prob": 0.983
+          },
+          {
+            "word": " berjalan",
+            "start": 38.94,
+            "end": 39.38,
+            "prob": 0.998
+          },
+          {
+            "word": " secara",
+            "start": 39.38,
+            "end": 39.88,
+            "prob": 0.999
+          },
+          {
+            "word": " otomatik.",
+            "start": 39.88,
+            "end": 40.62,
+            "prob": 0.939
+          }
+        ]
+      },
+      {
+        "start": 40.88,
+        "end": 43.06,
+        "text": "Rekod yang telah selesai masih boleh dilihat",
+        "words": [
+          {
+            "word": " Rekod",
+            "start": 40.88,
+            "end": 41.12,
+            "prob": 0.966
+          },
+          {
+            "word": " yang",
+            "start": 41.12,
+            "end": 41.26,
+            "prob": 0.996
+          },
+          {
+            "word": " telah",
+            "start": 41.26,
+            "end": 41.46,
+            "prob": 0.99
+          },
+          {
+            "word": " selesai",
+            "start": 41.46,
+            "end": 41.94,
+            "prob": 0.999
+          },
+          {
+            "word": " masih",
+            "start": 41.94,
+            "end": 42.3,
+            "prob": 0.985
+          },
+          {
+            "word": " boleh",
+            "start": 42.3,
+            "end": 42.54,
+            "prob": 0.996
+          },
+          {
+            "word": " dilihat",
+            "start": 42.54,
+            "end": 43.06,
+            "prob": 0.99
+          }
+        ]
+      },
+      {
+        "start": 43.06,
+        "end": 46.24,
+        "text": "dan dicetak melalui bahagian telahsyur dan sejarah,",
+        "words": [
+          {
+            "word": " dan",
+            "start": 43.06,
+            "end": 43.42,
+            "prob": 0.972
+          },
+          {
+            "word": " dicetak",
+            "start": 43.42,
+            "end": 43.98,
+            "prob": 0.955
+          },
+          {
+            "word": " melalui",
+            "start": 43.98,
+            "end": 44.32,
+            "prob": 0.998
+          },
+          {
+            "word": " bahagian",
+            "start": 44.32,
+            "end": 44.76,
+            "prob": 0.995
+          },
+          {
+            "word": " telahsyur",
+            "start": 44.76,
+            "end": 45.34,
+            "prob": 0.825
+          },
+          {
+            "word": " dan",
+            "start": 45.34,
+            "end": 45.56,
+            "prob": 0.988
+          },
+          {
+            "word": " sejarah,",
+            "start": 45.56,
+            "end": 46.24,
+            "prob": 0.996
+          }
+        ]
+      },
+      {
+        "start": 46.36,
+        "end": 47.94,
+        "text": "lengkap dengan tanda arkep.",
+        "words": [
+          {
+            "word": " lengkap",
+            "start": 46.36,
+            "end": 46.76,
+            "prob": 0.996
+          },
+          {
+            "word": " dengan",
+            "start": 46.76,
+            "end": 47.0,
+            "prob": 0.998
+          },
+          {
+            "word": " tanda",
+            "start": 47.0,
+            "end": 47.22,
+            "prob": 0.987
+          },
+          {
+            "word": " arkep.",
+            "start": 47.22,
+            "end": 47.94,
+            "prob": 0.982
+          }
+        ]
+      },
+      {
+        "start": 48.14,
+        "end": 48.76,
+        "text": "Selain itu,",
+        "words": [
+          {
+            "word": " Selain",
+            "start": 48.14,
+            "end": 48.38,
+            "prob": 0.99
+          },
+          {
+            "word": " itu,",
+            "start": 48.38,
+            "end": 48.76,
+            "prob": 0.998
+          }
+        ]
+      },
+      {
+        "start": 49.12,
+        "end": 51.04,
+        "text": "tema boleh disesuaikan mengikut pengguna",
+        "words": [
+          {
+            "word": " tema",
+            "start": 49.12,
+            "end": 49.26,
+            "prob": 0.988
+          },
+          {
+            "word": " boleh",
+            "start": 49.26,
+            "end": 49.54,
+            "prob": 0.98
+          },
+          {
+            "word": " disesuaikan",
+            "start": 49.54,
+            "end": 50.16,
+            "prob": 0.99
+          },
+          {
+            "word": " mengikut",
+            "start": 50.16,
+            "end": 50.48,
+            "prob": 0.991
+          },
+          {
+            "word": " pengguna",
+            "start": 50.48,
+            "end": 51.04,
+            "prob": 0.997
+          }
+        ]
+      },
+      {
+        "start": 51.04,
+        "end": 54.5,
+        "text": "dan sistem turut mempunyai fungsi log keluar otomatik.",
+        "words": [
+          {
+            "word": " dan",
+            "start": 51.04,
+            "end": 51.46,
+            "prob": 0.736
+          },
+          {
+            "word": " sistem",
+            "start": 51.46,
+            "end": 51.92,
+            "prob": 0.992
+          },
+          {
+            "word": " turut",
+            "start": 51.92,
+            "end": 52.26,
+            "prob": 0.995
+          },
+          {
+            "word": " mempunyai",
+            "start": 52.26,
+            "end": 52.68,
+            "prob": 0.997
+          },
+          {
+            "word": " fungsi",
+            "start": 52.68,
+            "end": 53.12,
+            "prob": 0.95
+          },
+          {
+            "word": " log",
+            "start": 53.12,
+            "end": 53.36,
+            "prob": 0.615
+          },
+          {
+            "word": " keluar",
+            "start": 53.36,
+            "end": 53.66,
+            "prob": 0.898
+          },
+          {
+            "word": " otomatik.",
+            "start": 53.66,
+            "end": 54.5,
+            "prob": 0.988
+          }
+        ]
+      },
+      {
+        "start": 54.72,
+        "end": 55.38,
+        "text": "Lebih modern,",
+        "words": [
+          {
+            "word": " Lebih",
+            "start": 54.72,
+            "end": 54.92,
+            "prob": 0.994
+          },
+          {
+            "word": " modern,",
+            "start": 54.92,
+            "end": 55.38,
+            "prob": 0.894
+          }
+        ]
+      },
+      {
+        "start": 55.76,
+        "end": 56.62,
+        "text": "lebih tersusun",
+        "words": [
+          {
+            "word": " lebih",
+            "start": 55.76,
+            "end": 55.98,
+            "prob": 0.992
+          },
+          {
+            "word": " tersusun",
+            "start": 55.98,
+            "end": 56.62,
+            "prob": 0.991
+          }
+        ]
+      },
+      {
+        "start": 56.62,
+        "end": 57.72,
+        "text": "dan lebih selamat.",
+        "words": [
+          {
+            "word": " dan",
+            "start": 56.62,
+            "end": 57.0,
+            "prob": 0.524
+          },
+          {
+            "word": " lebih",
+            "start": 57.0,
+            "end": 57.34,
+            "prob": 0.976
+          },
+          {
+            "word": " selamat.",
+            "start": 57.34,
+            "end": 57.72,
+            "prob": 0.992
+          }
+        ]
+      }
+    ]
+  }
+}
