@@ -31,10 +31,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/plugins/monthSelect/style.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="style.css?v=20261215e">
-    <link rel="stylesheet" href="theme-navy.css?v=20261215e">
-    <link rel="stylesheet" href="intro.css?v=20261218d">
-    <script src="intro.js?v=20261218f"></script>
+    <link rel="stylesheet" href="style.css?v=20261220d">
+    <link rel="stylesheet" href="theme-navy.css?v=20261220d">
+    <link rel="stylesheet" href="intro.css?v=20261220f">
+    <script src="intro.js?v=20261220f"></script>
     <noscript><style>#stb-intro,#stb-intro-gate{display:none!important;}</style></noscript>
 </head>
 <body class="theme-navy">
@@ -51,49 +51,58 @@
         <div class="si-gate-inner">
             <div class="si-gate-lockup">
                 <span class="si-gate-halo" aria-hidden="true"></span>
-                <img src="jata.svg" alt="Jata Negara" class="si-gate-jata" draggable="false">
+                <img src="jata.svg" alt="Jata Negara" class="si-gate-jata" width="110" height="88" draggable="false">
             </div>
-            <div class="si-gate-title" role="heading" aria-level="2">SISTEM PENGURUSAN PERMOHONAN STB <span>(PKK HQ)</span></div>
-            <p class="si-gate-sub">Seksyen Penarafan Taraf Bumiputera &middot; Pusat Khidmat Kontraktor</p>
+            <div class="si-gate-title" role="heading" aria-level="2">Sistem Pengurusan Permohonan STB <span>(PKK HQ)</span></div>
+            <p class="si-gate-sub">Seksyen Penarafan Taraf Bumiputera &middot; Pusat Khidmat Kontraktor &middot; KUSKOP</p>
+            <ul class="si-gate-scope" aria-label="Modul utama sistem">
+                <li>Tapisan Excel</li>
+                <li>Borang Semakan</li>
+                <li>Pelulus &amp; SPI</li>
+                <li>Surat Arahan</li>
+            </ul>
             <button type="button" id="stbIntroStart" class="si-start">
                 <span class="si-start-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg></span>
                 <span class="si-start-text">Mula</span>
             </button>
             <p class="si-gate-hint">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4V5.5l-4.5 4H4Z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>
-                <span>Intro ringkas 6 saat dengan bunyi</span>
+                <span>Intro ringkas 7 saat dengan bunyi</span>
             </p>
-            <button type="button" id="stbIntroGateSkip" class="si-gate-skip">Langkau intro &rarr;</button>
+            <button type="button" id="stbIntroGateSkip" class="si-gate-skip">Langkau intro</button>
         </div>
     </div>
 
-    <!-- ===== INTRO MASUK SISTEM (aurora + borang data) ===== -->
+    <!-- ===== INTRO MASUK SISTEM (navy korporat + aliran semakan STB) ===== -->
     <div id="stb-intro" class="si-root" role="dialog" aria-modal="true" aria-label="Intro Sistem Pengurusan Permohonan STB (PKK HQ)">
         <svg class="si-defs" width="0" height="0" aria-hidden="true" focusable="false">
             <defs>
                 <linearGradient id="siDocGrad" x1="10%" y1="0%" x2="90%" y2="100%">
-                    <stop offset="0%" stop-color="#7dd3fc"/>
-                    <stop offset="45%" stop-color="#818cf8"/>
-                    <stop offset="100%" stop-color="#5eead4"/>
+                    <stop offset="0%" stop-color="#f3d27a"/>
+                    <stop offset="50%" stop-color="#d4a017"/>
+                    <stop offset="100%" stop-color="#60a5fa"/>
                 </linearGradient>
                 <linearGradient id="siBadgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#38bdf8"/>
-                    <stop offset="55%" stop-color="#6366f1"/>
-                    <stop offset="100%" stop-color="#8b5cf6"/>
+                    <stop offset="0%" stop-color="#e8b94a"/>
+                    <stop offset="100%" stop-color="#c49212"/>
+                </linearGradient>
+                <linearGradient id="siRoyalGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#2563eb"/>
+                    <stop offset="100%" stop-color="#123a7c"/>
                 </linearGradient>
             </defs>
-            <!-- Ikon borang mini untuk bar medan isian -->
+            <!-- Ikon borang mini untuk bar status semakan -->
             <symbol id="siDocMini" viewBox="0 0 100 100">
-                <rect x="22" y="9" width="54" height="82" rx="13" fill="none" stroke="url(#siDocGrad)" stroke-width="8"/>
-                <rect x="35" y="27" width="28" height="8" rx="4" fill="url(#siDocGrad)"/>
-                <rect x="35" y="43" width="20" height="8" rx="4" fill="rgba(226, 232, 240, .88)"/>
-                <circle cx="75" cy="74" r="17" fill="url(#siBadgeGrad)" stroke="#0a1730" stroke-width="6"/>
-                <path d="M68 74.5 L73 79.5 L82 69" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect x="20" y="9" width="54" height="82" rx="11" fill="none" stroke="url(#siDocGrad)" stroke-width="8"/>
+                <rect x="33" y="27" width="28" height="8" rx="4" fill="#e8b94a"/>
+                <rect x="33" y="43" width="22" height="8" rx="4" fill="rgba(226, 232, 240, .9)"/>
+                <circle cx="74" cy="74" r="18" fill="url(#siBadgeGrad)" stroke="#06132b" stroke-width="6"/>
+                <path d="M67 74.5 L72.5 80 L82 69" fill="none" stroke="#06132b" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
             </symbol>
-            <!-- Lencana semak mini untuk penghujung ayat -->
+            <!-- Lencana sah emas untuk penghujung ayat -->
             <symbol id="siCheckMini" viewBox="0 0 100 100">
-                <rect x="10" y="10" width="80" height="80" rx="24" fill="url(#siBadgeGrad)"/>
-                <path d="M30 52 L44 66 L71 35" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect x="10" y="10" width="80" height="80" rx="22" fill="url(#siBadgeGrad)"/>
+                <path d="M29 52 L44 67 L72 35" fill="none" stroke="#06132b" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
             </symbol>
         </svg>
 
@@ -107,63 +116,87 @@
         </div>
 
         <div class="si-stage" aria-hidden="true">
-            <!-- Babak 1: teks kinetik -->
+            <!-- Babak 1: mandat ringkas & aliran teras -->
             <div class="si-scene si-scene-words">
                 <div class="si-words-line si-words-line-1">
-                    <span class="si-word" style="--d:.26s">Segala</span>
-                    <span class="si-word" style="--d:.42s">urusan,</span>
+                    <span class="si-word" style="--d:.30s">Permohonan</span>
+                    <span class="si-word" style="--d:.45s">Taraf</span>
+                    <span class="si-word" style="--d:.60s">Bumiputera</span>
                 </div>
                 <div class="si-words-line si-words-line-2">
-                    <span class="si-word si-word-grad" style="--d:.84s">bermula</span>
-                    <span class="si-word si-word-grad" style="--d:.97s">di</span>
-                    <span class="si-word si-word-grad" style="--d:1.10s">sini.</span>
-                    <svg class="si-word si-word-check" style="--d:1.36s" viewBox="0 0 100 100" aria-hidden="true"><use href="#siCheckMini"/></svg>
+                    <span class="si-word" style="--d:.94s">Semak.</span>
+                    <span class="si-word" style="--d:1.12s">Syor.</span>
+                    <span class="si-word si-word-gold" style="--d:1.30s">Lulus.</span>
+                    <span class="si-check-wrap" aria-hidden="true">
+                        <span class="si-check-burst"></span>
+                        <svg class="si-word si-word-check" style="--d:1.56s" viewBox="0 0 100 100"><use href="#siCheckMini"/></svg>
+                    </span>
                 </div>
             </div>
 
-            <!-- Babak 2: borang data diproses + bar medan isian -->
+            <!-- Babak 2: borang semakan STB + status & 5 peringkat aliran sebenar -->
             <div class="si-scene si-scene-prompt">
                 <div class="si-orb">
                     <span class="si-orb-glow"></span>
                     <span class="si-ring si-ring-1"></span>
                     <span class="si-ring si-ring-2"></span>
-                    <!-- Borang data + lencana semak (key-in data -> diproses -> disahkan) -->
+                    <!-- Borang Semakan STB + bingkai emas melukis diri + imbasan + lencana sah -->
                     <svg class="si-doc-main" viewBox="0 0 120 120" aria-hidden="true">
-                        <rect class="si-doc-page" x="33" y="12" width="54" height="90" rx="11" fill="rgba(15, 23, 42, .55)" stroke="url(#siDocGrad)" stroke-width="3.5"/>
-                        <rect class="si-doc-head" x="44" y="26" width="24" height="7" rx="3.5" fill="url(#siDocGrad)"/>
-                        <rect class="si-doc-line si-doc-line-1" x="44" y="43" width="32" height="5" rx="2.5" fill="rgba(226, 232, 240, .88)"/>
-                        <rect class="si-doc-line si-doc-line-2" x="44" y="55" width="24" height="5" rx="2.5" fill="rgba(226, 232, 240, .74)"/>
-                        <rect class="si-doc-line si-doc-line-3" x="44" y="67" width="28" height="5" rx="2.5" fill="rgba(226, 232, 240, .62)"/>
-                        <rect class="si-doc-scan" x="38" y="20" width="44" height="4" rx="2" fill="#7dd3fc"/>
+                        <rect class="si-doc-page" x="28" y="10" width="60" height="94" rx="10" fill="#0b1f48"/>
+                        <rect class="si-doc-frame" x="28" y="10" width="60" height="94" rx="10" fill="none" stroke="url(#siDocGrad)" stroke-width="3.2" pathLength="100"/>
+                        <rect class="si-doc-stripe" x="29.5" y="11.5" width="57" height="11" rx="8" fill="url(#siRoyalGrad)"/>
+                        <rect class="si-doc-head" x="40" y="30" width="28" height="6.5" rx="3" fill="#e8b94a"/>
+                        <rect class="si-doc-line si-doc-line-1" x="40" y="45" width="36" height="5" rx="2.5" fill="rgba(241, 245, 249, .92)"/>
+                        <rect class="si-doc-line si-doc-line-2" x="40" y="57" width="28" height="5" rx="2.5" fill="rgba(226, 232, 240, .82)"/>
+                        <rect class="si-doc-line si-doc-line-3" x="40" y="69" width="32" height="5" rx="2.5" fill="rgba(203, 213, 225, .74)"/>
+                        <rect class="si-doc-line si-doc-line-4" x="40" y="81" width="22" height="5" rx="2.5" fill="rgba(147, 197, 253, .72)"/>
+                        <rect class="si-doc-scan-trail" x="32" y="14" width="52" height="16" rx="4" fill="rgba(232, 185, 74, .18)"/>
+                        <rect class="si-doc-scan" x="32" y="25" width="52" height="3.5" rx="1.75" fill="#f3d27a"/>
+                        <circle class="si-doc-burst" cx="88" cy="88" r="18" fill="none" stroke="#f3d27a" stroke-width="2.5"/>
                         <g class="si-doc-badge">
-                            <circle cx="86" cy="86" r="19" fill="url(#siBadgeGrad)" stroke="#0a1730" stroke-width="4"/>
-                            <path d="M77 86.5 L83.5 93 L95.5 79.5" fill="none" stroke="#ffffff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            <circle cx="88" cy="88" r="18" fill="url(#siBadgeGrad)" stroke="#06132b" stroke-width="4"/>
+                            <path d="M80 88.5 L85.5 94 L96.5 81.5" fill="none" stroke="#06132b" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
                         </g>
                     </svg>
                 </div>
-                <div class="si-prompt">
-                    <span class="si-prompt-icon"><svg class="si-prompt-doc" viewBox="0 0 100 100" aria-hidden="true"><use href="#siDocMini"/></svg></span>
-                    <span class="si-prompt-text"><span class="si-prompt-typed" id="stbIntroTyped"></span><span class="si-caret"></span></span>
-                    <span class="si-prompt-send" aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><path d="M12 19V6M6 12l6-6 6 6"/></svg>
-                    </span>
+                <div class="si-status-stack">
+                    <div class="si-prompt">
+                        <span class="si-prompt-icon"><svg class="si-prompt-doc" viewBox="0 0 100 100" aria-hidden="true"><use href="#siDocMini"/></svg></span>
+                        <span class="si-prompt-text"><span class="si-prompt-typed" id="stbIntroTyped"></span><span class="si-caret"></span></span>
+                        <span class="si-prompt-send" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
+                        </span>
+                    </div>
+                    <div class="si-flow-wrap">
+                        <div class="si-flow-track" aria-hidden="true"><span class="si-flow-fill"></span></div>
+                        <ol class="si-flow-steps">
+                            <li style="--fs:2.82s">Tapisan</li>
+                            <li style="--fs:3.16s">Semakan</li>
+                            <li style="--fs:3.50s">Drive</li>
+                            <li style="--fs:3.84s">Pelulus</li>
+                            <li style="--fs:4.18s">SPI</li>
+                        </ol>
+                    </div>
                 </div>
             </div>
 
-            <!-- Babak 3: jenama sistem -->
+            <!-- Babak 3: identiti rasmi KUSKOP / PKK HQ -->
             <div class="si-scene si-scene-brand">
                 <div class="si-brand-lockup">
                     <span class="si-brand-halo" aria-hidden="true"></span>
-                    <img src="jata.svg" alt="" class="si-jata" draggable="false">
+                    <img src="jata.svg" alt="" class="si-jata" width="124" height="100" draggable="false">
                 </div>
                 <h1 class="si-brand-title">
-                    <span class="si-reveal"><span class="si-reveal-main" style="--d:3.98s">SISTEM PENGURUSAN PERMOHONAN STB</span></span>
-                    <span class="si-reveal"><span class="si-reveal-sub" style="--d:4.10s">(PKK HQ)</span></span>
+                    <span class="si-reveal"><span class="si-reveal-main" style="--d:5.26s">Sistem Pengurusan Permohonan STB</span></span>
+                    <span class="si-reveal"><span class="si-reveal-sub" style="--d:5.42s">(PKK HQ)</span></span>
                 </h1>
                 <div class="si-brand-divider"></div>
-                <p class="si-brand-sub">Seksyen Penarafan Taraf Bumiputera &middot; Pusat Khidmat Kontraktor</p>
+                <p class="si-brand-sub">Seksyen Penarafan Taraf Bumiputera &middot; Pusat Khidmat Kontraktor &middot; KUSKOP</p>
+                <p class="si-brand-roles">Pengesyor &middot; Pelulus &middot; Ketua Seksyen &middot; Pengarah &middot; PKA / SPI &middot; Admin</p>
             </div>
         </div>
+
+        <div class="si-timeline" aria-hidden="true"><span class="si-timeline-fill"></span></div>
 
         <div class="si-controls">
             <button type="button" id="stbIntroSound" class="si-sound" aria-label="Hidupkan bunyi intro" aria-pressed="false" title="Hidupkan bunyi">
@@ -1654,6 +1687,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/plugins/monthSelect/index.js"></script>
     <script src="banks.js?v=20260714"></script>
-    <script src="app.js?v=20261218q"></script>
+    <script src="app.js?v=20261220g"></script>
 </body>
 </html>

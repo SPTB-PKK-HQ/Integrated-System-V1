@@ -6,9 +6,9 @@
    - Gerbang ada "Langkau intro" (terus ke sistem). Dalam intro ada butang
      Bunyi (senyap/sambung) + Langkau + kekunci Esc.
    - Hormati prefers-reduced-motion: gerbang & intro dilangkau sepenuhnya.
-   - Runut bunyi: audio/intro/intro-soundscape.mp3 (SFX HyperFrames media-use,
-     dicampur mengikut garis masa intro) dimainkan melalui Web Audio API supaya
-     penyegerakan offset tepat (mula, senyap, sambung, langkau).
+   - Runut bunyi: audio/intro/intro-soundscape-7s.mp3 (versi 7.6 saat, diregang
+     tempo tanpa ubah pic daripada runut asal) dimainkan melalui Web Audio API
+     supaya penyegerakan offset tepat (mula, senyap, sambung, langkau).
    - Dedahkan window.STBIntro.done (Promise) untuk app.js menunggu sebelum
      memaparkan poster aluan / modal ucapan.
    - Parameter URL untuk ujian: ?intro=1 (paksa gerbang+intro), ?intro=0 (langkau)
@@ -19,16 +19,16 @@
     var STORAGE_KEY = 'stb_intro_seen_v1';
     var GATE_ID = 'stb-intro-gate';
     var OVERLAY_ID = 'stb-intro';
-    var TYPING_TEXT = 'Isi maklumat permohonan STB\u2026';
-    var TYPE_START_MS = 2320;   // selepas bar prompt muncul (2.08s + 0.6s)
-    var EXIT_START_MS = 5220;   // tamat selepas jenama penuh kelihatan
-    var REMOVE_AFTER_MS = 680;  // 550ms pudar + buffer
+    var TYPING_TEXT = 'Semak borang STB, Bank & KWSP\u2026';
+    var TYPE_START_MS = 3040;   // selepas bar prompt muncul (2.72s + 0.54s)
+    var EXIT_START_MS = 6800;   // tamat selepas jenama penuh kelihatan
+    var REMOVE_AFTER_MS = 950;  // 560ms pudar + ekor audio (~7.6s)
     var GATE_REMOVE_MS = 320;   // 220ms pudar gerbang + buffer
-    var FAILSAFE_MS = 9000;     // jangan sekali-kali tersekat
+    var FAILSAFE_MS = 11000;    // jangan sekali-kali tersekat
 
-    var AUDIO_SRC = 'audio/intro/intro-soundscape.mp3?v=20261218c';
-    var SOUND_TOTAL_SEC = 5.95;     // tempoh fail runut bunyi
-    var SOUND_EARLY_SKIP_SEC = 4.8; // di bawah ini: pudar pantas bila dilangkau
+    var AUDIO_SRC = 'audio/intro/intro-soundscape-7s.mp3?v=20261220f';
+    var SOUND_TOTAL_SEC = 7.61;     // tempoh fail runut bunyi (5.95s / 0.78)
+    var SOUND_EARLY_SKIP_SEC = 6.2; // di bawah ini: pudar pantas bila dilangkau
 
     var docEl = document.documentElement;
 
@@ -82,10 +82,17 @@
             buffer: null,
             source: null,
             gain: null,
+            cueBus: null,
+            cueNodes: [],
             startedCtxTime: 0,
             startedOffset: 0
         }
     };
+
+    function revealLoginScreen() {
+        var el = document.getElementById('login-screen');
+        if (el) el.classList.add('is-revealed');
+    }
 
     function skipGate() {
         if (state.finished || state.phase !== 'gate') return;
@@ -124,6 +131,11 @@
         docEl.classList.add('stb-intro-skip');
         state.finished = true;
         state.phase = 'done';
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', revealLoginScreen);
+        } else {
+            revealLoginScreen();
+        }
         resolveDone();
         return;
     }
@@ -164,12 +176,156 @@
         btn.setAttribute('title', on ? 'Senyapkan bunyi' : 'Hidupkan bunyi');
     }
 
+    function clearCueNodes() {
+        var snd = state.sound;
+        if (!snd.cueNodes || !snd.cueNodes.length) return;
+        for (var i = 0; i < snd.cueNodes.length; i++) {
+            var n = snd.cueNodes[i];
+            try { if (n.stop) n.stop(0); } catch (e) {}
+            try { if (n.disconnect) n.disconnect(); } catch (e) {}
+        }
+        snd.cueNodes = [];
+    }
+
+    function ensureCueBus() {
+        var snd = state.sound;
+        if (!snd.ctx) return null;
+        if (snd.cueBus) return snd.cueBus;
+        try {
+            var bus = snd.ctx.createGain();
+            var lp = snd.ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.value = 6400;
+            bus.gain.value = 0.22;
+            bus.connect(lp);
+            lp.connect(snd.ctx.destination);
+            snd.cueBus = bus;
+            return bus;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function playTone(t, freqStart, freqEnd, dur, type, peak) {
+        var snd = state.sound;
+        var ctx = snd.ctx;
+        var bus = ensureCueBus();
+        if (!ctx || !bus) return;
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freqStart, t);
+        if (freqEnd && freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + dur);
+        }
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(peak, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(g);
+        g.connect(bus);
+        osc.start(t);
+        osc.stop(t + dur + 0.03);
+        snd.cueNodes.push(osc);
+    }
+
+    function playNoiseSweep(t, dur, fStart, fEnd, q, peak) {
+        var snd = state.sound;
+        var ctx = snd.ctx;
+        var bus = ensureCueBus();
+        if (!ctx || !bus) return;
+        var len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+        var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        var data = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = q || 1.2;
+        bp.frequency.setValueAtTime(fStart, t);
+        bp.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd), t + dur);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(peak, t + dur * 0.28);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(bus);
+        src.start(t);
+        src.stop(t + dur + 0.03);
+        snd.cueNodes.push(src);
+    }
+
+    // Lapisan SFX tepat segerak dengan setiap detik babak & transisi intro
+    function scheduleCueLayer(offsetSec) {
+        var snd = state.sound;
+        if (!snd.ctx || snd.ctx.state !== 'running' || state.finished || !state.soundWanted) return;
+        clearCueNodes();
+        var base = snd.ctx.currentTime - offsetSec;
+        function at(sec, fn) {
+            if (sec >= offsetSec - 0.02 && sec < SOUND_TOTAL_SEC) {
+                fn(Math.max(snd.ctx.currentTime, base + sec));
+            }
+        }
+
+        // Klik mula & denyut pembukaan
+        at(0.00, function (t) {
+            playTone(t, 520, 140, 0.09, 'triangle', 0.42);
+            playTone(t, 120, 62, 0.34, 'sine', 0.32);
+        });
+        // Babak 1: tajuk & tiga perkataan "Semak. Syor. Lulus." + lencana emas
+        at(0.30, function (t) { playNoiseSweep(t, 0.42, 420, 1800, 1.5, 0.14); });
+        at(0.94, function (t) { playTone(t, 330, 310, 0.08, 'triangle', 0.16); });
+        at(1.12, function (t) { playTone(t, 440, 415, 0.08, 'triangle', 0.18); });
+        at(1.30, function (t) { playTone(t, 554.37, 523, 0.10, 'triangle', 0.22); });
+        at(1.58, function (t) {
+            playTone(t, 1174.66, 1174.66, 0.48, 'sine', 0.28);
+            playTone(t, 1760, 1760, 0.42, 'sine', 0.16);
+        });
+        // Peralihan zum keluar Babak 1 → masuk Babak 2: Borang Semakan STB
+        at(2.06, function (t) { playNoiseSweep(t, 0.40, 1900, 520, 1.4, 0.16); });
+        // 5 peringkat aliran (pentatonik menaik segerak dengan lampu step)
+        var stepNotes = [523.25, 587.33, 659.25, 783.99, 880.00];
+        var stepTimes = [2.82, 3.16, 3.50, 3.84, 4.18];
+        for (var s = 0; s < stepNotes.length; s++) {
+            (function (st, f, idx) {
+                at(st, function (t) {
+                    playTone(t, f, f, 0.16, 'triangle', 0.18 + idx * 0.02);
+                });
+            })(stepTimes[s], stepNotes[s], s);
+        }
+        // Cop sah emas pada Borang Semakan
+        at(4.20, function (t) {
+            playTone(t, 150, 56, 0.24, 'sine', 0.44);
+            playTone(t, 1318.51, 1318.51, 0.56, 'sine', 0.24);
+            playTone(t, 1975.53, 1975.53, 0.44, 'sine', 0.12);
+        });
+        // Peralihan zum keluar Babak 2 → masuk Babak 3: Jata Negara & jenama rasmi
+        at(4.66, function (t) { playNoiseSweep(t, 0.36, 1600, 560, 1.2, 0.12); });
+        at(5.12, function (t) {
+            playNoiseSweep(t, 0.58, 300, 1400, 0.9, 0.15);
+            playTone(t, 110, 110, 1.15, 'sine', 0.22);
+            playTone(t, 164.81, 164.81, 1.15, 'sine', 0.14);
+        });
+        // Peralihan keluar ke skrin log masuk: sapuan lembut + kord penamat hangat
+        at(6.80, function (t) {
+            playNoiseSweep(t, 0.46, 1600, 420, 1.1, 0.14);
+            playTone(t, 440, 440, 0.68, 'sine', 0.16);
+            playTone(t, 554.37, 554.37, 0.68, 'sine', 0.13);
+            playTone(t, 659.25, 659.25, 0.72, 'sine', 0.12);
+            playTone(t, 880, 880, 0.75, 'sine', 0.10);
+        });
+    }
+
     function stopCurrentSource(fadeSec) {
         var snd = state.sound;
         var src = snd.source;
         var gain = snd.gain;
         snd.source = null;
         snd.gain = null;
+        clearCueNodes();
         if (!src) return;
         var ctx = snd.ctx;
         if (fadeSec && fadeSec > 0 && ctx && gain) {
@@ -204,7 +360,7 @@
         var src = ctx.createBufferSource();
         src.buffer = snd.buffer;
         var gain = ctx.createGain();
-        gain.gain.value = 1;
+        gain.gain.value = 0.92;
         src.connect(gain);
         gain.connect(ctx.destination);
         try {
@@ -219,6 +375,7 @@
         src.onended = function () {
             if (snd.source === src) { snd.source = null; snd.gain = null; }
         };
+        scheduleCueLayer(offset);
         setSoundState('on');
         return true;
     }
@@ -340,6 +497,7 @@
         } catch (e) {}
         snd.ctx = null;
         snd.buffer = null;
+        snd.cueBus = null;
     }
 
     // ---------- Aliran intro ----------
@@ -356,6 +514,7 @@
 
         docEl.classList.remove('stb-intro-waiting');
         docEl.classList.remove('stb-intro-playing');
+        revealLoginScreen();
 
         // Jika dilangkau awal ketika sedang main, pudarkan bunyi dengan lembut.
         // Jika tamat semula jadi, biarkan ekor runut bunyi habis bersama pudar visual.

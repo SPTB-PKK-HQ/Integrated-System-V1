@@ -17166,13 +17166,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         filtered = cachedData.filter(i => {
           if (!i.tarikh_syor || String(i.tarikh_syor).trim() === '') return false;
           const isSiasat = (i.syor_status || '').toUpperCase() === 'SIASAT';
-          // Pelulus/Ketua approver ikut tugasan CIDB semasa; fallback nama untuk legacy.
-          let assignedToMe;
-          if (userUsesCidbAssignment_(currentUser)) {
-            assignedToMe = recordMatchesUserCidb_(i, currentUser);
-          } else {
-            assignedToMe = !!(i.pelulus && String(i.pelulus).trim().toUpperCase() === user);
-          }
+          // Inbox Pelulus ikut nama pegawai dalam lajur pelulus (bukan tugasan CIDB).
+          // Tab Sejarah kekal ikut tugasan CIDB melalui isHistoryVisibleToUser_().
+          const me = String(currentUser.name || '').trim().toUpperCase();
+          const assignedToMe = !!(i.pelulus && String(i.pelulus).trim().toUpperCase() === me);
           if (!assignedToMe) return false;
           if (i.tarikh_lulus && String(i.tarikh_lulus).trim() !== '') return false;
           try {
@@ -26065,9 +26062,8 @@ function buildInboxItems() {
   if (isPelulusViewUser_(currentUser) || role === 'PELULUS') {
     cachedData.forEach(item => {
       if (!item.syarikat || !item.tarikh_syor) return;
-      if (userUsesCidbAssignment_(currentUser)) {
-        if (!recordMatchesUserCidb_(item, currentUser)) return;
-      } else if ((item.pelulus || '').toString().toUpperCase().trim() !== me) return;
+      // Selaras dengan Inbox Pelulus: notifikasi ikut nama pegawai (lajur pelulus), bukan tugasan CIDB.
+      if ((item.pelulus || '').toString().toUpperCase().trim() !== me) return;
       if (item.tarikh_lulus && item.tarikh_lulus.toString().trim() !== '') return;
       pushSpkkReminderIfDue(item, 'PELULUS');
       const stage = inboxStageOf(item);
