@@ -1,0 +1,10 @@
+{
+  "versionCode": 6,
+  "versionName": "1.0.5",
+  "apkUrl": "https://sptb-hq-v1.pkk-sptb.workers.dev/assets/apk/sptb-hq-1.0.5.apk",
+  "sha256": "42a4987f90299a52e4773dbd9eb768779b93ccb625ec5cdc3bb6ad47a3c37a6f",
+  "apkSizeBytes": 5479475,
+  "minSupportedVersionCode": 1,
+  "changelog": "Kemas kini v1.0.5.\n\n- Semakan kemas kini dan muat turun APK kini menggunakan pelayan Cloudflare Worker: https://sptb-hq-v1.pkk-sptb.workers.dev/assets/apk/\n- Halaman muat turun APK: https://sptb-hq-v1.pkk-sptb.workers.dev/download.html\n- Aplikasi tidak lagi bergantung pada GitHub Releases untuk semakan kemas kini.\n- Pautan GitHub Releases lama masih diterima untuk keserasian.",
+  "publishedAt": "2026-12-20T13:53:49Z"
+}

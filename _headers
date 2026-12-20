@@ -2,3 +2,12 @@
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cross-Origin-Embedder-Policy: unsafe-none
   X-Robots-Tag: noindex, nofollow
+
+/assets/apk/version.json
+  Cache-Control: no-store, max-age=0, must-revalidate
+
+/assets/apk/*.sha256
+  Cache-Control: no-store, max-age=0, must-revalidate
+
+/assets/apk/*.apk
+  Cache-Control: public, max-age=300

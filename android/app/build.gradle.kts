@@ -33,12 +33,12 @@ android {
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
-            "\"https://github.com/SPTB-PKK-HQ/Integrated-System-V1/releases/download/android-latest/version.json\""
+            "\"https://sptb-hq-v1.pkk-sptb.workers.dev/assets/apk/version.json\""
         )
         buildConfigField(
             "String",
             "RELEASE_PAGE_URL",
-            "\"https://github.com/SPTB-PKK-HQ/Integrated-System-V1/releases/tag/android-latest\""
+            "\"https://sptb-hq-v1.pkk-sptb.workers.dev/download.html\""
         )
         buildConfigField("boolean", "ENABLE_UPDATE_CHECK", "true")
     }

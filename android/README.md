@@ -3,17 +3,15 @@
 APK ini ialah **Trusted Web Activity (TWA)** yang membuka sistem web rasmi:
 
 ```
-https://sptb-pkk-hq.github.io/Integrated-System-V1/
+https://sptb-hq-v1.pkk-sptb.workers.dev/
 ```
 
-Kandungan web dikemas kini secara automatik melalui GitHub Pages. APK hanya perlu
-dikemas kini apabila bahagian **native** berubah (contohnya logik updater, ikon atau
-permission).
+Kandungan web dan APK dikemas kini melalui Cloudflare Worker (fail APK/manifest berada dalam `assets/apk/`). APK hanya perlu dikemas kini apabila bahagian **native** berubah (contohnya logik updater, ikon atau permission).
 
 ## Ciri utama
 
 - Splash screen native dengan logo SPTB.
-- Semakan `version.json` dari GitHub Releases setiap kali aplikasi dibuka.
+- Semakan `version.json` dari Cloudflare Worker (`/assets/apk/version.json`) setiap kali aplikasi dibuka. Aplikasi 1.0.4 ke bawah menggunakan manifest legasi GitHub sehingga mereka mengemas kini ke 1.0.5.
 - Dialog kemas kini + changelog + saiz muat turun.
 - Muat turun APK dalam aplikasi, semakan SHA-256, kemudian buka pemasang Android.
 - Panduan benarkan “Install unknown apps”.
@@ -45,14 +43,21 @@ android/
 
 ## URL penting
 
-- APK terkini:
-  `https://github.com/SPTB-PKK-HQ/Integrated-System-V1/releases/download/android-latest/sptb-hq-latest.apk`
-- Manifest kemas kini:
-  `https://github.com/SPTB-PKK-HQ/Integrated-System-V1/releases/download/android-latest/version.json`
-- Halaman muat turun:
-  `https://sptb-pkk-hq.github.io/Integrated-System-V1/download.html`
-- Asset links:
-  `https://sptb-pkk-hq.github.io/.well-known/assetlinks.json`
+- APK terkini: `https://sptb-hq-v1.pkk-sptb.workers.dev/assets/apk/sptb-hq-latest.apk`
+- Manifest kemas kini: `https://sptb-hq-v1.pkk-sptb.workers.dev/assets/apk/version.json`
+- Halaman muat turun: `https://sptb-hq-v1.pkk-sptb.workers.dev/download.html`
+- Asset links: `https://sptb-hq-v1.pkk-sptb.workers.dev/.well-known/assetlinks.json`
+
+Laluan `/assets/apk/*` mesti dikecualikan (Bypass) daripada Cloudflare Access supaya
+aplikasi Android boleh menyemak kemas kini tanpa sesi pelayar. Lihat `assets/apk/README.md`.
+
+## Peralihan ke GitHub private (v1.0.5)
+
+- Aplikasi 1.0.5 membaca manifest dan APK dari Cloudflare Worker.
+- Aplikasi 1.0.4 ke bawah masih membaca release GitHub `android-latest`; workflow
+  terus mengemas kini manifest legasi di sana untuk membolehkan kemas kini ke 1.0.5
+  sebelum repo dijadikan private.
+- Selepas repo private, sumber rasmi ialah `assets/apk/` pada Cloudflare Worker.
 
 ## Release APK baharu
 
@@ -91,7 +96,9 @@ Workflow akan:
 - sahkan tandatangan APK;
 - jana `version.json` + SHA-256;
 - terbitkan release versi;
-- kemas kini `android-latest` (URL stabil untuk updater).
+- kemas kini `android-latest` dengan manifest legasi (untuk aplikasi 1.0.4 ke bawah);
+- salin APK + `version.json` (URL Cloudflare) ke `assets/apk/` dan commit ke `main`
+  supaya Cloudflare Worker deploy APK/manifest baharu secara automatik.
 
 ## Signing
 
@@ -157,7 +164,7 @@ kemas kini. Untuk ujian updater, guna APK release.
 
 ## Nota keselamatan
 
-- Hanya APK dari repo GitHub rasmi diterima (`UpdateManifest` menyemak prefix URL).
+- Hanya APK dari sumber rasmi diterima (`UpdateManifest` menyemak prefix URL: Cloudflare Worker utama atau GitHub Releases rasmi untuk legasi).
 - SHA-256 disemak sebelum pemasang dibuka.
 - Android juga mengesahkan tandatangan APK semasa update; APK dengan tandatangan
   berbeza akan ditolak.

@@ -13,8 +13,12 @@ data class UpdateManifest(
     val publishedAt: String?
 ) {
     companion object {
-        private const val GITHUB_PREFIX =
+        // Sumber rasmi APK: Cloudflare Worker (utama) dan GitHub Releases (legasi 1.0.4 ke bawah).
+        private const val OFFICIAL_APK_PREFIX =
+            "https://sptb-hq-v1.pkk-sptb.workers.dev/assets/apk/"
+        private const val LEGACY_GITHUB_PREFIX =
             "https://github.com/SPTB-PKK-HQ/Integrated-System-V1/releases/download/"
+        private val ALLOWED_APK_PREFIXES = listOf(OFFICIAL_APK_PREFIX, LEGACY_GITHUB_PREFIX)
         private val SHA256_REGEX = Regex("^[a-fA-F0-9]{64}$")
 
         fun parse(json: String): UpdateManifest {
@@ -30,7 +34,7 @@ data class UpdateManifest(
 
             require(versionCode > 0) { "versionCode tidak sah" }
             require(versionName.isNotEmpty()) { "versionName kosong" }
-            require(apkUrl.startsWith(GITHUB_PREFIX)) { "apkUrl bukan dari repo rasmi" }
+            require(ALLOWED_APK_PREFIXES.any { apkUrl.startsWith(it) }) { "apkUrl bukan dari sumber rasmi" }
             require(SHA256_REGEX.matches(sha256)) { "sha256 tidak sah" }
             require(apkSizeBytes > 0) { "apkSizeBytes tidak sah" }
             require(minSupportedVersionCode >= 0) { "minSupportedVersionCode tidak sah" }

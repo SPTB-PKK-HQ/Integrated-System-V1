@@ -4,6 +4,6 @@
 
 Muat turun APK Android:
 
-https://sptb-pkk-hq.github.io/Integrated-System-V1/download.html
+https://sptb-hq-v1.pkk-sptb.workers.dev/download.html
 
 Panduan pembinaan, signing dan release: [android/README.md](android/README.md)

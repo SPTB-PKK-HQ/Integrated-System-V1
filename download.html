@@ -157,7 +157,8 @@
             </p>
 
             <a class="download-btn"
-               href="https://github.com/SPTB-PKK-HQ/Integrated-System-V1/releases/download/android-latest/sptb-hq-latest.apk"
+               href="assets/apk/sptb-hq-latest.apk"
+               download="sptb-hq-latest.apk"
                rel="noopener">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -167,7 +168,7 @@
                 </svg>
                 Muat Turun APK Android
             </a>
-            <p class="meta">Versi terkini · Android 7.0 ke atas</p>
+            <p class="meta" id="apkMeta">Versi terkini · Android 7.0 ke atas</p>
 
             <div class="steps">
                 <h2>Langkah pemasangan</h2>
@@ -186,8 +187,9 @@
             </div>
 
             <div class="links">
-                <a href="https://github.com/SPTB-PKK-HQ/Integrated-System-V1/releases/tag/android-latest"
-                   target="_blank" rel="noopener">Lihat semua fail release Android</a>
+                <a href="assets/apk/version.json" target="_blank" rel="noopener">Lihat maklumat versi (version.json)</a>
+                &nbsp;·&nbsp;
+                <a href="assets/apk/sptb-hq-latest.apk.sha256" target="_blank" rel="noopener">Checksum SHA-256</a>
                 <br><br>
                 <a href="index.html">Buka sistem web</a>
             </div>
@@ -195,5 +197,19 @@
             <p class="footer">Sistem Bersepadu SPTB (HQ) · KUSKOP</p>
         </section>
     </main>
+    <script>
+        (function () {
+            var meta = document.getElementById('apkMeta');
+            if (!meta || !window.fetch) return;
+            fetch('assets/apk/version.json?t=' + Date.now(), { cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (v) {
+                    if (!v || !v.versionName) return;
+                    var mb = v.apkSizeBytes > 0 ? (v.apkSizeBytes / 1048576).toFixed(1) + ' MB · ' : '';
+                    meta.textContent = 'Versi ' + v.versionName + ' · ' + mb + 'Android 7.0 ke atas';
+                })
+                .catch(function () {});
+        })();
+    </script>
 </body>
 </html>
