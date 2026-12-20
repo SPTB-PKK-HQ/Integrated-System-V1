@@ -42,4 +42,9 @@ Jika laluan ini tidak dikecualikan, semakan kemas kini Android akan menerima hal
    - Cloudflare Workers Builds akan deploy semula `_site` secara automatik.
 4. Sahkan `version.json` di URL rasmi menunjukkan versi baharu.
 
-Selepas repo GitHub dijadikan private, pastikan integrasi GitHub → Cloudflare Workers Builds masih mempunyai akses kepada repo tersebut. Jika tidak, deploy manual `_site` menggunakan Wrangler atau buka semula akses integrasi.
+Selepas repo GitHub dijadikan private, pastikan integrasi GitHub → Cloudflare Workers Builds masih mempunyai akses kepada repo tersebut. Untuk deploy terus dari GitHub Actions (tidak bergantung pada integrasi tersebut), tambah secrets repositori:
+
+- `CLOUDFLARE_API_TOKEN` — token dengan kebenaran **Workers Scripts: Edit** / **Cloudflare Pages: Edit** (ikut skop akaun).
+- `CLOUDFLARE_ACCOUNT_ID` — ID akaun Cloudflare.
+
+Jika dua secrets ini wujud, langkah **Deploy terus ke Cloudflare (pilihan)** dalam workflow `android-release.yml` akan membina `_site` dan menjalankan `wrangler deploy` secara automatik.
