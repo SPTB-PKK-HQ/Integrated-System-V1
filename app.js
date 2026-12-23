@@ -364,6 +364,9 @@ document.addEventListener('DOMContentLoaded', () => {
                       else setBtnContent(btn, action.icon, action.label || 'Teruskan');
                       btn.onclick = () => {
                           playSoundEffect('ui_click.mp3');
+                          if (typeof action.onClick === 'function') {
+                              try { action.onClick(); } catch (e) { console.warn('Modal action error:', e); }
+                          }
                           close(action.value !== undefined ? action.value : true);
                       };
                       actionsEl.appendChild(btn);
@@ -24511,7 +24514,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         if (ok) resolve(val); else reject(val);
       };
       oauthTimer = setTimeout(function() {
-        finish(false, new Error('Kebenaran Gmail tamat masa. Sila cuba lagi.'));
+        finish(false, new Error('Tetingkap kebenaran Google tidak dijawab dalam 120 saat. Semak tab/tetingkap Google yang dibuka (mungkin di belakang tab lain), pilih akaun anda dan tekan Benarkan (Allow), kemudian cuba lagi.'));
       }, 120000);
       const client = google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
@@ -24528,7 +24531,15 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         },
         error_callback: function(err) {
           const code = (err && (err.type || err.message)) || 'unknown';
-          finish(false, new Error('Kebenaran Gmail gagal atau ditutup (' + code + ').'));
+          let msg;
+          if (code === 'popup_failed_to_open') {
+            msg = 'Popup kebenaran Google disekat oleh pelayar. Benarkan popup untuk laman ini (ikon popup di bar alamat), kemudian cuba lagi.';
+          } else if (code === 'popup_closed') {
+            msg = 'Tetingkap kebenaran Google ditutup sebelum selesai. Sila cuba lagi dan tekan Benarkan (Allow).';
+          } else {
+            msg = 'Kebenaran Gmail gagal (' + code + '). Sila cuba lagi.';
+          }
+          finish(false, new Error(msg));
         }
       });
       try {
@@ -24680,6 +24691,29 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
   }
 
+  // Status dalam modal semasa proses Gmail API (elak pengguna keliru / popup tertutup)
+  function setEmailGenGmailStatus(messageHtml, tone) {
+    const el = document.getElementById('emailGenGmailStatus');
+    if (!el) return;
+    if (!messageHtml) {
+      el.style.display = 'none';
+      el.innerHTML = '';
+      return;
+    }
+    const styles = {
+      info: { background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' },
+      busy: { background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' },
+      success: { background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' },
+      error: { background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }
+    };
+    const s = styles[tone] || styles.info;
+    el.style.background = s.background;
+    el.style.border = s.border;
+    el.style.color = s.color;
+    el.style.display = 'block';
+    el.innerHTML = messageHtml;
+  }
+
   // Buka Gmail (PC): cipta DRAF Gmail melalui API dengan format HTML (termasuk
   // tandatangan) + lampiran PDF, kemudian buka terus compose draf tersebut di
   // Gmail untuk disemak dan dihantar oleh pengguna (tidak dihantar automatik).
@@ -24705,29 +24739,33 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const needsAtt = emailGenBankNeedsAttachment();
     const originalBtnHtml = gmailBtn ? gmailBtn.innerHTML : '<i class="fa-brands fa-google fa-ico"></i>Buka Gmail';
 
-    let draftWin = null;
     try {
-      // Minta token OAuth serta-merta semasa gesture klik (popup pertama perlu Allow)
-      const tokenPromise = emailGenGetGmailAccessToken();
-      // Buka tab awal supaya Gmail tidak disekat popup blocker selepas proses async
-      try { draftWin = window.open('', '_blank'); } catch (e) { draftWin = null; }
-      if (draftWin) {
-        try {
-          draftWin.document.write('<!DOCTYPE html><html><head><title>Menyediakan Draf Gmail...</title></head><body style="font-family:Arial,sans-serif;padding:40px;color:#334155;"><h2 style="margin:0 0 8px;">Menyediakan draf Gmail...</h2><p style="margin:0;">Sila selesaikan kebenaran Google jika dipaparkan. Draf emel anda akan dibuka untuk disemak sebentar lagi.</p></body></html>');
-          draftWin.document.close();
-        } catch (e) {}
-      }
+      // Jangan buka tab loader sebelum ini: tab kedua akan merampas fokus dan
+      // popup kebenaran Google tertinggal di belakang sehingga tamat masa.
       if (gmailBtn) {
         gmailBtn.disabled = true;
-        gmailBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin fa-ico"></i>Menyediakan Draf...';
+        gmailBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin fa-ico"></i>Menunggu Kebenaran...';
       }
+      setEmailGenGmailStatus(
+        '<i class="fa-solid fa-circle-info fa-ico"></i> <strong>Tetingkap kebenaran Google</strong> sedang dibuka. Pilih akaun anda dan tekan <strong>Benarkan (Allow)</strong> di tetingkap tersebut. Jangan tutup tetingkap itu.',
+        'busy'
+      );
 
       const tokenAndAtt = await Promise.all([
-        tokenPromise,
+        emailGenGetGmailAccessToken(),
         needsAtt ? emailGenFetchBankTemplateBase64() : Promise.resolve('')
       ]);
       const accessToken = tokenAndAtt[0];
       const attachmentBase64 = tokenAndAtt[1];
+
+      if (gmailBtn) {
+        gmailBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin fa-ico"></i>Mencipta Draf...';
+      }
+      setEmailGenGmailStatus(
+        '<i class="fa-solid fa-circle-notch fa-spin fa-ico"></i> Kebenaran diterima. Draf Gmail sedang dicipta...',
+        'busy'
+      );
+
       let fromEmail = (currentUser && currentUser.email) ? currentUser.email : '';
       try {
         const profile = await emailGenGetGmailProfile(accessToken);
@@ -24745,14 +24783,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const createdDraft = await emailGenCreateGmailDraft(emailGenToBase64Url(raw), accessToken);
       const draftUrl = buildGmailDraftUrl(createdDraft);
 
-      if (draftWin && !draftWin.closed) {
-        try { draftWin.location.href = draftUrl; } catch (e) { try { draftWin = window.open(draftUrl, '_blank'); } catch (e2) { draftWin = null; } }
-      } else {
-        try { draftWin = window.open(draftUrl, '_blank'); } catch (e) { draftWin = null; }
-      }
-      if (!draftWin) {
-        await CustomAppModal.alert('Draf Gmail sedia dengan format &amp; lampiran, tetapi tab Gmail disekat oleh pelayar.<br><br>Buka Gmail → <strong>Draf</strong> untuk melihat dan menghantar draf tersebut.', 'Buka Gmail', 'success');
-      } else {
+      setEmailGenGmailStatus('', '');
+      let draftWin = null;
+      try { draftWin = window.open(draftUrl, '_blank'); } catch (e) { draftWin = null; }
+      if (draftWin) {
         await CustomAppModal.alert(
           'Draf Gmail telah dicipta dengan <strong>format penuh (termasuk tandatangan) &amp; ' +
           (needsAtt ? 'lampiran [PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME : 'kandungan') +
@@ -24760,16 +24794,39 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           'Buka Gmail',
           'success'
         );
+      } else {
+        await CustomAppModal.show({
+          title: 'Draf Gmail Sedia',
+          type: 'success',
+          message: 'Draf Gmail telah dicipta dengan <strong>format penuh (termasuk tandatangan) &amp; ' +
+            (needsAtt ? 'lampiran [PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME : 'kandungan') +
+            '</strong> — emel <strong>belum dihantar</strong>.<br><br>Tab Gmail tidak dapat dibuka secara automatik (popup disekat oleh pelayar). Klik <strong>Buka Draf Gmail</strong> di bawah, atau buka Gmail → <strong>Draf (Drafts)</strong>.',
+          actions: [
+            {
+              label: 'Buka Draf Gmail',
+              icon: 'fa-envelope-open-text',
+              className: 'custom-modal-btn custom-modal-btn-confirm',
+              onClick: function() { try { window.open(draftUrl, '_blank'); } catch (e) {} }
+            },
+            {
+              label: 'Tutup',
+              icon: 'fa-xmark',
+              className: 'custom-modal-btn custom-modal-btn-cancel',
+              value: false
+            }
+          ]
+        });
       }
     } catch (err) {
       console.warn('Gmail API draft gagal:', err);
-      if (draftWin && !draftWin.closed) { try { draftWin.close(); } catch (e) {} }
+      setEmailGenGmailStatus('', '');
       await CustomAppModal.alert(
-        'Gagal menyediakan draf Gmail: <strong>' + escapeHtml((err && err.message) ? err.message : 'Ralat tidak diketahui') + '</strong><br><br>Pastikan popup dibenarkan, skop <code>gmail.compose</code> diluluskan dan Gmail API telah diaktifkan. Anda masih boleh guna butang <strong>Salin Emel</strong>.',
+        'Gagal menyediakan draf Gmail: <strong>' + escapeHtml((err && err.message) ? err.message : 'Ralat tidak diketahui') + '</strong><br><br>Semak: (1) tetingkap kebenaran Google tidak ditutup dan popup dibenarkan; (2) skop <code>gmail.compose</code> diluluskan untuk akaun anda (Test user / Internal pada OAuth consent screen); (3) Gmail API diaktifkan dalam projek Google Cloud yang sama. Anda masih boleh guna butang <strong>Salin Emel</strong>.',
         'Ralat Gmail',
         'error'
       );
     } finally {
+      setEmailGenGmailStatus('', '');
       if (gmailBtn) {
         gmailBtn.innerHTML = originalBtnHtml;
         updateEmailGenCopyState();
