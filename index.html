@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, shrink-to-fit=no">
     <meta name="robots" content="noindex, nofollow">
-    <title>Sistem Pengurusan Permohonan STB (PKK HQ)</title>
+    <title>Sistem Pengurusan Permohonan STB (PKK HQ) V7.15.0</title>
 
     <link rel="icon" type="image/png" href="icon.png">
     <link rel="shortcut icon" type="image/png" href="icon.png">
@@ -31,8 +31,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/plugins/monthSelect/style.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="style.css?v=20261220v2">
-    <link rel="stylesheet" href="theme-navy.css?v=20261220v2">
+    <link rel="stylesheet" href="style.css?v=20261224v1">
+    <link rel="stylesheet" href="theme-navy.css?v=20261224v1">
     <link rel="stylesheet" href="intro.css?v=20261220f">
     <script src="intro.js?v=20261220f"></script>
     <noscript><style>#stb-intro,#stb-intro-gate{display:none!important;}</style></noscript>
@@ -280,7 +280,7 @@
                     <h1 class="topbar-title">SISTEM PENGURUSAN PERMOHONAN STB (PKK HQ)</h1>
                     <p class="topbar-subtitle">Seksyen Penarafan Taraf Bumiputera &middot; Pusat Khidmat Kontraktor</p>
                 </div>
-                <div class="hero-badge">V7.13.1</div>
+                <div class="hero-badge">V7.15.0</div>
             </div>
 
             <!-- Grid dua kolum: carousel kiri + login kanan -->
@@ -327,7 +327,7 @@
                 <!-- Kanan: Panel log masuk -->
                 <section class="login-panel" aria-label="Log masuk sistem">
                     <img src="jata.svg" alt="Jata Negara" class="login-panel-logo">
-                    <div class="hero-badge">V7.13.1</div>
+                    <div class="hero-badge">V7.15.0</div>
                     <h2 class="login-panel-title">SISTEM PENGURUSAN<br>PERMOHONAN STB (PKK HQ)</h2>
                     <p class="login-panel-subtitle">Seksyen Penarafan Taraf Bumiputera<br>Pusat Khidmat Kontraktor</p>
                     <div class="hero-divider"></div>
@@ -516,6 +516,23 @@
                 <input type="hidden" id="input_justifikasi"><input type="hidden" id="input_pautan">
                 <input type="text" id="input_ubah_maklumat" class="conditional-input" placeholder="Nyatakan Perubahan Maklumat...">
                 <input type="text" id="input_ubah_gred" class="conditional-input" placeholder="Nyatakan Perubahan Gred...">
+                <div id="semak2027CondWrap" class="semak2027-cond-box" style="display:none;">
+                    <div class="semak2027-cond-title"><i class="fa-solid fa-list-check fa-ico"></i>Keperluan Semakan</div>
+                    <div id="semak2027UbahMaklumatWrap" style="display:none;">
+                        <label class="semak2027-cond-label">Jenis Perubahan Maklumat (boleh pilih lebih satu)</label>
+                        <div class="semak2027-subtypes">
+                            <label class="semak2027-chip"><input type="checkbox" id="semak2027SubPengarah" class="semak2027-sub-cb" data-subtype="pengarah"> Pengarah</label>
+                            <label class="semak2027-chip"><input type="checkbox" id="semak2027SubPemilik" class="semak2027-sub-cb" data-subtype="pemilik"> Pemilik Ekuiti / Saham</label>
+                            <label class="semak2027-chip"><input type="checkbox" id="semak2027SubAlamat" class="semak2027-sub-cb" data-subtype="alamat"> Alamat Perniagaan</label>
+                            <label class="semak2027-chip"><input type="checkbox" id="semak2027SubPenama" class="semak2027-sub-cb" data-subtype="penama"> Penama SPKK</label>
+                        </div>
+                    </div>
+                    <label id="semak2027AlamatWrap" class="semak2027-check" style="display:none;"><input type="checkbox" id="semak2027AlamatBerubah"> Ada perubahan alamat operasi</label>
+                    <label id="semak2027TiadaPekerjaWrap" class="semak2027-check" style="display:none;"><input type="checkbox" id="semak2027TiadaPekerja"> Syarikat tiada pekerja — kecualikan KWSP &amp; Carta</label>
+                    <label id="semak2027BankBerkaitanWrap" class="semak2027-check" style="display:none;"><input type="checkbox" id="semak2027BankBerkaitan"> Surat Pengesahan Bank (jika berkaitan)</label>
+                    <label id="semak2027CartaBerkaitanWrap" class="semak2027-check" style="display:none;"><input type="checkbox" id="semak2027CartaBerkaitan"> Carta organisasi (jika berkaitan)</label>
+                    <label id="semak2027UbahGredWrap" class="semak2027-check" style="display:none;"><input type="checkbox" id="semak2027UbahGredPengecualian"> Hanya pengkhususan berubah, tiada perubahan gred</label>
+                </div>
                 <div class="grid-equal" style="margin-bottom:10px;">
                     <div><label>No. Telefon (Pejabat / Individu)</label><input type="text" id="borang_no_telefon" placeholder="Contoh: 03-1234567, 012-3456789"></div>
                     <div id="div_borang_emel_syarikat"><label>Emel Syarikat</label><input type="text" id="borang_emel_syarikat" placeholder="cth: syarikat@abc.com, wakil@abc.com"></div>
@@ -523,12 +540,22 @@
                 <div class="grid-2"><div><label>Nama Syarikat</label><input type="text" id="borang_syarikat"></div><div><label>No. CIDB</label><input type="text" id="borang_cidb"></div></div>
                 <div style="margin-top:10px; margin-bottom:10px;"><label>Gred Permohonan</label><select id="borang_gred"><option value="">- Pilih Gred -</option><option value="G1">G1</option><option value="G2">G2</option><option value="G3">G3</option><option value="G4">G4</option><option value="G5">G5</option><option value="G6">G6</option><option value="G7">G7</option></select></div>
                 <div class="grid-equal"><div><label>Tempoh SPKK</label><input type="text" id="spkkDuration"></div><div><label>Tempoh STB</label><input type="text" id="stbDuration"></div></div>
-                <div class="grid-equal">
+                <div id="semak2027KendiriWrap" class="semak2027-kendiri-box" style="display:none;">
+                    <div class="semak2027-kendiri-title"><i class="fa-solid fa-file-signature fa-ico"></i>Borang Pengesahan Kendiri</div>
+                    <div class="grid-2">
+                        <div><label>Tarikh Borang <span style="font-weight:400; color:#64748b;">(pilihan)</span></label><input type="date" id="doc_kendiri_tarikh"></div>
+                        <div><label>Cop Syarikat</label><input type="hidden" id="doc_kendiri_cop" value=""><div class="btn-group" data-target="doc_kendiri_cop"><button type="button" class="btn-option btn-opt-green" data-value="ADA">ADA</button><button type="button" class="btn-option btn-opt-red" data-value="TIADA">TIADA</button></div></div>
+                    </div>
+                    <div style="margin-top:10px;"><label>Status Semakan Borang Pengesahan Kendiri</label><div class="status-input-container"><input type="text" id="doc_kendiri_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
+                </div>
+                <div id="semak2027SsmWrap" class="grid-equal" style="margin-top:10px;">
                     <div><label>Tarikh e-Info SSM</label><input type="date" id="ssm_date_input"></div>
                     <div><label>Status Semakan SSM</label><div class="status-input-container"><input type="text" id="ssm_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
                 </div>
-                <div style="margin-top:12px; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,0,0,0.06); padding-bottom:6px;"><label style="font-weight:700; font-size:0.95rem;"><i class="fa-solid fa-building-columns fa-ico"></i>Surat Pengesahan Bank</label><button type="button" id="addBankBtn" class="btn btn-add" style="padding:6px 14px; font-size:0.8rem;">+ Tambah Bank</button></div>
-                <div id="bankList"></div>
+                <div id="semak2027BankWrap">
+                    <div style="margin-top:12px; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,0,0,0.06); padding-bottom:6px;"><label style="font-weight:700; font-size:0.95rem;"><i class="fa-solid fa-building-columns fa-ico"></i>Surat Pengesahan Bank</label><button type="button" id="addBankBtn" class="btn btn-add" style="padding:6px 14px; font-size:0.8rem;">+ Tambah Bank</button></div>
+                    <div id="bankList"></div>
+                </div>
             </div>
 
              <div class="card">
@@ -542,18 +569,20 @@
                 <button id="addPersonBtn" class="btn btn-add">+ Tambah Personel</button>
             </div>
 
-            <div class="card">
+            <div class="card" id="semak2027DocsCard">
                 <h2><i class="fa-solid fa-folder"></i>Dokumen & KWSP</h2>
                 <div class="grid-4">
-                    <div><label>Carta</label><div class="status-input-container"><input type="text" id="doc_carta_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
-                    <div><label>Peta</label><div class="status-input-container"><input type="text" id="doc_peta_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
-                    <div><label>Gambar</label><div class="status-input-container"><input type="text" id="doc_gambar_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
-                    <div><label>Sewa</label><div class="status-input-container"><input type="text" id="doc_sewa_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
+                    <div id="semak2027CartaWrap"><label>Carta</label><div class="status-input-container"><input type="text" id="doc_carta_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
+                    <div id="semak2027PetaWrap"><label>Peta</label><div class="status-input-container"><input type="text" id="doc_peta_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
+                    <div id="semak2027GambarWrap"><label>Gambar</label><div class="status-input-container"><input type="text" id="doc_gambar_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
+                    <div id="semak2027PremisWrap"><label>Dokumen Premis</label><div class="status-input-container"><input type="text" id="doc_sewa_status" class="status-input" maxlength="20" placeholder="-"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div>
                 </div>
-                <label style="margin-top:10px;">KWSP (3 Bulan)</label>
-                <div class="kwsp-row" style="margin-bottom:5px;"><div style="display:flex; gap:5px; flex-wrap: wrap;"><input type="month" id="kwsp_date_1" style="flex: 2;"><div class="status-input-container" style="flex: 1;"><input type="text" id="kwsp_s1" class="status-input" maxlength="20" placeholder="Status"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div></div>
-                <div class="kwsp-row" style="margin-bottom:5px;"><div style="display:flex; gap:5px; flex-wrap: wrap;"><input type="month" id="kwsp_date_2" style="flex: 2;"><div class="status-input-container" style="flex: 1;"><input type="text" id="kwsp_s2" class="status-input" maxlength="20" placeholder="Status"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div></div>
-                <div class="kwsp-row"><div style="display:flex; gap:5px; flex-wrap: wrap;"><input type="month" id="kwsp_date_3" style="flex: 2;"><div class="status-input-container" style="flex: 1;"><input type="text" id="kwsp_s3" class="status-input" maxlength="20" placeholder="Status"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div></div>
+                <div id="semak2027KwspWrap">
+                    <label style="margin-top:10px;">KWSP (3 Bulan)</label>
+                    <div class="kwsp-row" style="margin-bottom:5px;"><div style="display:flex; gap:5px; flex-wrap: wrap;"><input type="month" id="kwsp_date_1" style="flex: 2;"><div class="status-input-container" style="flex: 1;"><input type="text" id="kwsp_s1" class="status-input" maxlength="20" placeholder="Status"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div></div>
+                    <div class="kwsp-row" style="margin-bottom:5px;"><div style="display:flex; gap:5px; flex-wrap: wrap;"><input type="month" id="kwsp_date_2" style="flex: 2;"><div class="status-input-container" style="flex: 1;"><input type="text" id="kwsp_s2" class="status-input" maxlength="20" placeholder="Status"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div></div>
+                    <div class="kwsp-row"><div style="display:flex; gap:5px; flex-wrap: wrap;"><input type="month" id="kwsp_date_3" style="flex: 2;"><div class="status-input-container" style="flex: 1;"><input type="text" id="kwsp_s3" class="status-input" maxlength="20" placeholder="Status"><div class="tick-buttons"><button type="button" class="tick-btn tick-right" title="Set OK"><i class="fa-solid fa-check"></i></button><button type="button" class="tick-btn tick-wrong" title="Set X"><i class="fa-solid fa-xmark"></i></button></div></div></div></div>
+                </div>
             </div>
             <div class="card">
                 <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(0,0,0,0.05); margin-bottom: 15px; padding-bottom: 8px;">
@@ -587,12 +616,6 @@
         <div id="tab-database" class="tab-content no-print">
             <div class="card">
                 <h2><i class="fa-solid fa-folder-open"></i>Input Database</h2>
-                <div class="drive-section" id="driveSection">
-                    <h3 style="margin-top: 0; display: flex; align-items: center;"><i class="fa-solid fa-folder fa-ico"></i>Google Drive (User Folder System)<span id="driveStatus" class="drive-status drive-creating" style="display: none;">Mencipta...</span></h3>
-                    <div style="margin-bottom: 10px;"><label><input type="checkbox" id="cbCreateDriveFolder" checked>Cipta folder dalam User Folder untuk syarikat ini</label></div>
-                    <div id="driveFolderInfo" style="display: block;"><div id="driveResult" style="margin-top: 10px;"></div></div>
-                    <div class="btn-drive-container"><button class="btn btn-orange" id="btnCreateDriveFolder" style="margin-top: 10px;"><i class="fa-solid fa-folder fa-ico"></i>Cipta Folder Drive</button></div>
-                </div>
                 <div class="grid-2"><div><label>Nama Syarikat</label><input type="text" id="db_syarikat"></div><div><label>No. CIDB</label><input type="text" id="db_cidb"></div></div>
                 <div style="display:flex; gap:10px; align-items:end; flex-wrap:wrap;">
                     <div style="flex:1; min-width:100px;"><label>Gred</label><select id="db_gred" style="width:100%;"><option value="">Pilih</option><option value="G1">G1</option><option value="G2">G2</option><option value="G3">G3</option><option value="G4">G4</option><option value="G5">G5</option><option value="G6">G6</option><option value="G7">G7</option></select></div>
@@ -1121,13 +1144,27 @@
             <div class="jenis-permohonan-bar"><div class="jenis-permohonan-row-1"><span style="margin-right:10px;">PERMOHONAN:</span><span class="print-type-option" id="print_type_wrap_baru"><input type="checkbox" id="print_type_baru" class="checkbox-large">BARU</span><span class="print-type-option" id="print_type_wrap_pembaharuan"><input type="checkbox" id="print_type_pembaharuan" class="checkbox-large">PEMBAHARUAN</span><span class="print-type-option" id="print_type_wrap_ubah_maklumat"><input type="checkbox" id="print_type_ubah_maklumat" class="checkbox-large">UBAH MAKLUMAT</span><span class="print-type-option" id="print_type_wrap_ubah_gred"><input type="checkbox" id="print_type_ubah_gred" class="checkbox-large">UBAH GRED</span><span id="print_type_wrap_none" style="display:none;">-</span></div><div class="jenis-permohonan-row-2"><span>NYATAKAN PERUBAHAN:</span><span id="print_text_ubah_maklumat" class="print-fill-text"></span><span id="print_text_ubah_gred" class="print-fill-text"></span></div><div class="jenis-permohonan-row-3" style="flex-direction: column; gap: 2px;"><div class="info-field"><span class="info-label">SEMAKAN TATATERTIB:</span><span id="print_tatatertib" class="print-fill-text"></span></div><div class="info-field" id="print_justifikasi_container"><span class="info-label">JUSTIFIKASI LAWATAN:</span><span id="print_justifikasi" class="print-fill-text"></span></div><div class="info-field" style="gap:8px; flex-wrap:wrap;"><span class="info-label">NO. TELEFON:</span><span id="print_no_telefon" class="print-fill-text" style="flex:1 1 120px;"></span><span class="info-label" style="margin-left:6px;">EMEL SYARIKAT:</span><span id="print_emel_syarikat" class="print-fill-text" style="flex:1 1 180px; word-break:break-all;"></span></div></div></div>
             <div class="border-box themed-box" style="margin-bottom:5px; padding: 4px;"><span style="font-size:12pt; color:white; display:block;">Nama Syarikat & No CIDB:</span><span id="print_companyDetails" class="font-large-nobold" style="color:white;"></span></div>
             <div class="grade-bar"><span style="margin-right: 10px;">GRED SYARIKAT:</span><span id="print_grade_display" style="font-weight:900; font-size:16pt;"></span></div>
-            <table class="print-table layout-table" style="margin-bottom: 5px; border: none;"><tr><td width="33%"><div class="border-box"><span style="font-size:12pt; color:#666; font-weight:600;">Tempoh SPKK:</span><br><span id="print_spkkDuration"></span></div></td><td width="33%"><div class="border-box"><span style="font-size:12pt; color:#666; font-weight:600;">Tempoh STB:</span><br><span id="print_stbDuration"></span></div></td><td width="33%"><div class="border-box"><span style="font-size:12pt; font-weight:600;">Tarikh e-Info SSM:</span><br><div style="display:flex; justify-content:space-between; align-items:center;"><span id="print_ssm_date" style="font-weight:bold; font-size:12pt;"></span><span id="print_ssm_status_display" style="font-weight:900; font-size:12pt; border:1px solid #000; padding:2px 5px;"></span></div></div></td></tr></table>
+            <table class="print-table layout-table" style="margin-bottom: 5px; border: none;"><tr><td id="print_cell_spkk" width="33%"><div class="border-box"><span style="font-size:12pt; color:#666; font-weight:600;">Tempoh SPKK:</span><br><span id="print_spkkDuration"></span></div></td><td id="print_cell_stb" width="33%"><div class="border-box"><span style="font-size:12pt; color:#666; font-weight:600;">Tempoh STB:</span><br><span id="print_stbDuration"></span></div></td><td id="print_cell_ssm" width="33%"><div class="border-box"><span style="font-size:12pt; font-weight:600;">Tarikh e-Info SSM:</span><br><div style="display:flex; justify-content:space-between; align-items:center;"><span id="print_ssm_date" style="font-weight:bold; font-size:12pt;"></span><span id="print_ssm_status_display" style="font-weight:900; font-size:12pt; border:1px solid #000; padding:2px 5px;"></span></div></div></td></tr></table>
             <h2 style="margin-bottom: 3px;">SENARAI PERSONEL</h2>
             <table class="print-table" id="print_personnel_table" style="margin-bottom: 0;"><thead class="themed-box"><tr><th rowspan="2" style="text-align:left; color:white;">NAMA</th><th colspan="4" style="text-align:center; color:white;">JAWATAN</th><th colspan="3" style="text-align:center; color:white;">SEMAKAN DOKUMEN</th></tr><tr><th class="col-tick" style="color:white;">ALP</th><th class="col-tick" style="color:white;">PE</th><th class="col-tick" style="color:white;">TT</th><th class="col-tick" style="color:white;">PDS</th><th class="col-tick" style="color:white;">IC</th><th class="col-tick" style="color:white;">SB</th><th class="col-tick" style="color:white;">EPF</th></tr></thead><tbody id="print_personnel_page1"></tbody></table>
-            <h2 style="margin-top: 5px; margin-bottom: 3px;">SURAT PENGESAHAN BANK</h2>
-            <table class="print-table" style="font-size:10pt; margin-bottom: 5px; border-collapse: collapse;"><thead class="themed-box"><tr><th rowspan="2" style="color:white; border-right:1px solid #fff; width:4%;">BIL</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:26%;">BANK</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:14%;">NO. AKAUN</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:12%;">TARIKH SURAT</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:20%;">SIGN CEK (SYARAT / STATUS)</th><th colspan="2" style="color:white; text-align:center; width:22%;">ONLINE BANKING</th></tr><tr><th class="col-tick" style="color:white; border-right:1px solid #fff; width:11%;">MAKER</th><th class="col-tick" style="color:white; width:11%;">CHECKER</th></tr></thead><tbody id="print_bank_rows"></tbody></table>
+            <h2 id="print_bank_heading" style="margin-top: 5px; margin-bottom: 3px;">SURAT PENGESAHAN BANK</h2>
+            <table id="print_bank_table" class="print-table" style="font-size:10pt; margin-bottom: 5px; border-collapse: collapse;"><thead class="themed-box"><tr><th rowspan="2" style="color:white; border-right:1px solid #fff; width:4%;">BIL</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:26%;">BANK</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:14%;">NO. AKAUN</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:12%;">TARIKH SURAT</th><th rowspan="2" style="color:white; border-right:1px solid #fff; width:20%;">SIGN CEK (SYARAT / STATUS)</th><th colspan="2" style="color:white; text-align:center; width:22%;">ONLINE BANKING</th></tr><tr><th class="col-tick" style="color:white; border-right:1px solid #fff; width:11%;">MAKER</th><th class="col-tick" style="color:white; width:11%;">CHECKER</th></tr></thead><tbody id="print_bank_rows"></tbody></table>
+            <div id="print_docs_section">
             <h2 style="margin-bottom: 3px;">DOKUMEN UMUM & KWSP</h2>
-            <table class="print-table" style="font-size:13pt; margin-bottom: 5px;"><tr><td style="border:none; padding-bottom: 5px; font-weight:700;">CARTA ORGANISASI: <span id="print_doc_carta" class="print-result"></span></td><td style="border:none; padding-bottom: 5px; font-weight:700;">PETA LAKARAN: <span id="print_doc_peta" class="print-result"></span></td><td style="border:none; padding-bottom: 5px; font-weight:700;">GAMBAR PREMIS: <span id="print_doc_gambar" class="print-result"></span></td><td style="border:none; padding-bottom: 5px; font-weight:700;">PERJANJIAN SEWA: <span id="print_doc_sewa" class="print-result"></span></td></tr><tr style="height: 30px;"><td colspan="4" style="border:none;"></td></tr><tr><td colspan="4" style="padding-top:5px; border-top: 1px dotted #ccc;"><strong style="font-size:13pt;">KWSP (3 BULAN):</strong><span style="border-bottom:1px solid #000; width:auto; padding: 0 5px; display:inline-block; margin: 0 5px;" id="print_kwsp_1"></span>,<span style="border-bottom:1px solid #000; width:auto; padding: 0 5px; display:inline-block; margin: 0 5px;" id="print_kwsp_2"></span>,<span style="border-bottom:1px solid #000; width:auto; padding: 0 5px; display:inline-block; margin: 0 5px;" id="print_kwsp_3"></span></td></tr></table>
+            <table class="print-table" style="font-size:13pt; margin-bottom: 5px;">
+                <tr id="print_docs_items_row">
+                    <td id="print_cell_doc_carta" style="border:none; padding-bottom: 5px; font-weight:700;">CARTA ORGANISASI: <span id="print_doc_carta" class="print-result"></span></td>
+                    <td id="print_cell_doc_peta" style="border:none; padding-bottom: 5px; font-weight:700;">PETA LAKARAN: <span id="print_doc_peta" class="print-result"></span></td>
+                    <td id="print_cell_doc_gambar" style="border:none; padding-bottom: 5px; font-weight:700;">GAMBAR PREMIS: <span id="print_doc_gambar" class="print-result"></span></td>
+                    <td id="print_cell_doc_sewa" style="border:none; padding-bottom: 5px; font-weight:700;">Dokumen Premis: <span id="print_doc_sewa" class="print-result"></span></td>
+                </tr>
+                <tr id="print_kendiri_row" style="display:none;">
+                    <td id="print_kendiri_cell" colspan="4" style="border:none; padding-bottom: 5px; font-weight:700;">BORANG PENGESAHAN KENDIRI: <span id="print_doc_kendiri" class="print-result"></span><span id="print_doc_kendiri_meta" style="font-weight:400; font-size:10pt; margin-left:8px;"></span></td>
+                </tr>
+                <tr id="print_docs_spacer_row" style="height: 30px;"><td colspan="4" style="border:none;"></td></tr>
+                <tr id="print_kwsp_row"><td id="print_kwsp_cell" colspan="4" style="padding-top:5px; border-top: 1px dotted #ccc;"><strong style="font-size:13pt;">KWSP (3 BULAN):</strong><span style="border-bottom:1px solid #000; width:auto; padding: 0 5px; display:inline-block; margin: 0 5px;" id="print_kwsp_1"></span>,<span style="border-bottom:1px solid #000; width:auto; padding: 0 5px; display:inline-block; margin: 0 5px;" id="print_kwsp_2"></span>,<span style="border-bottom:1px solid #000; width:auto; padding: 0 5px; display:inline-block; margin: 0 5px;" id="print_kwsp_3"></span></td></tr>
+            </table>
+            </div>
             <div class="verification-box" style="min-height: 150px;">
                 <div class="ver-title">BAHAGIAN PENGESYOR</div>
                 <div class="options-text-center" id="print_syor_container">
@@ -1687,6 +1724,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/plugins/monthSelect/index.js"></script>
     <script src="banks.js?v=20260714"></script>
-    <script src="app.js?v=20261220v2"></script>
+    <script src="app.js?v=20261224v2"></script>
 </body>
 </html>

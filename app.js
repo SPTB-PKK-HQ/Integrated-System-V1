@@ -1,4 +1,4 @@
-// app.js - V7.13.1 (WEB APP VERSION)
+// app.js - V7.15.0 (WEB APP VERSION)
 // (UPDATED: Auto Email Authentication, Removed PIN Login, Dynamic URL Routing, Anonymous Access, Mobile UI Polish, Unique ID, Fixed CORS & WhatsApp Popup, Pemutihan Email Confirmation, Ketua Seksyen Tab Fixes, GIS Integration)
 
 // TEMA CERAH/GELAP: baca pilihan tersimpan secara SINKRON sebelum render (elak kilat tema).
@@ -24,8 +24,8 @@
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
-  console.log("STB Web App V7.13.1 Loaded - Grade filters, modern dashboards, multi-date consultations & landing refresh");
-  console.log("BUILD TAG: 20261213-landing-admin-modern");
+  console.log("STB Web App V7.15.0 Loaded - Borang Semakan 2027, Dokumen Premis, Borang Pengesahan Kendiri & auto folder Drive");
+  console.log("BUILD TAG: 20261224-v7150-borang-semakan-2027");
   
   // =========================================================================
   // =========================================================================
@@ -2054,7 +2054,7 @@ async function handleCredentialResponse(response) {
         },
         dateFormat: 'Y-m-d',
         altInput: true,
-        altFormat: 'd/m/Y',
+        altFormat: 'd-m-Y',
         altInputClass: 'fp-alt-input',
         onOpen: (selectedDates, dateStr, instance) => {
           const fmt = instance.config.dateFormat || 'Y-m-d';
@@ -2268,7 +2268,7 @@ async function handleCredentialResponse(response) {
   function formatRecordDateValue(value) {
     const d = parseRecordDateValue(value);
     if (!d || isNaN(d)) return '';
-    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
   }
 
   function getRecordDateDisplay(item, fallback) {
@@ -2384,6 +2384,15 @@ async function handleCredentialResponse(response) {
   let createdFolderId = '';
   let userFolderUrl = '';
   let dataCacheVersion = '';
+  // V7.15.0: Mod semakan 2027. Rekod lama tanpa semak2027 kekal mod legasi.
+  let semak2027Active = true;
+  let isSemak2027Restoring = false;
+  const SEMAK2027_SUBTYPE_DEFS = [
+    { key: 'pengarah', id: 'semak2027SubPengarah', label: 'Pengarah' },
+    { key: 'pemilik', id: 'semak2027SubPemilik', label: 'Pemilik Ekuiti / Saham' },
+    { key: 'alamat', id: 'semak2027SubAlamat', label: 'Alamat Perniagaan' },
+    { key: 'penama', id: 'semak2027SubPenama', label: 'Penama SPKK' }
+  ];
   // V6.10.0: Window bulan semasa (server-side) + mod sejarah
   let dataWindowStart = '';
   let dataMode = 'current'; // 'current' = window 3 bulan | 'history' = data bulan lama
@@ -3224,6 +3233,9 @@ async function handleCredentialResponse(response) {
             initializeTickButtons();
             setButtonGroupValue('borang_tatatertib', fields.borang_tatatertib);
             setButtonGroupValue('borang_syor_status', fields.borang_syor_status);
+            setButtonGroupValue('doc_kendiri_cop', fields.doc_kendiri_cop || '');
+            refreshSemak2027UI({ skipDocRefresh: true });
+            refreshDocSlots();
             refreshMedanFleksibelUI();
           }, 100);
           
@@ -3624,7 +3636,8 @@ async function handleCredentialResponse(response) {
         const fileObj = files[fi];
         const ext = (fileObj.name && fileObj.name.includes('.')) ? fileObj.name.slice(fileObj.name.lastIndexOf('.')) : '';
         const suffix = (files.length > 1 || existing.length > 0) ? '_' + (existing.length + okCount + 1) : '';
-        const upName = 'KONSULTASI_' + prefix + '_' + tarikhIso + suffix + ext;
+        const tarikhLabel = formatRecordDateValue(tarikhIso) || tarikhIso;
+        const upName = 'KONSULTASI_' + prefix + '_' + tarikhLabel + suffix + ext;
         const renamed = new File([fileObj], upName, { type: fileObj.type || 'application/octet-stream' });
         if (txt) txt.textContent = 'Memuat naik ' + (fi + 1) + '/' + files.length + '...';
         const res = await uploadSingleFileWithProgress(renamed, folderId, currentUser.email || '', function(f) {
@@ -5699,7 +5712,7 @@ async function handleCredentialResponse(response) {
       { key: 'doc_carta', label: 'Carta Organisasi' },
       { key: 'doc_peta', label: 'Peta Lakaran' },
       { key: 'doc_gambar', label: 'Gambar Premis' },
-      { key: 'doc_sewa', label: 'Perjanjian Sewa' },
+      { key: 'doc_sewa', label: 'Dokumen Premis' },
       { key: 'ssm', label: 'SSM' },
       { key: 'bank', label: 'Bank' },
       { key: 'kwsp_1', label: 'KWSP Bulan 1' },
@@ -6165,7 +6178,7 @@ async function handleCredentialResponse(response) {
         { f: 'doc_carta_status', l: 'Carta Organisasi' },
         { f: 'doc_peta_status', l: 'Peta Lakaran' },
         { f: 'doc_gambar_status', l: 'Gambar Premis' },
-        { f: 'doc_sewa_status', l: 'Perjanjian Sewa' },
+        { f: 'doc_sewa_status', l: 'Dokumen Premis' },
         { f: 'ssm_status', l: 'SSM' },
         { f: 'bank_status_input', l: 'Bank' },
         { f: 'kwsp_s1', l: 'KWSP B1' },
@@ -6758,7 +6771,7 @@ async function handleCredentialResponse(response) {
             if (match) folderId = match[1];
           }
           if (!folderId) {
-            await CustomAppModal.alert("Tiada folder Drive untuk syarikat ini. Sila cipta folder terlebih dahulu di tab Input Database.", "Makluman", "warning");
+            await CustomAppModal.alert("Tiada folder Drive untuk syarikat ini. Folder akan dicipta secara automatik semasa muat naik dokumen atau cetak borang.", "Makluman", "warning");
             return;
           }
           openFileManager(folderId);
@@ -6911,7 +6924,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       { key: 'doc_carta', label: 'Carta Organisasi' },
       { key: 'doc_peta', label: 'Peta Lakaran' },
       { key: 'doc_gambar', label: 'Gambar Premis' },
-      { key: 'doc_sewa', label: 'Perjanjian Sewa' },
+      { key: 'doc_sewa', label: 'Dokumen Premis' },
       { key: 'ssm', label: 'SSM' },
       { key: 'bank', label: 'Bank' },
       { key: 'kwsp_1', label: 'KWSP Bulan 1' },
@@ -7861,7 +7874,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`)}`;
       { key: 'doc_carta', label: 'Carta Organisasi' },
       { key: 'doc_peta', label: 'Peta Lakaran' },
       { key: 'doc_gambar', label: 'Gambar Premis' },
-      { key: 'doc_sewa', label: 'Perjanjian Sewa' },
+      { key: 'doc_sewa', label: 'Dokumen Premis' },
       { key: 'ssm', label: 'SSM' },
       { key: 'bank', label: 'Bank' },
       { key: 'kwsp_1', label: 'KWSP Bulan 1' },
@@ -9744,7 +9757,7 @@ Sila semak sistem STB untuk tindakan selanjutnya.`;
 *Jenis:* ${jenisText}
 *Justifikasi Lawatan:* ${justifikasi || 'Tiada'}
 *Pengesyor:* ${pengesyorName || '-'}
-*Tarikh:* ${new Date().toLocaleDateString('ms-MY')}
+*Tarikh:* ${formatRecordDateValue(new Date())}
 
 Mohon semakan Pelulus untuk SIASAT. Sila semak di Inbox Siasat sistem STB.`;
     const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
@@ -10132,17 +10145,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const ubahMaklumat = document.getElementById('input_ubah_maklumat')?.value.trim() || '';
     const ubahGred = document.getElementById('input_ubah_gred')?.value.trim() || '';
     
-    let formattedDate = '';
-    try {
-      const tarikhDate = new Date(tarikhMohon);
-      formattedDate = tarikhDate.toLocaleDateString('ms-MY', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
-      }).replace(/\//g, '-');
-    } catch (e) {
-      formattedDate = tarikhMohon;
-    }
+    const formattedDate = tarikhMohon ? (formatRecordDateValue(tarikhMohon) || tarikhMohon) : '';
     
     let folderName = `${companyName.toUpperCase()} - ${formattedDate}`;
     
@@ -10279,13 +10282,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         const currentYear = now.getFullYear();
         const monthYearFolder = `${currentMonth.toUpperCase()} ${currentYear}`;
         
-        let formattedDate = '';
-        try {
-          const tarikhDate = new Date(tarikhMohon);
-          formattedDate = tarikhDate.toLocaleDateString('ms-MY', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
-        } catch (e) {
-          formattedDate = tarikhMohon;
-        }
+        const formattedDate = formatRecordDateValue(tarikhMohon) || tarikhMohon;
         
         const ubahMaklumatVal = document.getElementById('input_ubah_maklumat')?.value || '';
         const ubahGredVal = document.getElementById('input_ubah_gred')?.value || '';
@@ -10399,22 +10396,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           
           if (result.success) {
             await playSuccessSound();
-            const folderUrl = result.folder_url;
-            const dbPautanDriveField = document.getElementById('db_pautan_drive');
-            if (dbPautanDriveField) dbPautanDriveField.value = folderUrl;
-            const dbPautanField = document.getElementById('db_pautan');
-            if (dbPautanField) dbPautanField.value = folderUrl;
-            
-            driveFolderCreated = true;
-            createdFolderUrl = folderUrl;
-            createdFolderId = result.folder_id || extractFolderIdFromUrl(folderUrl) || '';
-            userFolderUrl = result.user_folder_url || '';
-            
-            if (cbCreateDriveFolder) cbCreateDriveFolder.checked = false;
-            
-            await storageWrapper.set({ 'stb_drive_folder_url': folderUrl, 'stb_user_folder_url': userFolderUrl });
-            updateOpenDriveButton();
-            syncUrusFailBorang();
+            const folderUrl = result.folder_url || document.getElementById('db_pautan_drive')?.value || document.getElementById('db_pautan')?.value || '';
+            applyDriveFolderResult(folderUrl, result.folder_id || result.folderId || '', result.user_folder_url || result.userFolderUrl || '');
+            try { await storageWrapper.set({ 'stb_drive_folder_url': createdFolderUrl, 'stb_user_folder_url': userFolderUrl || '' }); } catch (e) {}
             
             setTimeout(async () => {
               if (loadingOverlay) loadingOverlay.style.display = 'none';
@@ -10424,7 +10408,6 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               hasPrinted = true;
               storageWrapper.set({ 'stb_has_printed': true });
               if (btnSyncToDb) btnSyncToDb.style.display = 'inline-block';
-              if (driveResult && folderUrl) showDriveFolderLink(folderUrl, userFolderUrl);
               
               // Mesej berjaya dikemaskini (V6.12.0: maklum borang lama dipadam, hanya terkini dikekalkan)
               const kemaskiniInfo = (result.deleted_count > 0) ? `<br><br>Borang lama (${result.deleted_count}) telah dipadam. Hanya borang terkini dipaparkan dalam Drive.` : `<br><br>Hanya borang terkini dipaparkan dalam Drive.`;
@@ -10476,17 +10459,19 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const ubahGredInput = document.getElementById('input_ubah_gred');
     if (ubahMaklumatInput) ubahMaklumatInput.style.display = 'none';
     if (ubahGredInput) ubahGredInput.style.display = 'none';
-    ['borang_tatatertib', 'borang_syor_status'].forEach(id => setButtonGroupValue(id, ''));
+    ['borang_tatatertib', 'borang_syor_status', 'doc_kendiri_cop'].forEach(id => setButtonGroupValue(id, ''));
     ['borang_justifikasi'].forEach(function(flexId) {
       const flexEl = document.getElementById(flexId);
       if (flexEl) { flexEl.style.height = ''; flexEl.style.overflowY = ''; }
     });
     toggleMedanBorangSyor();
+    semak2027Active = true;
     const personnelListEl = document.getElementById('personnelList');
     if (personnelListEl) {
       personnelListEl.innerHTML = '';
       addPerson();
     }
+    try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
   }
 
   function preparePrintView() {
@@ -10502,6 +10487,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
      'print_ssm_date', 'print_ssm_status_display', 'print_bank_date',
      'print_bank_sign', 'print_bank_status',
      'print_doc_carta', 'print_doc_peta', 'print_doc_gambar', 'print_doc_sewa',
+     'print_doc_kendiri', 'print_doc_kendiri_meta',
      'print_kwsp_1', 'print_kwsp_2', 'print_kwsp_3',
      'print_tarikh_mohon', 'print_tarikh_lengkap', 'print_tarikh_siasatan', 'print_tarikh_proses',
      'print_tarikh_lulus', 'print_catatan_pelulus', 'print_nama_pelulus', 'print_catatan_borang'
@@ -10516,6 +10502,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
     // Kemaskini Checkbox untuk PDF — hanya jenis permohonan yang dipilih dipaparkan
     const selectedType = document.querySelector('input[name="jenisApp"]:checked')?.value;
+    const printVis = getCurrentSemak2027Visibility();
     ['baru', 'pembaharuan', 'ubah_maklumat', 'ubah_gred'].forEach(type => {
       const cb = document.getElementById(`print_type_${type}`);
       const wrap = document.getElementById(`print_type_wrap_${type}`);
@@ -10581,21 +10568,78 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     setTxt('print_no_telefon', val('borang_no_telefon'));
     setTxt('print_emel_syarikat', val('borang_emel_syarikat'));
     
-    setTxt('print_ssm_date', formatDateDisplay(val('ssm_date_input')));
-    setTxt('print_ssm_status_display', val('ssm_status'));
-    renderBankRows();
+    // V7.15.0: Keterlihatan medan Semakan 2027 (mod legasi kekal semua)
+    const printCellSsm = document.getElementById('print_cell_ssm');
+    if (printCellSsm) printCellSsm.style.display = printVis.ssm ? '' : 'none';
+    const printCellSpkk = document.getElementById('print_cell_spkk');
+    const printCellStb = document.getElementById('print_cell_stb');
+    if (printCellSpkk) printCellSpkk.width = printVis.ssm ? '33%' : '50%';
+    if (printCellStb) printCellStb.width = printVis.ssm ? '33%' : '50%';
+    if (printVis.ssm) {
+      setTxt('print_ssm_date', formatDateDisplay(val('ssm_date_input')));
+      setTxt('print_ssm_status_display', val('ssm_status'));
+    }
 
-    setTxt('print_doc_carta', val('doc_carta_status'));
-    setTxt('print_doc_peta', val('doc_peta_status'));
-    setTxt('print_doc_gambar', val('doc_gambar_status'));
-    setTxt('print_doc_sewa', val('doc_sewa_status'));
+    setSemakDisplay('print_bank_heading', !!printVis.bank);
+    setSemakDisplay('print_bank_table', !!printVis.bank);
+    if (printVis.bank) {
+      renderBankRows();
+    } else {
+      const bankRowsBody = document.getElementById('print_bank_rows');
+      if (bankRowsBody) bankRowsBody.innerHTML = '';
+    }
 
-    const kwsp1 = formatKWSP(val('kwsp_date_1'), val('kwsp_s1'));
-    const kwsp2 = formatKWSP(val('kwsp_date_2'), val('kwsp_s2'));
-    const kwsp3 = formatKWSP(val('kwsp_date_3'), val('kwsp_s3'));
-    setTxt('print_kwsp_1', kwsp1);
-    setTxt('print_kwsp_2', kwsp2);
-    setTxt('print_kwsp_3', kwsp3);
+    const printDocCells = [
+      ['print_cell_doc_carta', printVis.carta, 'print_doc_carta', 'doc_carta_status'],
+      ['print_cell_doc_peta', printVis.peta, 'print_doc_peta', 'doc_peta_status'],
+      ['print_cell_doc_gambar', printVis.gambar, 'print_doc_gambar', 'doc_gambar_status'],
+      ['print_cell_doc_sewa', printVis.premis, 'print_doc_sewa', 'doc_sewa_status']
+    ];
+    printDocCells.forEach(function(item) {
+      const cell = document.getElementById(item[0]);
+      if (cell) cell.style.display = item[1] ? '' : 'none';
+      if (item[1]) setTxt(item[2], val(item[3]));
+    });
+    const visibleDocCount = [printVis.carta, printVis.peta, printVis.gambar, printVis.premis].filter(Boolean).length;
+    const docsItemsRow = document.getElementById('print_docs_items_row');
+    if (docsItemsRow) docsItemsRow.style.display = visibleDocCount > 0 ? '' : 'none';
+
+    const kendiriRow = document.getElementById('print_kendiri_row');
+    const kendiriCell = document.getElementById('print_kendiri_cell');
+    if (kendiriRow) kendiriRow.style.display = printVis.kendiri ? '' : 'none';
+    if (kendiriCell) kendiriCell.colSpan = Math.max(1, visibleDocCount);
+    if (printVis.kendiri) {
+      setTxt('print_doc_kendiri', val('doc_kendiri_status'));
+      const kTarikh = document.getElementById('doc_kendiri_tarikh')?.value || '';
+      const kCop = document.getElementById('doc_kendiri_cop')?.value || '';
+      const metaBits = [];
+      if (kTarikh) metaBits.push('Tarikh: ' + formatDateDisplay(kTarikh));
+      if (kCop) metaBits.push('Cop Syarikat: ' + kCop);
+      const kMetaEl = document.getElementById('print_doc_kendiri_meta');
+      if (kMetaEl) kMetaEl.innerText = metaBits.length ? '(' + metaBits.join(' | ') + ')' : '';
+    }
+
+    const kwspRow = document.getElementById('print_kwsp_row');
+    const kwspCell = document.getElementById('print_kwsp_cell');
+    const docsSpacerRow = document.getElementById('print_docs_spacer_row');
+    if (kwspRow) kwspRow.style.display = printVis.kwsp ? '' : 'none';
+    if (kwspCell) kwspCell.colSpan = Math.max(1, visibleDocCount);
+    if (docsSpacerRow) {
+      docsSpacerRow.style.display = (printVis.kwsp && visibleDocCount > 0) ? '' : 'none';
+      const spCell = docsSpacerRow.querySelector('td');
+      if (spCell) spCell.colSpan = Math.max(1, visibleDocCount);
+    }
+    if (printVis.kwsp) {
+      const kwsp1 = formatKWSP(val('kwsp_date_1'), val('kwsp_s1'));
+      const kwsp2 = formatKWSP(val('kwsp_date_2'), val('kwsp_s2'));
+      const kwsp3 = formatKWSP(val('kwsp_date_3'), val('kwsp_s3'));
+      setTxt('print_kwsp_1', kwsp1);
+      setTxt('print_kwsp_2', kwsp2);
+      setTxt('print_kwsp_3', kwsp3);
+    }
+
+    const showDocsSection = !!(printVis.carta || printVis.peta || printVis.gambar || printVis.premis || printVis.kwsp || printVis.kendiri);
+    setSemakDisplay('print_docs_section', showDocsSection);
     
     const tMohon = document.getElementById('borang_tarikh_mohon')?.value || '';
     setTxt('print_tarikh_mohon', tMohon ? formatDateDisplay(tMohon) : '');
@@ -10644,20 +10688,23 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const roles = [];
       card.querySelectorAll('.role-cb:checked').forEach(cb => roles.push(cb.value));
       const isCompany = card.querySelector('.is-company')?.checked || false;
-      const extraRoleOnly = isExtraRoleOnlyPersonnel(roles, isCompany);
-      const s_ic = extraRoleOnly ? '-' : (card.querySelector('.status-ic')?.value.toUpperCase().trim() || '-');
-      const s_sb = extraRoleOnly ? '-' : (card.querySelector('.status-sb')?.value.toUpperCase().trim() || '-');
-      const s_epf = card.querySelector('.status-epf')?.value.toUpperCase().trim() || '-';
+      const personVis = getPersonDocVisibilityFromCard(card);
+      const s_ic = personVis.ic ? (card.querySelector('.status-ic')?.value.toUpperCase().trim() || '-') : '-';
+      const s_sb = personVis.sb ? (card.querySelector('.status-sb')?.value.toUpperCase().trim() || '-') : '-';
+      const s_epf = personVis.epf ? (card.querySelector('.status-epf')?.value.toUpperCase().trim() || '-') : '-';
       let roleBadge = '';
       const extraRoles = ['K.KEW','MAKER','CHECKER'].filter(r => roles.includes(r));
       if (!isCompany && extraRoles.length > 0) {
         roleBadge = ` <span style="background:#ffe600; font-weight:bold; padding:0 4px; border-radius:3px;">(${extraRoles.join(' + ')})</span>`;
       }
-      // Badge BARU TAMBAH - hanya untuk jenis UBAH MAKLUMAT & personel yang ditandakan
-      const isUbahMaklumat = document.querySelector('input[name="jenisApp"]:checked')?.value === 'ubah_maklumat';
+      // Badge BARU TAMBAH - mod 2027: semua jenis bukan BARU; legasi: UBAH MAKLUMAT sahaja
+      const selectedJenisPrint = getSelectedJenisAppValue();
+      const allowBaruBadge = semak2027Active
+        ? (selectedJenisPrint === 'pembaharuan' || selectedJenisPrint === 'ubah_maklumat' || selectedJenisPrint === 'ubah_gred')
+        : (selectedJenisPrint === 'ubah_maklumat');
       const isBaruTambah = card.querySelector('.baru-tambah-cb')?.checked || false;
       let baruBadge = '';
-      if (isUbahMaklumat && isBaruTambah) {
+      if (allowBaruBadge && isBaruTambah) {
         baruBadge = ` <span style="background:#fde047; font-weight:bold; padding:0 4px; border-radius:3px;">(BARU TAMBAH)</span>`;
       }
     
@@ -11242,7 +11289,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const dbPautanDrive = document.getElementById('db_pautan_drive')?.value;
     
     if (!dbPautanDrive || dbPautanDrive.trim() === '') {
-      await CustomAppModal.alert("Tiada pautan folder Drive. Sila cipta folder terlebih dahulu.", "Makluman", "warning");
+      await CustomAppModal.alert("Tiada pautan folder Drive. Folder akan dicipta secara automatik semasa muat naik dokumen atau cetak borang.", "Makluman", "warning");
       return;
     }
     
@@ -11283,7 +11330,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       folderId = extractFolderIdFromUrl(folderUrl);
     }
     if (!folderId) {
-      await CustomAppModal.alert("Tiada folder Drive untuk rekod ini. Sila cipta folder terlebih dahulu.", "Makluman", "warning");
+      await CustomAppModal.alert("Tiada folder Drive untuk rekod ini. Folder akan dicipta secara automatik semasa muat naik dokumen atau cetak borang.", "Makluman", "warning");
       return;
     }
 
@@ -12872,9 +12919,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
   function formatSuratArahanDate(value) {
     if (!value) return 'Tarikh tidak diketahui';
-    const date = new Date(value);
-    if (isNaN(date.getTime())) return 'Tarikh tidak diketahui';
-    return date.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric' });
+    const formatted = formatDateDisplay(value);
+    return formatted || 'Tarikh tidak diketahui';
   }
 
   function suratArahanMetaBits(file, kind) {
@@ -13111,7 +13157,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
 
     if (!folderId) {
-      await CustomAppModal.alert("Tiada folder Drive. Sila cipta folder dahulu.", "Ralat", "error");
+      await CustomAppModal.alert("Tiada folder Drive. Folder akan dicipta secara automatik semasa muat naik dokumen atau cetak borang.", "Ralat", "error");
       if (progressEl) progressEl.style.display = 'none';
       if (fileManagerUploadInput) fileManagerUploadInput.value = '';
       return;
@@ -13379,7 +13425,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     { statusId: 'doc_carta_status', fileKey: 'doc_carta_file', label: 'Carta', prefix: 'CARTA' },
     { statusId: 'doc_peta_status', fileKey: 'doc_peta_file', label: 'Peta', prefix: 'PETA' },
     { statusId: 'doc_gambar_status', fileKey: 'doc_gambar_file', label: 'Gambar', prefix: 'GAMBAR' },
-    { statusId: 'doc_sewa_status', fileKey: 'doc_sewa_file', label: 'Sewa', prefix: 'SEWA' },
+    { statusId: 'doc_sewa_status', fileKey: 'doc_sewa_file', label: 'Dokumen Premis', prefix: 'DOKUMEN_PREMIS' },
+    { statusId: 'doc_kendiri_status', fileKey: 'doc_kendiri_file', label: 'Borang Pengesahan Kendiri', prefix: 'PENGESAHAN_KENDIRI' },
     { statusId: 'kwsp_s1', fileKey: 'kwsp_1_file', label: 'KWSP 1', prefix: 'KWSP1' },
     { statusId: 'kwsp_s2', fileKey: 'kwsp_2_file', label: 'KWSP 2', prefix: 'KWSP2' },
     { statusId: 'kwsp_s3', fileKey: 'kwsp_3_file', label: 'KWSP 3', prefix: 'KWSP3' }
@@ -13459,18 +13506,19 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   }
 
   async function ensureDocFolder() {
-    // WAJIB folder borang semakan yang sama: createdFolderId / db_pautan_drive sahaja.
-    // Jangan guna fmCurrentFolderId (boleh jadi subfolder lain) dan jangan auto-cipta.
+    // Guna folder borang semakan yang sama: createdFolderId / db_pautan_drive.
     var folderId = (typeof createdFolderId !== 'undefined' && createdFolderId) ? createdFolderId : '';
     if (!folderId) {
-      const pautanDrive = document.getElementById('db_pautan_drive')?.value || '';
+      const pautanDrive = document.getElementById('db_pautan_drive')?.value || document.getElementById('db_pautan')?.value || '';
       folderId = extractFolderIdFromUrl(pautanDrive) || '';
-      if (folderId && typeof createdFolderId !== 'undefined') createdFolderId = folderId;
+      if (folderId) {
+        if (typeof createdFolderId !== 'undefined') createdFolderId = folderId;
+        if (!createdFolderUrl && pautanDrive) createdFolderUrl = pautanDrive;
+      }
     }
     if (folderId) return folderId;
-    // Sekat: tiada folder Drive — arah pengguna cipta folder borang semakan dahulu
-    await CustomAppModal.alert('Tiada folder Drive untuk borang semakan ini.<br><br>Sila klik <strong>Cipta Folder Drive</strong> di tab <strong>Input Database</strong> dahulu, kemudian muat naik dokumen di sini. Fail akan disimpan dalam folder borang semakan yang sama.', 'Folder Drive Tiada', 'warning');
-    return '';
+    // Tiada folder lagi: cipta secara automatik menggunakan nilai Borang Semakan / Input Database.
+    return await requestCreateDriveFolderFromForm({ successToast: true });
   }
 
   // =========================================================================
@@ -13501,7 +13549,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
   function buildPickNewName(target, driveFileName) {
     const ext = (driveFileName && driveFileName.includes('.')) ? driveFileName.slice(driveFileName.lastIndexOf('.')) : '';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = formatRecordDateValue(new Date());
     if (target && target.kind === 'static' && target.def) {
       const def = target.def;
       const syarikat = (document.getElementById('borang_syarikat')?.value || document.getElementById('db_syarikat')?.value || 'DOKUMEN').toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30);
@@ -13511,10 +13559,11 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
     if (target && target.kind === 'konsultansi') {
       const tarikh = parseKonsultansiDate(target.tarikh) || today;
+      const tarikhLabel = formatRecordDateValue(target.tarikh) || tarikh;
       const key = konsultansiDocKey(target.jenis, tarikh);
       const existing = normFileList((window.__docFiles || {})[key]);
       const suffix = existing.length > 0 ? '_' + (existing.length + 1) : '';
-      return 'KONSULTASI_' + konsultansiDocPrefix(target.jenis) + '_' + tarikh + suffix + ext;
+      return 'KONSULTASI_' + konsultansiDocPrefix(target.jenis) + '_' + tarikhLabel + suffix + ext;
     }
     // dynamic: cari kad + input semasa (DOM mungkin dibina semula)
     const card = target && target.cardUid ? document.querySelector('.bank-card[data-doc-uid="' + target.cardUid + '"], .person-card[data-doc-uid="' + target.cardUid + '"]') : null;
@@ -13628,13 +13677,20 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const nm = escapeHtml(meta.name || 'Dokumen');
     // Varian padat: tanpa thumbnail, satu baris — untuk slot konsultasi.
     if (opts && opts.compact) {
-      return '<div style="display:flex; align-items:center; gap:8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:5px 8px; margin-top:6px; min-width:0;">'
-        + '<a href="' + escapeHtml(meta.url) + '" target="_blank" rel="noopener" style="display:flex; align-items:center; gap:7px; text-decoration:none; flex:1; min-width:0;">'
-        + '<span class="doc-chip-name" title="' + nm + '" style="font-size:0.72rem; color:#065f46; font-weight:600; flex:1; min-width:0;">' + nm + '</span>'
+      const thin = !!opts.thin;
+      const chipStyle = thin
+        ? 'display:flex; align-items:center; gap:6px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:7px; padding:3px 7px; margin-top:0; min-width:0;'
+        : 'display:flex; align-items:center; gap:8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:5px 8px; margin-top:6px; min-width:0;';
+      const delStyle = thin
+        ? 'flex-shrink:0; padding:3px 6px; font-size:0.64rem; background:#fee2e2; border:1px solid #fecaca; border-radius:6px; cursor:pointer; color:#dc2626; line-height:1;'
+        : 'flex-shrink:0; padding:4px 7px; font-size:0.68rem; background:#fee2e2; border:1px solid #fecaca; border-radius:6px; cursor:pointer; color:#dc2626;';
+      return '<div class="doc-chip-compact' + (thin ? ' doc-chip-thin' : '') + '" style="' + chipStyle + '">'
+        + '<a href="' + escapeHtml(meta.url) + '" target="_blank" rel="noopener" style="display:flex; align-items:center; gap:7px; text-decoration:none; flex:1; min-width:0; overflow:hidden;">'
+        + '<span class="doc-chip-name" title="' + nm + '" style="font-size:0.72rem; color:#065f46; font-weight:600; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block;">' + nm + '</span>'
         + '<span style="flex-shrink:0; background:#2563eb; color:white; font-size:0.58rem; font-weight:800; padding:1px 6px; border-radius:20px; letter-spacing:0.5px;">DRIVE</span>'
         + '<span style="flex-shrink:0; color:#2563eb; font-weight:700; font-size:0.68rem;">Lihat ›</span>'
         + '</a>'
-        + '<button type="button" class="btn-doc-del-one" data-id="' + escapeHtml(meta.id || '') + '" title="Padam fail ini" style="flex-shrink:0; padding:4px 7px; font-size:0.68rem; background:#fee2e2; border:1px solid #fecaca; border-radius:6px; cursor:pointer; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></div>';
+        + '<button type="button" class="btn-doc-del-one" data-id="' + escapeHtml(meta.id || '') + '" title="Padam fail ini" style="' + delStyle + '"><i class="fa-solid fa-trash-can"></i></button></div>';
     }
     const isPdf = /\.pdf$/i.test(meta.name || '') || (meta.mimeType === 'application/pdf');
     const thumb = meta.thumbnailLink ? escapeHtml(String(meta.thumbnailLink).replace(/([?&])sz=s?\d+/i, '$1sz=w200')) : '';
@@ -13676,7 +13732,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           + '<button type="button" class="btn-doc-pick" style="flex:1; padding:7px 10px; font-size:0.75rem; font-weight:700; background:#fefce8; border:1.5px dashed #facc15; border-radius:8px; cursor:pointer; color:#854d0e;"><i class="fa-solid fa-folder-open fa-ico"></i>Pilih dari Drive</button>'
           + '</div>'
           + '<div class="doc-upload-prog" style="display:none; margin-top:6px;"><div style="background:#e2e8f0; border-radius:10px; height:5px; overflow:hidden;"><div class="doc-upload-bar" style="background:#2563eb; height:100%; width:0%;"></div></div><p class="doc-upload-txt" style="font-size:0.68rem; color:#64748b; margin:3px 0 0;"></p></div>'
-          + '<div class="doc-upload-chip"' + (isKwsp ? ' style="display:flex; gap:6px; flex-wrap:wrap;"' : '') + '></div>';
+          + '<div class="doc-upload-chip' + (isKwsp ? '' : ' doc-chip-stack') + '"' + (isKwsp ? ' style="display:flex; gap:6px; flex-wrap:wrap;"' : '') + '></div>';
         wantParent.appendChild(slot);
         const fileInput = slot.querySelector('input[type="file"]');
         slot.querySelector('.btn-doc-upload').addEventListener('click', function() { fileInput.click(); });
@@ -13717,10 +13773,11 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const list = normFileList((window.__docFiles || {})[def.fileKey]);
       const chipBox = slot.querySelector('.doc-upload-chip');
       const upBtn = slot.querySelector('.btn-doc-upload');
+      if (chipBox && !isKwsp) chipBox.classList.add('doc-chip-stack');
       if (list.length > 0) {
         slot.style.display = 'block';
         if (chipBox) {
-          chipBox.innerHTML = docFilesChipHtml(list);
+          chipBox.innerHTML = docFilesChipHtml(list, { compact: true, thin: true });
           if (isKwsp) {
             chipBox.style.display = 'flex';
             chipBox.style.gap = '6px';
@@ -13760,7 +13817,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       for (let fi = 0; fi < files.length; fi++) {
         const fileObj = files[fi];
         const ext = (fileObj.name && fileObj.name.includes('.')) ? fileObj.name.slice(fileObj.name.lastIndexOf('.')) : '';
-        const upName = docPrefixFor(def) + '_' + syarikat + '_' + new Date().toISOString().slice(0, 10) + (files.length > 1 ? '_' + (existing.length + okCount + 1) : '') + ext;
+        const upName = docPrefixFor(def) + '_' + syarikat + '_' + formatRecordDateValue(new Date()) + (files.length > 1 ? '_' + (existing.length + okCount + 1) : '') + ext;
         const renamed = new File([fileObj], upName, { type: fileObj.type || 'application/octet-stream' });
         if (txt) txt.textContent = 'Memuat naik ' + (fi + 1) + '/' + files.length + '...';
         const res = await uploadSingleFileWithProgress(renamed, folderId, currentUser.email || '', function(f) {
@@ -13914,6 +13971,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     });
     o['personnel'] = plist;
     try { o['banks'] = (typeof collectBanks === 'function') ? collectBanks() : []; } catch (e) { o['banks'] = []; }
+    if (semak2027Active) {
+      try { o['semak2027'] = getSemak2027MetaForSave(); } catch (e) {}
+    }
     try {
       const allowedKonsultansiKeys = getKonsultansiDocAllowedKeys();
       Object.keys(window.__docFiles || {}).forEach(function(k) {
@@ -14040,7 +14100,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             + '<button type="button" class="btn-doc-pick" style="flex:1; padding:6px 10px; font-size:0.72rem; font-weight:700; background:#fefce8; border:1.5px dashed #facc15; border-radius:8px; cursor:pointer; color:#854d0e;"><i class="fa-solid fa-folder-open fa-ico"></i>Pilih dari Drive</button>'
             + '</div>'
             + '<div class="doc-upload-prog" style="display:none; margin-top:6px;"><div style="background:#e2e8f0; border-radius:10px; height:5px; overflow:hidden;"><div class="doc-upload-bar" style="background:#2563eb; height:100%; width:0%;"></div></div><p class="doc-upload-txt" style="font-size:0.68rem; color:#64748b; margin:3px 0 0;"></p></div>'
-            + '<div class="doc-upload-chip"></div>';
+            + '<div class="doc-upload-chip doc-chip-stack"></div>';
           container.parentElement.appendChild(slot);
           const fi = slot.querySelector('input[type="file"]');
           slot.querySelector('.btn-doc-upload').addEventListener('click', function() { fi.click(); });
@@ -14085,7 +14145,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         const lbl = cardDocLabel(input);
         if (list.length > 0) {
           slot.style.display = 'block';
-          if (chipBox) chipBox.innerHTML = docFilesChipHtml(list);
+          if (chipBox) chipBox.innerHTML = docFilesChipHtml(list, { compact: true, thin: true });
           if (upBtn) upBtn.innerHTML = '<i class="fa-solid fa-plus fa-ico"></i>Tambah ' + escapeHtml(lbl) + ' (' + list.length + ')';
         } else if (docStatusIsX(input)) {
           slot.style.display = 'block';
@@ -14117,7 +14177,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       for (let fi = 0; fi < files.length; fi++) {
         const fileObj = files[fi];
         const ext = (fileObj.name && fileObj.name.includes('.')) ? fileObj.name.slice(fileObj.name.lastIndexOf('.')) : '';
-        const upName = lbl.toUpperCase().replace(/[^A-Z0-9]+/g, '') + '_' + personName + '_' + new Date().toISOString().slice(0, 10) + (files.length > 1 || existing.length > 0 ? '_' + (existing.length + okCount + 1) : '') + ext;
+        const upName = lbl.toUpperCase().replace(/[^A-Z0-9]+/g, '') + '_' + personName + '_' + formatRecordDateValue(new Date()) + (files.length > 1 || existing.length > 0 ? '_' + (existing.length + okCount + 1) : '') + ext;
         const renamed = new File([fileObj], upName, { type: fileObj.type || 'application/octet-stream' });
         if (txt) txt.textContent = 'Memuat naik ' + (fi + 1) + '/' + files.length + '...';
         const res = await uploadSingleFileWithProgress(renamed, folderId, currentUser.email || '', function(f) {
@@ -14935,10 +14995,42 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const ubahGredInput = document.getElementById('input_ubah_gred');
       if (ubahMaklumatInput) ubahMaklumatInput.style.display = (val === 'ubah_maklumat') ? 'block' : 'none';
       if (ubahGredInput) ubahGredInput.style.display = (val === 'ubah_gred') ? 'block' : 'none';
-      syncBaruTambahVisibility();
+      refreshSemak2027UI({ skipDocRefresh: true });
+      setTimeout(function() { try { refreshDocSlots(); } catch (e) {} }, 40);
       saveFormData();
     });
   });
+
+  // V7.15.0: Pendengar kawalan syarat & subjenis Semakan 2027
+  document.querySelectorAll('.semak2027-sub-cb').forEach(function(cb) {
+    cb.addEventListener('change', function() {
+      if (!isSemak2027Restoring && cb.checked) {
+        const subtype = cb.dataset.subtype || '';
+        if (subtype === 'pengarah' || subtype === 'penama') {
+          const cartaCb = document.getElementById('semak2027CartaBerkaitan');
+          if (cartaCb) cartaCb.checked = true;
+        }
+      }
+      refreshSemak2027UI({ skipDocRefresh: true });
+      setTimeout(function() { try { refreshDocSlots(); } catch (err) {} }, 40);
+      saveFormData();
+    });
+  });
+  ['semak2027AlamatBerubah', 'semak2027TiadaPekerja', 'semak2027BankBerkaitan', 'semak2027CartaBerkaitan', 'semak2027UbahGredPengecualian'].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', function() {
+      refreshSemak2027UI({ skipDocRefresh: true });
+      setTimeout(function() { try { refreshDocSlots(); } catch (err) {} }, 40);
+      saveFormData();
+    });
+  });
+  const borangGredSel = document.getElementById('borang_gred');
+  if (borangGredSel) {
+    borangGredSel.addEventListener('change', function() {
+      refreshSemak2027UI({ skipDocRefresh: true });
+      saveFormData();
+    });
+  }
 
   // V6.14.0: Tekan dua kali butang jenis yang sama -> nyahpilih (kembali kelabu)
   (function setupToggleOffJenisApp() {
@@ -16177,157 +16269,126 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     updateValidationCheckboxDisplay();
   }
 
-  async function createDriveFolder() {
-    const syarikat = document.getElementById('db_syarikat')?.value.trim();
-    const jenisPermohonan = document.getElementById('db_jenis')?.value;
-    const tarikhMohon = document.getElementById('db_start_date')?.value || document.getElementById('borang_tarikh_mohon')?.value;
-    const userName = currentUser.name;
-
-    if (!syarikat) {
-      await CustomAppModal.alert("Sila isi Nama Syarikat terlebih dahulu.", "Maklumat Diperlukan", "warning");
-      return;
+  // V7.15.0: Cipta folder Drive automatik daripada nilai Borang Semakan atau Input Database.
+  // Kotak Cipta Folder Drive di Input Database telah dibuang; helper ini gantikan kebergantungan DOM lama.
+  function resolveFolderCreationInputs() {
+    const dbTab = document.getElementById('tab-database');
+    const preferDb = !!(dbTab && dbTab.classList.contains('active'));
+    const checkerCompany = (document.getElementById('borang_syarikat')?.value || '').trim();
+    const dbCompany = (document.getElementById('db_syarikat')?.value || '').trim();
+    const company = preferDb ? (dbCompany || checkerCompany) : (checkerCompany || dbCompany);
+    const checkerDate = (document.getElementById('borang_tarikh_mohon')?.value || '').trim();
+    const dbDate = (document.getElementById('db_start_date')?.value || '').trim();
+    const rawDate = preferDb ? (dbDate || checkerDate) : (checkerDate || dbDate);
+    const jenisMap = { baru: 'BARU', pembaharuan: 'PEMBAHARUAN', ubah_maklumat: 'UBAH MAKLUMAT', ubah_gred: 'UBAH GRED' };
+    const checkerJenis = jenisMap[getSelectedJenisAppValue()] || '';
+    const dbJenis = (document.getElementById('db_jenis')?.value || '').trim().toUpperCase();
+    const jenis = preferDb ? (dbJenis || checkerJenis) : (checkerJenis || dbJenis);
+    let specific = '';
+    if (jenis === 'UBAH MAKLUMAT') {
+      const checkerSpecific = (document.getElementById('input_ubah_maklumat')?.value || '').trim();
+      const dbSpecific = (document.getElementById('db_perubahan_input')?.value || '').trim();
+      specific = preferDb ? (dbSpecific || checkerSpecific) : (checkerSpecific || dbSpecific);
+    } else if (jenis === 'UBAH GRED') {
+      const checkerSpecific = (document.getElementById('input_ubah_gred')?.value || '').trim();
+      const dbSpecific = (document.getElementById('db_perubahan_input')?.value || '').trim();
+      specific = preferDb ? (dbSpecific || checkerSpecific) : (checkerSpecific || dbSpecific);
     }
+    const missing = [];
+    if (!company) missing.push('Nama Syarikat');
+    if (!jenis) missing.push('Jenis Permohonan');
+    if (!rawDate) missing.push('Tarikh Mohon');
+    const formattedDate = rawDate ? (formatRecordDateValue(rawDate) || rawDate) : '';
+    const subfolderName = jenis + (specific ? ' (' + specific.toUpperCase() + ')' : '') + ' - ' + formattedDate;
+    return {
+      valid: missing.length === 0,
+      missing: missing,
+      company: company,
+      jenis: jenis,
+      formattedDate: formattedDate,
+      applicationType: subfolderName
+    };
+  }
 
-    if (!jenisPermohonan) {
-      await CustomAppModal.alert("Sila pilih Jenis Permohonan terlebih dahulu.", "Maklumat Diperlukan", "warning");
-      return;
+  function applyDriveFolderResult(folderUrl, folderId, userUrl) {
+    if (!folderUrl) return;
+    driveFolderCreated = true;
+    createdFolderUrl = folderUrl;
+    createdFolderId = folderId || extractFolderIdFromUrl(folderUrl) || createdFolderId || '';
+    if (userUrl) userFolderUrl = userUrl;
+    const dbPautanDrive = document.getElementById('db_pautan_drive');
+    if (dbPautanDrive) dbPautanDrive.value = folderUrl;
+    const dbPautan = document.getElementById('db_pautan');
+    if (dbPautan) dbPautan.value = folderUrl;
+    try {
+      storageWrapper.set({
+        'stb_drive_folder_url': createdFolderUrl,
+        'stb_user_folder_url': userFolderUrl || ''
+      });
+    } catch (e) {}
+    try { updateOpenDriveButton(); } catch (e) {}
+    try { syncUrusFailBorang(); } catch (e) {}
+    try { toggleUrusFailButton(); } catch (e) {}
+    try { updateDriveSectionVisibility(); } catch (e) {}
+    try { saveDatabaseFormData(); } catch (e) {}
+    try { showDriveFolderLink(createdFolderUrl, userFolderUrl || ''); } catch (e) {}
+  }
+
+  async function requestCreateDriveFolderFromForm(opts) {
+    opts = opts || {};
+    if (!currentUser) {
+      await CustomAppModal.alert('Sila log masuk dahulu.', 'Makluman', 'warning');
+      return '';
     }
-
-    if (!tarikhMohon) {
-      await CustomAppModal.alert("Sila isi Tarikh Mohon terlebih dahulu.", "Maklumat Diperlukan", "warning");
-      return;
+    const info = resolveFolderCreationInputs();
+    if (!info.valid) {
+      await CustomAppModal.alert(
+        'Untuk mencipta folder Drive secara automatik, sila lengkapkan: <strong>' +
+        info.missing.map(escapeHtml).join(', ') +
+        '</strong> di Borang Semakan atau Input Database.',
+        'Maklumat Diperlukan',
+        'warning'
+      );
+      return '';
     }
-
-    // --- KOD BARU: MULA PAPARKAN LOADING ANIMATION DI SINI ---
-    simulateLoadingWithSteps(
-      ['Menghubungi Google Drive...', 'Mencipta Folder Syarikat...', 'Menyusun Sub-folder...', 'Menjana Pautan Kongsi...'],
-      'Mencipta Folder Drive'
-    );
-    // ---------------------------------------------------------
-
-    if (driveStatus) {
-      driveStatus.style.display = 'inline-block';
-      driveStatus.className = 'drive-status drive-creating';
-      driveStatus.innerText = 'Mencipta...';
-    }
-
-    if (driveResult) {
-      driveResult.innerHTML = '<div style="color: #92400e;">Sedang mencipta folder dalam User Folder...</div>';
-    }
-
     const now = new Date();
     const currentMonth = now.toLocaleString('ms-MY', { month: 'long' });
-    const currentYear = now.getFullYear();
-    const monthYearFolder = `${currentMonth.toUpperCase()} ${currentYear}`;
-
-    let formattedDate = '';
-    try {
-      const tarikhDate = new Date(tarikhMohon);
-      formattedDate = tarikhDate.toLocaleDateString('ms-MY', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
-      }).replace(/\//g, '-');
-    } catch (e) {
-      formattedDate = tarikhMohon;
-    }
-
-    const companyFolderName = syarikat.toUpperCase();
-    
-    // KOD BARU: Selitkan jenis perubahan jika UBAH MAKLUMAT atau UBAH GRED
-    let specificType = '';
-    const dbPerubahanInputVal = document.getElementById('db_perubahan_input')?.value || '';
-    if ((jenisPermohonan === 'UBAH MAKLUMAT' || jenisPermohonan === 'UBAH GRED') && dbPerubahanInputVal) {
-        specificType = ` (${dbPerubahanInputVal.toUpperCase()})`;
-    }
-    const subfolderName = `${jenisPermohonan.toUpperCase()}${specificType} - ${formattedDate}`;
-
+    const monthYearFolder = `${currentMonth.toUpperCase()} ${now.getFullYear()}`;
     const payload = {
       action: 'createDriveFolder',
       month_year: monthYearFolder,
-      company_name: companyFolderName,
-      application_type: subfolderName,
-      user_name: userName,
+      company_name: info.company.toUpperCase(),
+      application_type: info.applicationType,
+      user_name: currentUser.name,
       main_folder_id: mainFolderId,
-      email: currentUser ? currentUser.email : ''
+      email: currentUser.email || ''
     };
-
     try {
       const response = await fetchWithRetry(SCRIPT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
-      }, 3, 1000);
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
+      }, 2, 1000);
+      if (!response.ok) throw new Error('HTTP error! status: ' + response.status);
       const result = await response.json();
-      
-      // --- KOD BARU: TUNJUK 100% DAHULU JIKA BERJAYA ---
-      await completeLoadingAndHide('Selesai!', 1000);
-      
-      if (result.success) {
-        await playSuccessSound();
-        
-        driveFolderCreated = true;
-        createdFolderUrl = result.folder_url;
-        createdFolderId = result.folder_id || extractFolderIdFromUrl(result.folder_url) || '';
-        userFolderUrl = result.user_folder_url;
-        
-        await storageWrapper.set({ 
-          'stb_drive_folder_url': createdFolderUrl,
-          'stb_user_folder_url': userFolderUrl 
-        });
-        
-        const dbPautanDrive = document.getElementById('db_pautan_drive');
-        if (dbPautanDrive) {
-          dbPautanDrive.value = createdFolderUrl;
-        }
-        const dbPautan = document.getElementById('db_pautan');
-        if (dbPautan) {
-          dbPautan.value = createdFolderUrl;
-        }
-        
-        if (driveStatus) {
-          driveStatus.className = 'drive-status drive-success';
-          driveStatus.innerText = 'Berjaya';
-        }
-        
-        showDriveFolderLink(createdFolderUrl, userFolderUrl);
-        
-        if (cbCreateDriveFolder) {
-          cbCreateDriveFolder.checked = true;
-        }
-        
-        updateOpenDriveButton();
-        
-        await CustomAppModal.alert("Folder Drive berjaya dicipta dalam User Folder System!<br>Pautan telah dimasukkan secara automatik.", "Berjaya", "success");
-        
-      } else {
-        throw new Error(result.message || 'Gagal mencipta folder');
-      }
-      
+      if (!result || !result.success) throw new Error((result && (result.message || result.error)) || 'Gagal mencipta folder');
+      const folderUrl = result.folder_url || result.folderUrl || '';
+      if (!folderUrl) throw new Error('Pautan folder tidak dikembalikan oleh pelayan.');
+      applyDriveFolderResult(folderUrl, result.folder_id || result.folderId || '', result.user_folder_url || result.userFolderUrl || '');
+      if (opts.successToast) showToast('Folder Drive dicipta & pautan dimasukkan ke Pautan Google Drive', 'success');
+      return createdFolderId || extractFolderIdFromUrl(folderUrl) || '';
     } catch (error) {
-      console.error("V6.5.2 Error creating drive folder:", error);
-      
-      // --- KOD BARU: TUTUP LOADING JIKA RALAT ---
-      hideLoading();
-      
-      await playErrorSound();
-      
-      if (driveStatus) {
-        driveStatus.className = 'drive-status drive-error';
-        driveStatus.innerText = 'Gagal';
-      }
-      
-      if (driveResult) {
-        driveResult.innerHTML = `<div style="color: #991b1b;">Ralat: ${error.message}</div>`;
-      }
-      
-      await CustomAppModal.alert(`Gagal mencipta folder: ${error.message}`, "Ralat", "error");
+      console.error('Gagal mencipta folder Drive:', error);
+      await CustomAppModal.alert('Gagal mencipta folder Drive: ' + escapeHtml(error.message || 'Ralat tidak diketahui'), 'Ralat', 'error');
+      return '';
     }
+  }
+
+  async function createDriveFolder() {
+    const folderId = await requestCreateDriveFolderFromForm({});
+    if (!folderId) return;
+    try { await playSuccessSound(); } catch (e) {}
+    await CustomAppModal.alert("Folder Drive berjaya dicipta dalam User Folder System!<br>Pautan telah dimasukkan secara automatik.", "Berjaya", "success");
   }
 
   function showDriveFolderLink(folderUrl, userFolderUrl) {
@@ -16364,22 +16425,13 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   }
 
   function updateDriveSectionVisibility() {
-    const pautanDrive = document.getElementById('db_pautan_drive')?.value;
-    const hasPautan = pautanDrive && pautanDrive.trim() !== '';
-    
+    // Kotak Google Drive di Input Database telah dibuang; kekalkan hanya kemas kini butang Urus Fail.
     const cbCreate = document.getElementById('cbCreateDriveFolder');
     const btnCreate = document.getElementById('btnCreateDriveFolder');
     const driveFolderInfoEl = document.getElementById('driveFolderInfo');
-    
-    if (cbCreate) cbCreate.style.display = hasPautan ? 'none' : '';
-    if (btnCreate) btnCreate.style.display = hasPautan ? 'none' : '';
-    if (driveFolderInfoEl) {
-      if (hasPautan && !driveFolderCreated) {
-        driveFolderInfoEl.style.display = 'none';
-      } else {
-        driveFolderInfoEl.style.display = 'block';
-      }
-    }
+    if (cbCreate) cbCreate.style.display = '';
+    if (btnCreate) btnCreate.style.display = '';
+    if (driveFolderInfoEl) driveFolderInfoEl.style.display = 'block';
     updateOpenDriveButton();
   }
 
@@ -16540,6 +16592,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
     isRestoring = false;
 
+    try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
     updateValidationCheckboxDisplay();
     refreshMedanFleksibelUI();
   }
@@ -16762,7 +16815,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     });
     if (dbUlasanSpi) autoResizeTextarea(dbUlasanSpi);
 
-    ['borang_tatatertib','borang_syor_status','db_tatatertib','db_syor','db_syor_status'].forEach(id => {
+    ['borang_tatatertib','borang_syor_status','db_tatatertib','db_syor','db_syor_status','doc_kendiri_cop'].forEach(id => {
       setButtonGroupValue(id, '');
     });
     refreshMedanFleksibelUI();
@@ -16798,6 +16851,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     createdFolderId = '';
     userFolderUrl = '';
     extractedPdfData = null;
+    semak2027Active = true;
 
     const ubahMaklumatInput = document.getElementById('input_ubah_maklumat');
     const ubahGredInput = document.getElementById('input_ubah_gred');
@@ -16819,6 +16873,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
     addPerson();
     try { clearDocUploads(); } catch (e) {}
+    try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
+    setTimeout(function() { try { refreshDocSlots(); } catch (e) {} }, 60);
     // KOD BARU: Guna Custom Modal Animation
     await CustomAppModal.alert("Borang telah diset semula.", "Berjaya", "success");
 
@@ -16866,6 +16922,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       'borang_tatatertib', 'borang_justifikasi', 'input_justifikasi', 'borang_emel_syarikat', 'spkkDuration', 'stbDuration', 'ssm_date_input',
       'ssm_status', 'bank_date_input', 'bank_sign_input', 'bank_status_input',
       'doc_carta_status', 'doc_peta_status', 'doc_gambar_status', 'doc_sewa_status',
+      'doc_kendiri_tarikh', 'doc_kendiri_cop', 'doc_kendiri_status',
       'kwsp_date_1', 'kwsp_s1', 'kwsp_date_2', 'kwsp_s2', 'kwsp_date_3', 'kwsp_s3',
       'db_status_hantar_spi',
       'borang_no_telefon',
@@ -16885,9 +16942,13 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     emailGenKepadaLastSaved = '';
     syncDatepickers(document.body);
 
-    ['borang_tatatertib','borang_syor_status','db_tatatertib','db_syor','db_syor_status'].forEach(id => {
+    ['borang_tatatertib','borang_syor_status','db_tatatertib','db_syor','db_syor_status','doc_kendiri_cop'].forEach(id => {
       setButtonGroupValue(id, '');
     });
+    document.querySelectorAll('#tab-checker input[id^="semak2027"]').forEach(function(cb) {
+      if (cb.type === 'checkbox') cb.checked = false;
+    });
+    semak2027Active = true;
     refreshMedanFleksibelUI();
 
     const pelBtnGroup = document.getElementById('pelulus_button_group');
@@ -16939,6 +17000,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       'stb_doc_files'
     ]);
     try { clearDocUploads(); } catch (e) {}
+    try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
 
     console.log("V6.5.2 Borang telah direset untuk edit.");
     updateSendToSheetState();
@@ -18698,26 +18760,37 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
     // RESET PENTING: Kosongkan borang semakan dahulu supaya tiada data syarikat lain tertinggal
     resetCheckerForm();
+    semak2027Active = false;
 
     if (item.borang_json && item.borang_json.trim() !== '') {
         try {
             const parsedData = JSON.parse(item.borang_json);
+            const isSemak2027Record = !!(parsedData.semak2027 && typeof parsedData.semak2027 === 'object');
+            semak2027Active = isSemak2027Record;
+            if (isSemak2027Record) {
+                applySemak2027MetaToDom(parsedData.semak2027);
+            }
             
             // 1. Masukkan nilai ke elemen berdasarkan ID
-            Object.keys(parsedData).forEach(key => {
-                if (key === 'personnel' || key === 'jenisApp') return; // Skip khas untuk jenisApp & personnel
-                
-                const el = document.getElementById(key);
-                if (el) {
-                    if (el.type === 'checkbox' || el.type === 'radio') {
-                        el.checked = parsedData[key];
-                    } else if (el.type !== 'file') {
-                        el.value = parsedData[key];
+            isSemak2027Restoring = true;
+            try {
+                Object.keys(parsedData).forEach(key => {
+                    if (key === 'personnel' || key === 'jenisApp') return; // Skip khas untuk jenisApp & personnel
+
+                    const el = document.getElementById(key);
+                    if (el) {
+                        if (el.type === 'checkbox' || el.type === 'radio') {
+                            el.checked = parsedData[key];
+                        } else if (el.type !== 'file') {
+                            el.value = parsedData[key];
+                        }
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
                     }
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                }
-            });
+                });
+            } finally {
+                isSemak2027Restoring = false;
+            }
 
             // Fallback rekod lama: Catatan/Justifikasi & emel.
             applyLegacyBorangFlexFields(parsedData, item.syor_status);
@@ -18770,7 +18843,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             // 3b. Restore fail dokumen statik (X -> upload, berbilang fail)
             try {
               window.__docFiles = window.__docFiles || {};
-              ['ssm_file','doc_carta_file','doc_peta_file','doc_gambar_file','doc_sewa_file','kwsp_1_file','kwsp_2_file','kwsp_3_file'].forEach(function(k) {
+              ['ssm_file','doc_carta_file','doc_peta_file','doc_gambar_file','doc_sewa_file','doc_kendiri_file','kwsp_1_file','kwsp_2_file','kwsp_3_file'].forEach(function(k) {
                 const lst = (typeof normFileList === 'function') ? normFileList(parsedData[k]) : (Array.isArray(parsedData[k]) ? parsedData[k] : (parsedData[k] && parsedData[k].url ? [parsedData[k]] : []));
                 if (lst.length > 0) window.__docFiles[k] = lst;
                 else delete window.__docFiles[k];
@@ -18778,6 +18851,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               persistDocFiles();
               setTimeout(function() { try { refreshDocSlots(); } catch (e) {} }, 150);
             } catch (e) {}
+
+            setButtonGroupValue('doc_kendiri_cop', parsedData.doc_kendiri_cop || '');
+            try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
+            try { refreshDocSlots(); } catch (e) {}
 
             // 4. SELAMATKAN KE DALAM MEMORI (HINDARI OVERWRITE OLEH switchTab)
             formStates['stb'] = parsedData;
@@ -18788,6 +18865,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                 initializeTickButtons();
                 setButtonGroupValue('borang_tatatertib', parsedData.borang_tatatertib);
                 setButtonGroupValue('borang_syor_status', String(parsedData.borang_syor_status || item.syor_status || '').trim().toUpperCase());
+                setButtonGroupValue('doc_kendiri_cop', parsedData.doc_kendiri_cop || '');
+                refreshSemak2027UI({ skipDocRefresh: true });
                 refreshMedanFleksibelUI();
             }, 100);
 
@@ -18807,6 +18886,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     }
     
     // Jika tiada JSON, buka Input Database (lalai seperti sistem asal)
+    semak2027Active = false;
+    try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
     switchTab('db');
     syncDatepickers(document.body);
     refreshMedanFleksibelUI();
@@ -19050,7 +19131,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       if (!hasBorangVal(d)) return '';
       const s = String(d).trim();
       const m = s.match(/^(\d{4})-(\d{2})$/);
-      if (m) return m[2] + '/' + m[1];
+      if (m) return m[2] + '-' + m[1];
       return formatDateDisplay(s);
     };
     const statusBadgeBorang = (v) => {
@@ -19132,6 +19213,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       bjParsed = (bj && typeof bj === 'object') ? bj : null;
       if (bjParsed) {
         const bjRef = bjParsed;
+        const semakVis = computeSavedSemak2027Visibility(bjRef);
+        const savedLegacy = !semakVis;
+        const savedJenis = String(bjRef.jenisApp || '').trim().toLowerCase();
+        const isVisSaved = function(key) { return !semakVis || !!semakVis[key]; };
         // 1) Maklumat asas borang (kekal, cuma kemas — tanpa SSM di sini kerana dipindah ke seksyen E-INFO SSM)
         const jenisMap = { baru: 'BARU', pembaharuan: 'PEMBAHARUAN', ubah_maklumat: 'UBAH MAKLUMAT', ubah_gred: 'UBAH GRED' };
         const jenisAppVal = bjRef.jenisApp ? (jenisMap[String(bjRef.jenisApp).toLowerCase()] || String(bjRef.jenisApp).toUpperCase()) : '';
@@ -19170,7 +19255,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
 
         // 1B) MAKLUMAT E-INFO SSM — kiri papar tarikh sahaja, kanan dokumen (kosong=Tidak Berkaitan)
-        {
+        if (isVisSaved('ssm')) {
           const ssmHasFile = hasDocFiles(bjRef.ssm_file);
           const ssmDateVal = hasBorangVal(bjRef.ssm_date_input)
             ? `<span style="font-weight:700;">${escapeHtml(fmtBorangDate(bjRef.ssm_date_input))}</span>`
@@ -19179,8 +19264,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           borangHtml += `<div class="view-section"><div class="view-section-header"><i class="fa-solid fa-circle-nodes fa-ico"></i>MAKLUMAT E-INFO SSM</div><div class="view-grid"><div class="view-row"><span class="view-label">TARIKH SEMAKAN SSM</span><span class="view-value">${ssmDateVal}</span></div><div class="view-row"><span class="view-label">DOKUMEN E-INFO SSM</span><span class="view-value">${ssmDokVal}</span></div></div></div>`;
         }
 
-        // 2) SURAT PENGESAHAN BANK — sentiasa papar (kemas), jangan sembunyi
-        {
+        // 2) SURAT PENGESAHAN BANK — papar hanya jika medan bank berkenaan (legasi kekal)
+        if (isVisSaved('bank')) {
           let bankList = Array.isArray(bj.banks) ? bj.banks.slice() : [];
           if (bankList.length === 0 && (hasBorangVal(bj.bank_date_input) || hasBorangVal(bj.bank_sign_input) || hasBorangVal(bj.bank_status_input))) {
             bankList = [{ bank: '', account: '', bank_date: bj.bank_date_input || '', mode: ['CEK'], sign_syarat: bj.bank_sign_input || '', sign_status: bj.bank_status_input || '', online_maker: '', online_checker: '' }];
@@ -19221,7 +19306,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         const plist = Array.isArray(bj.personnel) ? bj.personnel : [];
         const plistShown = plist.filter(function(p) {
           if (!p || typeof p !== 'object') return false;
-          return hasBorangVal(p.name) || (Array.isArray(p.roles) && p.roles.length > 0) || hasBorangVal(p.s_ic) || hasBorangVal(p.s_sb) || hasBorangVal(p.s_epf) || hasBorangVal(p.c_date) || hasBorangVal(p.c_status) || hasDocFiles(p.ic_file) || hasDocFiles(p.sb_file) || hasDocFiles(p.epf_file) || hasDocFiles(p.comp_file);
+          const pv = savedLegacy ? { ic: true, sb: true, epf: true, comp: true } : getPersonDocVisibilityFromData(p, savedJenis, false);
+          return hasBorangVal(p.name) || (Array.isArray(p.roles) && p.roles.length > 0) ||
+            (pv.ic && (hasBorangVal(p.s_ic) || hasDocFiles(p.ic_file))) ||
+            (pv.sb && (hasBorangVal(p.s_sb) || hasDocFiles(p.sb_file))) ||
+            (pv.epf && (hasBorangVal(p.s_epf) || hasDocFiles(p.epf_file))) ||
+            hasBorangVal(p.c_date) || hasBorangVal(p.c_status) || hasDocFiles(p.comp_file);
         });
         if (plistShown.length > 0) {
           let rows = '';
@@ -19229,13 +19319,15 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
             const nm = hasBorangVal(p.name) ? escapeHtml(String(p.name).toUpperCase()) : '-';
             const rolesArr = Array.isArray(p.roles) ? p.roles.filter(function(r){ return hasBorangVal(r); }) : [];
             const rolesBadges = rolesArr.length > 0 ? rolesArr.map(roleBadge).join(' ') : `<span style="color:#94a3b8;">-</span>`;
-            const statHideTB = (label, val, file) => {
+            const pvSaved = savedLegacy ? { ic: true, sb: true, epf: true, comp: true } : getPersonDocVisibilityFromData(p, savedJenis, false);
+            const statHideTB = (label, val, file, visible) => {
+              if (visible === false) return '';
               if (isTidakBerkaitanVal(val) && !hasDocFiles(file)) return '';
               return `${miniLabel(label)} ${lengkapBadge(val, hasDocFiles(file))}`;
             };
-            const icPart = statHideTB('IC', p.s_ic, p.ic_file);
-            const sbPart = statHideTB('SB', p.s_sb, p.sb_file);
-            const epfPart = statHideTB('EPF', p.s_epf, p.epf_file);
+            const icPart = statHideTB('IC', p.s_ic, p.ic_file, pvSaved.ic);
+            const sbPart = statHideTB('SB', p.s_sb, p.sb_file, pvSaved.sb);
+            const epfPart = statHideTB('EPF', p.s_epf, p.epf_file, pvSaved.epf);
             let extra = '';
             if (p.isCompany) {
               const cd = hasBorangVal(p.c_date) ? escapeHtml(fmtBorangDate(p.c_date)) : '-';
@@ -19255,39 +19347,55 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               extra = ` <span style="font-size:0.72rem; color:#64748b;">(${escapeHtml(fmtBorangDate(p.c_date) || '-')} ${csHide2})</span>`;
             }
             let pFiles = '';
-            pFiles += docLinkSmall(p.ic_file);
-            pFiles += docLinkSmall(p.sb_file);
-            pFiles += docLinkSmall(p.epf_file);
+            if (pvSaved.ic) pFiles += docLinkSmall(p.ic_file);
+            if (pvSaved.sb) pFiles += docLinkSmall(p.sb_file);
+            if (pvSaved.epf) pFiles += docLinkSmall(p.epf_file);
             pFiles += docLinkSmall(p.comp_file);
-            const baruTag = p.baruTambah ? ' <span class="status-badge" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b; font-size:0.65rem;">BARU TAMBAH</span>' : '';
+            const showBaruTagSaved = p.baruTambah && (savedLegacy || savedJenis !== 'baru');
+            const baruTag = showBaruTagSaved ? ' <span class="status-badge" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b; font-size:0.65rem;">BARU TAMBAH</span>' : '';
             rows += `<div class="view-row full-width person-neat"><span class="view-label" style="font-size:0.95rem;font-weight:800;color:#0f172a;letter-spacing:0.2px;">${nm}${baruTag}</span><span class="view-value"><span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${rolesBadges}${icPart}${sbPart}${epfPart}${extra}${pFiles}</span></span></div>`;
           });
           borangHtml += `<div class="view-section"><div class="view-section-header"><i class="fa-solid fa-users fa-ico"></i>PENGARAH, PEMEGANG SAHAM &amp; PERSONEL</div><div class="view-grid person-grid">${rows}</div></div>`;
         }
 
-        // 4) STATUS DOKUMEN SOKONGAN — sentiasa papar semua 7 baris ikut contoh (kemas 2 kolum)
+        // 4) STATUS DOKUMEN SOKONGAN — papar medan berkenaan sahaja (legasi: semua 7 baris)
         {
-          const dokMapNeat = [
-            ['CARTA ORGANISASI', bj.doc_carta_status, bj.doc_carta_file],
-            ['PETA LAKARAN PREMIS', bj.doc_peta_status, bj.doc_peta_file],
-            ['GAMBAR PREMIS', bj.doc_gambar_status, bj.doc_gambar_file],
-            ['DOKUMEN PEMILIKAN (SEWA / HAK MILIK)', bj.doc_sewa_status, bj.doc_sewa_file]
-          ];
           let dokInner = '';
+          const dokMapNeat = [
+            ['carta', 'CARTA ORGANISASI', bj.doc_carta_status, bj.doc_carta_file],
+            ['peta', 'PETA LAKARAN PREMIS', bj.doc_peta_status, bj.doc_peta_file],
+            ['gambar', 'GAMBAR PREMIS', bj.doc_gambar_status, bj.doc_gambar_file],
+            ['premis', 'DOKUMEN PREMIS', bj.doc_sewa_status, bj.doc_sewa_file]
+          ];
           dokMapNeat.forEach(function(tri) {
-            const hasF = hasDocFiles(tri[2]);
-            dokInner += `<div class="view-row"><span class="view-label">${tri[0]}</span><span class="view-value"><span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${lengkapBadge(tri[1], hasF)}${docLinkSmall(tri[2])}</span></span></div>`;
+            if (!isVisSaved(tri[0])) return;
+            const hasF = hasDocFiles(tri[3]);
+            dokInner += `<div class="view-row"><span class="view-label">${tri[1]}</span><span class="view-value"><span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${lengkapBadge(tri[2], hasF)}${docLinkSmall(tri[3])}</span></span></div>`;
           });
-          const kwspFiles = [bj.kwsp_1_file, bj.kwsp_2_file, bj.kwsp_3_file];
-          for (let k = 1; k <= 3; k++) {
-            const ss = bj['kwsp_s' + k];
-            const ff = kwspFiles[k - 1];
-            const dd = bj['kwsp_date_' + k];
-            const hasF = hasDocFiles(ff);
-            const dateTxt = hasBorangVal(dd) ? `<span style="font-size:0.8rem;color:#475569;font-weight:700;">${escapeHtml(fmtBorangDate(dd))}</span>` : '';
-            dokInner += `<div class="view-row"><span class="view-label" style="font-size:0.85rem;">KWSP BULAN ${k}</span><span class="view-value"><span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${lengkapBadge(ss, hasF)}${dateTxt}${docLinkSmall(ff)}</span></span></div>`;
+          if (semakVis && semakVis.kendiri) {
+            const kendiriHasF = hasDocFiles(bj.doc_kendiri_file);
+            dokInner += `<div class="view-row"><span class="view-label">BORANG PENGESAHAN KENDIRI</span><span class="view-value"><span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${lengkapBadge(bj.doc_kendiri_status, kendiriHasF)}${docLinkSmall(bj.doc_kendiri_file)}</span></span></div>`;
+            if (hasBorangVal(bj.doc_kendiri_tarikh)) {
+              dokInner += `<div class="view-row"><span class="view-label" style="font-size:0.85rem;">TARIKH BORANG PENGESAHAN KENDIRI</span><span class="view-value"><span style="font-weight:700;">${escapeHtml(fmtBorangDate(bj.doc_kendiri_tarikh))}</span></span></div>`;
+            }
+            if (hasBorangVal(bj.doc_kendiri_cop)) {
+              dokInner += `<div class="view-row"><span class="view-label" style="font-size:0.85rem;">COP SYARIKAT (BORANG PENGESAHAN KENDIRI)</span><span class="view-value">${statusBadgeBorang(bj.doc_kendiri_cop)}</span></div>`;
+            }
           }
-          borangHtml += `<div class="view-section"><div class="view-section-header"><i class="fa-solid fa-file-circle-check fa-ico"></i>STATUS DOKUMEN SOKONGAN</div><div class="view-grid">${dokInner}</div></div>`;
+          if (isVisSaved('kwsp')) {
+            const kwspFiles = [bj.kwsp_1_file, bj.kwsp_2_file, bj.kwsp_3_file];
+            for (let k = 1; k <= 3; k++) {
+              const ss = bj['kwsp_s' + k];
+              const ff = kwspFiles[k - 1];
+              const dd = bj['kwsp_date_' + k];
+              const hasF = hasDocFiles(ff);
+              const dateTxt = hasBorangVal(dd) ? `<span style="font-size:0.8rem;color:#475569;font-weight:700;">${escapeHtml(fmtBorangDate(dd))}</span>` : '';
+              dokInner += `<div class="view-row"><span class="view-label" style="font-size:0.85rem;">KWSP BULAN ${k}</span><span class="view-value"><span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${lengkapBadge(ss, hasF)}${dateTxt}${docLinkSmall(ff)}</span></span></div>`;
+            }
+          }
+          if (dokInner) {
+            borangHtml += `<div class="view-section"><div class="view-section-header"><i class="fa-solid fa-file-circle-check fa-ico"></i>STATUS DOKUMEN SOKONGAN</div><div class="view-grid">${dokInner}</div></div>`;
+          }
         }
       }
     } catch (e) { borangHtml = ''; }
@@ -20085,7 +20193,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           return document.getElementById('db_catatan')?.value || document.getElementById('db_justifikasi')?.value || '';
         })(),
         pengesyor: document.getElementById('db_pengesyor')?.value || '',
-        createFolder: document.getElementById('cbCreateDriveFolder')?.checked || false,
+        createFolder: (function() {
+          const cbCreate = document.getElementById('cbCreateDriveFolder');
+          return cbCreate ? !!cbCreate.checked : true;
+        })(),
         lawatan_tarikh: lawatanTarikh,
         lawatan_submit_sptb: lawatanSubmitSptb,
         lawatan_syor: lawatanSyor,
@@ -20134,6 +20245,19 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       }
 
       submitData(payload, "Rekod berjaya disimpan!", async (result) => {
+        // V7.15.0: Folder auto-dicipta semasa hantar rekod baharu — kemas kini Pautan Google Drive.
+        try {
+          if (result && result.status === 'success') {
+            const folderUrlResult = result.pautan || result.folder_url || '';
+            const folderIdResult = result.folderId || result.folder_id || '';
+            if (folderUrlResult) {
+              applyDriveFolderResult(folderUrlResult, folderIdResult, result.user_folder_url || result.userFolderUrl || '');
+            } else if (folderIdResult) {
+              createdFolderId = folderIdResult;
+              updateOpenDriveButton();
+            }
+          }
+        } catch (e) {}
         let message = "";
         if (isSiasatBypassKePelulus) {
           message = "Rekod berjaya dikemaskini. (Sudah ada Date Submit ke SPI — tidak dihantar semula ke Pelulus)";
@@ -20229,9 +20353,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
     });
 
-    ['borang_tatatertib','borang_syor_status','db_tatatertib','db_syor','db_syor_status'].forEach(id => {
+    ['borang_tatatertib','borang_syor_status','db_tatatertib','db_syor','db_syor_status','doc_kendiri_cop'].forEach(id => {
       setButtonGroupValue(id, '');
     });
+    semak2027Active = true;
     refreshMedanFleksibelUI();
     
     // Reset flag Date Submit (borang kosong — SIASAT dibenarkan semula)
@@ -20339,6 +20464,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       'stb_doc_files'
     ]);
     try { clearDocUploads(); } catch (e) {}
+    try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
+    setTimeout(function() { try { refreshDocSlots(); } catch (e) {} }, 60);
 
     console.log("V6.5.2 Borang telah direset sepenuhnya selepas hantar data.");
 
@@ -20793,12 +20920,16 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   const personnelList = document.getElementById('personnelList');
   const addPersonBtn = document.getElementById('addPersonBtn');
 
-  // Papar checkbox BARU TAMBAH pada kad personel hanya untuk UBAH MAKLUMAT
+  // Papar checkbox BARU TAMBAH pada kad personel untuk jenis bukan BARU (mod 2027),
+  // atau hanya UBAH MAKLUMAT untuk rekod legasi.
   function syncBaruTambahVisibility(scopeEl) {
-    const isUbah = document.querySelector('input[name="jenisApp"]:checked')?.value === 'ubah_maklumat';
+    const jenis = getSelectedJenisAppValue();
+    const show = semak2027Active
+      ? (jenis === 'pembaharuan' || jenis === 'ubah_maklumat' || jenis === 'ubah_gred')
+      : (jenis === 'ubah_maklumat');
     const root = scopeEl || document;
     root.querySelectorAll('.baru-tambah-wrap').forEach(el => {
-      el.style.display = isUbah ? 'inline-flex' : 'none';
+      el.style.display = show ? 'inline-flex' : 'none';
     });
   }
 
@@ -20832,21 +20963,29 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     return isExtraRoleOnlyPersonnel(roles, isCompany);
   }
 
-  // Sembunyikan medan IC/SB (termasuk slot muat naik) dan kekalkan EPF sahaja.
-  // Nilai IC/SB sedia ada tidak dipadam — ia muncul semula jika jawatan utama ditanda.
+  // Kawal medan IC/SB/EPF personel ikut peraturan 2027 (atau legasi).
+  // Nilai sedia ada tidak dipadam — hanya paparan yang disembunyikan.
   function syncPersonnelDocFields(card) {
     if (!card) return;
-    const extraOnly = personIsExtraRoleOnly(card);
-    ['ic', 'sb'].forEach(function(type) {
+    const pv = getPersonDocVisibilityFromCard(card);
+    const isCompany = !!(card.querySelector('.is-company')?.checked);
+    ['ic', 'sb', 'epf'].forEach(function(type) {
       const field = card.querySelector('.person-field-' + type);
-      if (field) field.style.display = extraOnly ? 'none' : '';
+      if (field) field.style.display = pv[type] ? '' : 'none';
     });
     const fields = card.querySelector('.person-fields');
     if (fields) {
-      fields.classList.toggle('extra-role-epf-only', extraOnly);
-      fields.style.gridTemplateColumns = extraOnly ? '1fr' : '';
+      const visibleCount = ['ic', 'sb', 'epf'].filter(function(t) { return pv[t]; }).length;
+      const onlyEpf = visibleCount === 1 && pv.epf && !pv.ic && !pv.sb;
+      fields.classList.toggle('extra-role-epf-only', onlyEpf);
+      if (!isCompany) {
+        fields.style.display = visibleCount > 0 ? 'grid' : 'none';
+        fields.style.gridTemplateColumns = visibleCount === 3 ? '' : (visibleCount > 0 ? 'repeat(' + visibleCount + ', minmax(0, 1fr))' : '');
+      }
     }
-    card.classList.toggle('person-extra-role-only', extraOnly);
+    const onlyEpfCard = pv.epf && !pv.ic && !pv.sb && !isCompany;
+    card.classList.toggle('person-extra-role-only', onlyEpfCard);
+    card.classList.toggle('person-fields-hidden', !isCompany && !(pv.ic || pv.sb || pv.epf));
   }
 
   // Selaraskan label tarikh & hint pada kad syarikat mengikut pilihan SSM/BCPLC/Badan Berkanun
@@ -21004,6 +21143,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     div.querySelectorAll('.role-cb').forEach(cb => {
       cb.addEventListener('change', () => {
         syncPersonnelDocFields(div);
+        try { refreshDynamicDocSlots(); } catch (e) {}
         saveFormData();
       });
     });
@@ -21014,7 +21154,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
     const baruTambahCb = div.querySelector('.baru-tambah-cb');
     if (baruTambahCb) {
-      baruTambahCb.addEventListener('change', () => syncBaruTambahHighlight(div));
+      baruTambahCb.addEventListener('change', () => {
+        syncBaruTambahHighlight(div);
+        syncPersonnelDocFields(div);
+        try { refreshDynamicDocSlots(); } catch (e) {}
+        try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
+      });
     }
 
     // Papar checkbox BARU TAMBAH jika jenis semasa ialah UBAH MAKLUMAT
@@ -21034,6 +21179,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         }
         syncCompanyDocUI(div);
         syncPersonnelDocFields(div);
+        try { refreshDynamicDocSlots(); } catch (e) {}
       });
     }
 
@@ -21646,23 +21792,26 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const statusCetak = statusRaw || '-';
     if (!dateStr && !statusRaw) return '-';
     if (!dateStr) return `- (${statusCetak})`;
-    if (dateStr.includes('-')) {
-      const parts = dateStr.split('-');
+    const raw = String(dateStr).trim();
+    if (raw.includes('-')) {
+      const parts = raw.split('-');
       if (parts.length === 2) {
-        return `${parts[1]}/${parts[0].slice(-2)} (${statusCetak})`;
+        if (parts[0].length === 4) return `${parts[1]}-${parts[0]} (${statusCetak})`;
+        if (parts[1].length === 4) return `${parts[0]}-${parts[1]} (${statusCetak})`;
       }
     }
-    return `${dateStr} (${statusCetak})`;
+    return `${raw} (${statusCetak})`;
   }
 
   function formatDateDisplay(isoStr) {
-    if(!isoStr) return '';
-    if (isoStr.includes('✓')) return isoStr;
-    if (isoStr.includes('/')) return isoStr; 
-
-    const d = new Date(isoStr);
-    if(isNaN(d)) return isoStr;
-    return `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
+    if (!isoStr) return '';
+    const raw = String(isoStr).trim();
+    if (!raw) return '';
+    if (raw.includes('✓')) return raw;
+    const d = parseRecordDateValue(raw);
+    if (!d || isNaN(d)) return raw;
+    const pad = function(n) { return String(n).padStart(2, '0'); };
+    return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
   }
 
   // Tarikh SPI untuk paparan: utamakan date_submit (J), fallback tarikh_hantar_spi (Q).
@@ -21687,13 +21836,308 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const s = String(v).trim();
     let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (m) return m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
-    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-    if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
+    m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (m) {
+      let day = parseInt(m[1], 10);
+      let month = parseInt(m[2], 10);
+      if (month > 12 && day <= 12) { const tmp = day; day = month; month = tmp; }
+      return m[3] + '-' + pad(month) + '-' + pad(day);
+    }
     const d = new Date(s);
     if (!isNaN(d.getTime())) {
       return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
     }
     return '';
+  }
+
+  // =========================================================================
+  // V7.15.0: SEMAKAN 2027 — kawalan syarat, keterlihatan & metadata
+  // =========================================================================
+  function getSelectedJenisAppValue() {
+    const radio = document.querySelector('input[name="jenisApp"]:checked');
+    return radio ? String(radio.value || '').trim().toLowerCase() : '';
+  }
+
+  function getSelectedUbahMaklumatSubtypes() {
+    return SEMAK2027_SUBTYPE_DEFS.filter(function(def) {
+      const el = document.getElementById(def.id);
+      return !!(el && el.checked);
+    }).map(function(def) { return def.key; });
+  }
+
+  function isSemakChecked(id) {
+    const el = document.getElementById(id);
+    return !!(el && el.checked);
+  }
+
+  function getSemak2027DomInput() {
+    return {
+      jenis: getSelectedJenisAppValue(),
+      gred: String(document.getElementById('borang_gred')?.value || '').trim().toUpperCase(),
+      subtypes: getSelectedUbahMaklumatSubtypes(),
+      alamatBerubah: isSemakChecked('semak2027AlamatBerubah'),
+      tiadaPekerja: isSemakChecked('semak2027TiadaPekerja'),
+      bankBerkaitan: isSemakChecked('semak2027BankBerkaitan'),
+      cartaBerkaitan: isSemakChecked('semak2027CartaBerkaitan'),
+      ubahGredPengecualian: isSemakChecked('semak2027UbahGredPengecualian'),
+      hasNewNominee: Array.prototype.some.call(document.querySelectorAll('.person-card'), function(card) {
+        return !!(card.querySelector('.baru-tambah-cb')?.checked);
+      })
+    };
+  }
+
+  function computeSemak2027Visibility(opts) {
+    const o = opts || {};
+    const jenis = String(o.jenis || '').trim().toLowerCase();
+    const gred = String(o.gred || '').trim().toUpperCase();
+    const subs = Array.isArray(o.subtypes) ? o.subtypes.map(function(s) { return String(s || '').toLowerCase().trim(); }).filter(Boolean) : [];
+    const hasSub = function(k) { return subs.indexOf(k) !== -1; };
+    const isBaru = jenis === 'baru';
+    const isPembaharuan = jenis === 'pembaharuan';
+    const isUbahMaklumat = jenis === 'ubah_maklumat';
+    const isUbahGred = jenis === 'ubah_gred';
+    if (!isBaru && !isPembaharuan && !isUbahMaklumat && !isUbahGred) {
+      // Tiada jenis dipilih (borang baharu belum bermula) — kekalkan paparan asal.
+      return { ssm: true, bank: true, carta: true, kwsp: true, gambar: true, premis: true, peta: true, kendiri: false };
+    }
+    if (isUbahGred && !!o.ubahGredPengecualian) {
+      return { ssm: false, bank: false, carta: false, kwsp: false, gambar: false, premis: false, peta: false, kendiri: false };
+    }
+    const hanyaPenama = isUbahMaklumat && subs.length === 1 && subs[0] === 'penama';
+    const ssm = isBaru || isPembaharuan || isUbahGred || (isUbahMaklumat && !hanyaPenama);
+    const bank = isBaru || isPembaharuan || (isUbahMaklumat && !!o.bankBerkaitan);
+    const carta = isBaru
+      ? !o.tiadaPekerja
+      : (isUbahMaklumat
+        ? (hasSub('pengarah') || hasSub('pemilik') || hasSub('penama')) && !!o.cartaBerkaitan
+        : (isPembaharuan ? (!!o.hasNewNominee && ['G2', 'G3', 'G4', 'G5', 'G6', 'G7'].indexOf(gred) !== -1) : false));
+    const kwsp = isBaru
+      ? !o.tiadaPekerja
+      : (isPembaharuan ? true : (isUbahMaklumat ? (hasSub('pengarah') || hasSub('penama')) : false));
+    const ubahAlamat = isUbahMaklumat && hasSub('alamat');
+    const alamatBerubah = isPembaharuan && !!o.alamatBerubah;
+    const ubahGredG1 = isUbahGred && gred === 'G1';
+    const gambar = isBaru || ubahAlamat || alamatBerubah || ubahGredG1;
+    const premis = isBaru || ubahAlamat || alamatBerubah || ubahGredG1;
+    const peta = isBaru || ubahAlamat || alamatBerubah || ubahGredG1;
+    const kendiri = isBaru || isPembaharuan;
+    return {
+      ssm: !!ssm,
+      bank: !!bank,
+      carta: !!carta,
+      kwsp: !!kwsp,
+      gambar: !!gambar,
+      premis: !!premis,
+      peta: !!peta,
+      kendiri: !!kendiri
+    };
+  }
+
+  function getCurrentSemak2027Visibility() {
+    if (!semak2027Active) {
+      return { legacy: true, ssm: true, bank: true, carta: true, kwsp: true, gambar: true, premis: true, peta: true, kendiri: false };
+    }
+    return computeSemak2027Visibility(getSemak2027DomInput());
+  }
+
+  function getSemak2027MetaForSave() {
+    const input = getSemak2027DomInput();
+    return {
+      version: 2027,
+      subtypes: input.subtypes.slice(),
+      ubahMaklumatSubtypes: input.subtypes.slice(),
+      alamatBerubah: !!input.alamatBerubah,
+      tiadaPekerja: !!input.tiadaPekerja,
+      bankBerkaitan: !!input.bankBerkaitan,
+      cartaBerkaitan: !!input.cartaBerkaitan,
+      ubahGredPengecualian: !!input.ubahGredPengecualian,
+      hasNewNominee: !!input.hasNewNominee,
+      visible: computeSemak2027Visibility(input)
+    };
+  }
+
+  function applySemak2027MetaToDom(meta) {
+    if (!meta || typeof meta !== 'object') return;
+    const subs = Array.isArray(meta.subtypes) ? meta.subtypes : (Array.isArray(meta.ubahMaklumatSubtypes) ? meta.ubahMaklumatSubtypes : []);
+    SEMAK2027_SUBTYPE_DEFS.forEach(function(def) {
+      const el = document.getElementById(def.id);
+      if (el) el.checked = subs.indexOf(def.key) !== -1;
+    });
+    const map = {
+      semak2027AlamatBerubah: 'alamatBerubah',
+      semak2027TiadaPekerja: 'tiadaPekerja',
+      semak2027BankBerkaitan: 'bankBerkaitan',
+      semak2027CartaBerkaitan: 'cartaBerkaitan',
+      semak2027UbahGredPengecualian: 'ubahGredPengecualian'
+    };
+    Object.keys(map).forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el && Object.prototype.hasOwnProperty.call(meta, map[id])) el.checked = !!meta[map[id]];
+    });
+  }
+
+  function computeSavedSemak2027Visibility(bj) {
+    if (!bj || !bj.semak2027 || typeof bj.semak2027 !== 'object') return null;
+    const meta = bj.semak2027;
+    const subs = Array.isArray(meta.subtypes) ? meta.subtypes : (Array.isArray(meta.ubahMaklumatSubtypes) ? meta.ubahMaklumatSubtypes : []);
+    const personnel = Array.isArray(bj.personnel) ? bj.personnel : [];
+    const input = {
+      jenis: String(bj.jenisApp || '').trim().toLowerCase().replace(/\s+/g, '_'),
+      gred: String(bj.borang_gred || '').trim().toUpperCase(),
+      subtypes: subs,
+      alamatBerubah: !!meta.alamatBerubah,
+      tiadaPekerja: !!meta.tiadaPekerja,
+      bankBerkaitan: !!meta.bankBerkaitan,
+      cartaBerkaitan: !!meta.cartaBerkaitan,
+      ubahGredPengecualian: !!meta.ubahGredPengecualian,
+      hasNewNominee: Object.prototype.hasOwnProperty.call(meta, 'hasNewNominee')
+        ? !!meta.hasNewNominee
+        : personnel.some(function(p) { return !!(p && p.baruTambah); })
+    };
+    const computed = computeSemak2027Visibility(input);
+    if (meta.visible && typeof meta.visible === 'object') {
+      ['ssm', 'bank', 'carta', 'kwsp', 'gambar', 'premis', 'peta', 'kendiri'].forEach(function(k) {
+        if (typeof meta.visible[k] === 'boolean') computed[k] = meta.visible[k];
+      });
+    }
+    return computed;
+  }
+
+  function getPersonDocVisibility(roles, isCompany, baruTambah, jenis, isLegacy) {
+    const list = Array.isArray(roles)
+      ? roles.map(function(r) { return String(r || '').toUpperCase().trim(); }).filter(Boolean)
+      : [];
+    if (isLegacy) {
+      if (isCompany) return { ic: false, sb: false, epf: false, comp: true };
+      const extraRoles = ['K.KEW', 'MAKER', 'CHECKER'];
+      const mainRoles = ['PENGARAH', 'P.EKUITI', 'P.SPKK', 'T.T CEK'];
+      const hasExtra = extraRoles.some(function(r) { return list.indexOf(r) !== -1; });
+      const hasMain = mainRoles.some(function(r) { return list.indexOf(r) !== -1; });
+      const extraOnly = hasExtra && !hasMain;
+      return { ic: !extraOnly, sb: !extraOnly, epf: true, comp: true };
+    }
+    if (isCompany) return { ic: false, sb: false, epf: false, comp: true };
+    const isBaru = String(jenis || '').trim().toLowerCase() === 'baru';
+    if (!isBaru && !baruTambah) return { ic: false, sb: false, epf: false, comp: false };
+    const extraRoles = ['K.KEW', 'MAKER', 'CHECKER'];
+    const mainRoles = ['PENGARAH', 'P.EKUITI', 'P.SPKK', 'T.T CEK'];
+    const hasExtra = extraRoles.some(function(r) { return list.indexOf(r) !== -1; });
+    const hasMain = mainRoles.some(function(r) { return list.indexOf(r) !== -1; });
+    const extraOnly = hasExtra && !hasMain;
+    // Jika PENGARAH atau P.EKUITI ditanda, EPF diabaikan walaupun jawatan lain turut ditanda.
+    const hasDirectorOrEquity = list.indexOf('PENGARAH') !== -1 || list.indexOf('P.EKUITI') !== -1;
+    return { ic: !extraOnly, sb: !extraOnly, epf: !hasDirectorOrEquity, comp: false };
+  }
+
+  function getPersonDocVisibilityFromCard(card) {
+    const roles = [];
+    if (card) card.querySelectorAll('.role-cb:checked').forEach(function(cb) { roles.push(cb.value); });
+    const isCompany = !!(card && card.querySelector('.is-company')?.checked);
+    const baruTambah = !!(card && card.querySelector('.baru-tambah-cb')?.checked);
+    return getPersonDocVisibility(roles, isCompany, baruTambah, getSelectedJenisAppValue(), semak2027Active !== true);
+  }
+
+  function getPersonDocVisibilityFromData(p, jenis, isLegacy) {
+    if (!p || typeof p !== 'object') return { ic: true, sb: true, epf: true, comp: false };
+    return getPersonDocVisibility(p.roles || [], !!p.isCompany, !!p.baruTambah, jenis, isLegacy);
+  }
+
+  function setSemakDisplay(id, show, displayValue) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.style.display = show ? (displayValue || '') : 'none';
+  }
+
+  function syncSemakKendiriCopButton() {
+    const hidden = document.getElementById('doc_kendiri_cop');
+    const group = document.querySelector('.btn-group[data-target="doc_kendiri_cop"]');
+    if (!hidden || !group) return;
+    group.querySelectorAll('.btn-option').forEach(function(btn) {
+      btn.classList.toggle('active', btn.dataset.value === hidden.value);
+    });
+  }
+
+  function refreshSemak2027UI(opts) {
+    opts = opts || {};
+    const jenis = getSelectedJenisAppValue();
+    const ubahMak = document.getElementById('input_ubah_maklumat');
+    const ubahGred = document.getElementById('input_ubah_gred');
+    if (ubahMak) ubahMak.style.display = (jenis === 'ubah_maklumat') ? 'block' : 'none';
+    if (ubahGred) ubahGred.style.display = (jenis === 'ubah_gred') ? 'block' : 'none';
+    syncSemakKendiriCopButton();
+
+    if (!semak2027Active) {
+      ['semak2027CondWrap', 'semak2027UbahMaklumatWrap', 'semak2027AlamatWrap', 'semak2027TiadaPekerjaWrap',
+       'semak2027BankBerkaitanWrap', 'semak2027CartaBerkaitanWrap', 'semak2027UbahGredWrap', 'semak2027KendiriWrap'
+      ].forEach(function(id) { setSemakDisplay(id, false); });
+      ['semak2027SsmWrap', 'semak2027BankWrap', 'semak2027DocsCard', 'semak2027CartaWrap',
+       'semak2027PetaWrap', 'semak2027GambarWrap', 'semak2027PremisWrap', 'semak2027KwspWrap'
+      ].forEach(function(id) { setSemakDisplay(id, true); });
+      try { syncBaruTambahVisibility(); } catch (e) {}
+      document.querySelectorAll('.person-card').forEach(function(card) {
+        try { syncPersonnelDocFields(card); } catch (e) {}
+      });
+      if (!opts.skipDocRefresh) { try { refreshDocSlots(); } catch (e) {} }
+      return;
+    }
+
+    const isKnownJenis = !!jenis;
+    setSemakDisplay('semak2027CondWrap', isKnownJenis);
+    setSemakDisplay('semak2027UbahMaklumatWrap', jenis === 'ubah_maklumat');
+    setSemakDisplay('semak2027AlamatWrap', jenis === 'pembaharuan');
+    setSemakDisplay('semak2027TiadaPekerjaWrap', jenis === 'baru');
+    setSemakDisplay('semak2027BankBerkaitanWrap', jenis === 'ubah_maklumat');
+    setSemakDisplay('semak2027UbahGredWrap', jenis === 'ubah_gred');
+    const subs = getSelectedUbahMaklumatSubtypes();
+    const showCartaCond = jenis === 'ubah_maklumat' && (subs.indexOf('pengarah') !== -1 || subs.indexOf('pemilik') !== -1 || subs.indexOf('penama') !== -1);
+    setSemakDisplay('semak2027CartaBerkaitanWrap', showCartaCond);
+
+    const vis = getCurrentSemak2027Visibility();
+    setSemakDisplay('semak2027SsmWrap', !!vis.ssm);
+    setSemakDisplay('semak2027BankWrap', !!vis.bank);
+    setSemakDisplay('semak2027KendiriWrap', !!vis.kendiri);
+    setSemakDisplay('semak2027CartaWrap', !!vis.carta);
+    setSemakDisplay('semak2027PetaWrap', !!vis.peta);
+    setSemakDisplay('semak2027GambarWrap', !!vis.gambar);
+    setSemakDisplay('semak2027PremisWrap', !!vis.premis);
+    setSemakDisplay('semak2027KwspWrap', !!vis.kwsp);
+    const anyDocs = !!(vis.carta || vis.peta || vis.gambar || vis.premis || vis.kwsp);
+    setSemakDisplay('semak2027DocsCard', anyDocs);
+
+    try { syncBaruTambahVisibility(); } catch (e) {}
+    document.querySelectorAll('.person-card').forEach(function(card) {
+      try { syncPersonnelDocFields(card); } catch (e) {}
+    });
+    if (!opts.skipDocRefresh) { try { refreshDocSlots(); } catch (e) {} }
+  }
+
+  function normalizeUbahTypeCompact(value) {
+    return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  }
+
+  // Auto-pilih subjenis Ubah Maklumat daripada teks jenis bakul (cth. "UBAH MAKLUMAT (Director/...)").
+  function autoSelectUbahMaklumatSubtypes(typeString) {
+    const compact = normalizeUbahTypeCompact(typeString);
+    const has = function(q) { return compact.indexOf(q) !== -1; };
+    const picked = {};
+    if (has('spkkresponsiblepersonnel') || has('responsiblepersonnel') || has('penamaspkk')) picked.penama = true;
+    if (has('shareholdersequity') || has('shareholderequity') || has('pemilikekuiti') || has('pemiliksaham')) picked.pemilik = true;
+    if (has('directorownerpartnersboardofdirectorscommitteemembers') || has('directorowner') || has('boardofdirectors') || has('committeemembers')) picked.pengarah = true;
+    if (has('registeredaddress') || has('businessaddress') || has('branchaddress') || has('correspondenceaddress') || has('alamatperniagaan') || has('alamatberdaftar')) picked.alamat = true;
+    const bankBerkaitan = has('stbbankdetails') || has('bankdetails') || has('maklumatbank');
+    const order = ['pengarah', 'pemilik', 'alamat', 'penama'];
+    SEMAK2027_SUBTYPE_DEFS.forEach(function(def) {
+      const el = document.getElementById(def.id);
+      if (el) el.checked = !!picked[def.key];
+    });
+    const bankEl = document.getElementById('semak2027BankBerkaitan');
+    if (bankEl) bankEl.checked = !!bankBerkaitan;
+    const cartaEl = document.getElementById('semak2027CartaBerkaitan');
+    if (cartaEl) cartaEl.checked = !!(picked.pengarah || picked.penama);
+    return {
+      subtypes: order.filter(function(k) { return !!picked[k]; }),
+      bankBerkaitan: !!bankBerkaitan
+    };
   }
 
   if (btnPrintAdminStats) {
@@ -22635,16 +23079,17 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
   let globalBakulData = [];
 
-  // FUNGSI BANTUAN: Menyamakan format tarikh Excel (DD/MM/YYYY) ke Database (YYYY-MM-DD)
+  // FUNGSI BANTUAN: Menyamakan format tarikh Excel (DD/MM/YYYY atau DD-MM-YYYY) ke Database (YYYY-MM-DD)
   function normalizeDateToDBFormat(dateStr) {
       if (!dateStr) return '';
-      if (dateStr.includes('/')) {
-          const parts = dateStr.split('/');
-          if (parts.length === 3) {
-              return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-          }
+      const s = String(dateStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      const parts = s.split(/[\/\-]/);
+      if (parts.length === 3) {
+          if (parts[0].length === 4) return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+          return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
       }
-      return dateStr;
+      return s;
   }
 
   document.addEventListener('change', async (e) => {
@@ -22767,11 +23212,16 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           if (row[keys.date]) {
               if (typeof row[keys.date] === 'number') {
                   rawSortDate = new Date(Math.round((row[keys.date] - 25569) * 86400 * 1000));
-                  dateStr = rawSortDate.toLocaleDateString('en-GB');
+                  dateStr = formatRecordDateValue(rawSortDate);
               } else {
-                  dateStr = String(row[keys.date]);
-                  const parts = dateStr.split('/');
-                  if(parts.length === 3) rawSortDate = new Date(parts[2], parts[1]-1, parts[0]);
+                  dateStr = String(row[keys.date]).trim();
+                  const rawDateStr = dateStr;
+                  const parts = rawDateStr.split(/[\/\-]/);
+                  if (parts.length === 3) {
+                      if (parts[0].length === 4) rawSortDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+                      else rawSortDate = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+                  }
+                  dateStr = formatDateDisplay(rawDateStr) || rawDateStr;
               }
           }
           const rawGrade = String(row[keys.grade] || '-').trim().toUpperCase();
@@ -23170,18 +23620,20 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               // Helper: tukar dateSubmitted (DD/MM/YYYY atau YYYY-MM-DD) -> timestamp
               // Tarikh mohon diutamakan; jika tiada/'-' -> letak paling bawah (MAX), bukan guna addedToBasketAt
               const getBakulTarikhMs = (d) => {
-                  if (d.dateSubmitted && d.dateSubmitted !== '-' && String(d.dateSubmitted).includes('/')) {
-                      const p = String(d.dateSubmitted).split('/');
+                  if (d.dateSubmitted && d.dateSubmitted !== '-') {
+                      const rawBakulDate = String(d.dateSubmitted).trim();
+                      const p = rawBakulDate.split(/[\/\-]/);
                       if (p.length === 3) {
-                          const day = parseInt(p[0], 10);
-                          const month = parseInt(p[1], 10) - 1;
-                          const year = parseInt(p[2], 10);
+                          let day, month, year;
+                          if (p[0].length === 4) {
+                              year = parseInt(p[0], 10); month = parseInt(p[1], 10) - 1; day = parseInt(p[2], 10);
+                          } else {
+                              day = parseInt(p[0], 10); month = parseInt(p[1], 10) - 1; year = parseInt(p[2], 10);
+                          }
                           const dt = new Date(year, month, day);
                           if (!isNaN(dt.getTime())) return dt.getTime();
                       }
-                  }
-                  if (d.dateSubmitted && d.dateSubmitted !== '-' && String(d.dateSubmitted).includes('-')) {
-                      const dt2 = new Date(d.dateSubmitted);
+                      const dt2 = new Date(rawBakulDate);
                       if (!isNaN(dt2.getTime())) return dt2.getTime();
                   }
                   // Tiada tarikh mohon sah -> letak di bawah
@@ -23249,7 +23701,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                           </td>
                           <td>${d.district}</td>
                           <td><span style="background: rgba(255,255,255,0.7); padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; border: 1px solid #cbd5e1; color:#333; font-weight:bold;">${d.type}</span></td>
-                          <td><span style="font-weight:600; color:#475569;">${d.dateSubmitted || '-'}</span></td>
+                          <td><span style="font-weight:600; color:#475569;">${formatDateDisplay(d.dateSubmitted) || d.dateSubmitted || '-'}</span></td>
                           <td>
                               <div style="display: flex; gap: 8px;">
                                   <button class="btn btn-blue btn-proses-bakul" style="padding: 6px 12px; font-size: 0.85rem; border-radius: 6px; flex: 1;" 
@@ -23384,6 +23836,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   let specInfo = type;
                   if (type.includes('(')) specInfo = type.split('(')[1].replace(')', '').trim();
                   document.getElementById('input_ubah_maklumat').value = specInfo;
+                  try { autoSelectUbahMaklumatSubtypes(type); } catch (e) {}
               }
               if(radioVal === 'ubah_gred') {
                   document.getElementById('input_ubah_gred').style.display = 'block';
@@ -23393,9 +23846,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               }
 
               if (dateSubmitted && dateSubmitted !== '-') {
-                  const parts = dateSubmitted.split('/');
+                  const parts = String(dateSubmitted).trim().split(/[\/\-]/);
                   if (parts.length === 3) {
-                      const formattedDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+                      let dPart, mPart, yPart;
+                      if (parts[0].length === 4) { yPart = parts[0]; mPart = parts[1]; dPart = parts[2]; }
+                      else { dPart = parts[0]; mPart = parts[1]; yPart = parts[2]; }
+                      const formattedDate = `${yPart}-${mPart.padStart(2, '0')}-${dPart.padStart(2, '0')}`;
                       const bTarikh = document.getElementById('borang_tarikh_mohon');
                       const dbTarikh = document.getElementById('db_start_date');
                       if(bTarikh) bTarikh.value = formattedDate;
@@ -23422,6 +23878,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   console.error("Gagal update status bakul:", err);
               }
 
+              try {
+                const chosenRadio = document.querySelector('input[name="jenisApp"]:checked');
+                if (chosenRadio) chosenRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                refreshSemak2027UI({ skipDocRefresh: true });
+                refreshDocSlots();
+              } catch (e) {}
               saveFormData();
               saveDatabaseFormData();
 
@@ -23630,6 +24092,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   function emailGenBankXList() {
     const list = [];
     const seen = {};
+    if (!getCurrentSemak2027Visibility().bank) return list;
     document.querySelectorAll('#bankList .bank-card').forEach(function(card) {
       const modes = [];
       card.querySelectorAll('.bank-mode-btn.active').forEach(function(b) { modes.push(b.dataset.mode); });
@@ -23650,8 +24113,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       seen[key] = true;
       list.push({ bank: bank, account: account });
     });
-    // Sandaran rekod lama (medan bank tunggal legasi)
-    if (list.length === 0 && window.__legacyBankData && emailIsXMark(window.__legacyBankData.sign_status)) {
+    // Sandaran rekod lama (medan bank tunggal legasi) — hanya mod legasi
+    if (!semak2027Active && list.length === 0 && window.__legacyBankData && emailIsXMark(window.__legacyBankData.sign_status)) {
       const legacyBank = String(window.__legacyBankData.bank || '').trim();
       const legacyAccount = String(window.__legacyBankData.account || '').trim();
       const legacyKey = legacyBank.toLowerCase() + '|' + legacyAccount.toLowerCase();
@@ -23660,16 +24123,169 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     return list;
   }
 
-  // Lampiran template surat pengesahan bank (satu fail walaupun banyak bank X)
+  // Lampiran: template rasmi Bank & Borang Pengesahan Kendiri, atau fail yang dimuat naik bagi item X.
   const EMAIL_BANK_TEMPLATE_URL = 'assets/BORANG-PENGESAHAN-BANK-2026.pdf';
   const EMAIL_BANK_TEMPLATE_NAME = 'BORANG-PENGESAHAN-BANK-2026.pdf';
+  const EMAIL_KENDIRI_TEMPLATE_URL = 'assets/BORANG-PENGESAHAN-KENDIRI-2027.pdf';
+  const EMAIL_KENDIRI_TEMPLATE_NAME = 'BORANG-PENGESAHAN-KENDIRI-2027.pdf';
+
+  function emailGenAttachmentPlan() {
+    const vis = getCurrentSemak2027Visibility();
+    const plan = [];
+    const seen = {};
+    const pushPlan = function(att) {
+      if (!att) return;
+      if (!att.key) att.key = att.source === 'fallback' ? ('fallback:' + (att.fallbackKind || att.name || '')) : ('file:' + (att.fileId || att.name || ''));
+      if (seen[att.key]) return;
+      seen[att.key] = true;
+      plan.push(att);
+    };
+    const addFallback = function(kind) {
+      if (kind === 'bank') {
+        pushPlan({ key: 'fallback:bank', name: EMAIL_BANK_TEMPLATE_NAME, mimeType: 'application/pdf', source: 'fallback', templateUrl: EMAIL_BANK_TEMPLATE_URL, fallbackKind: 'bank' });
+      } else if (kind === 'kendiri') {
+        pushPlan({ key: 'fallback:kendiri', name: EMAIL_KENDIRI_TEMPLATE_NAME, mimeType: 'application/pdf', source: 'fallback', templateUrl: EMAIL_KENDIRI_TEMPLATE_URL, fallbackKind: 'kendiri' });
+      }
+    };
+    const addFilesFor = function(fileKey, fallbackKind) {
+      const list = normFileList((window.__docFiles || {})[fileKey]);
+      if (list.length === 0) return false;
+      list.forEach(function(m) {
+        pushPlan({
+          key: 'file:' + (m.id || m.url || m.name),
+          name: m.name || 'Dokumen',
+          mimeType: m.mimeType || 'application/pdf',
+          source: 'drive',
+          fileId: m.id || '',
+          fileUrl: m.url || '',
+          fallbackKind: fallbackKind || null
+        });
+      });
+      return true;
+    };
+
+    // Rekod legasi tanpa semak2027: kekalkan fallback lampiran bank asal sahaja.
+    if (!semak2027Active) {
+      if (emailGenBankXList().length > 0) addFallback('bank');
+      return plan;
+    }
+
+    // 1) Bank X (ikut mod aktif CEK / ONLINE BANKING)
+    if (vis.bank) {
+      let bankNeedsFallback = false;
+      document.querySelectorAll('#bankList .bank-card').forEach(function(card) {
+        const modes = [];
+        card.querySelectorAll('.bank-mode-btn.active').forEach(function(b) { modes.push(b.dataset.mode); });
+        const hasCek = modes.indexOf('CEK') !== -1;
+        const hasOnline = modes.indexOf('ONLINE') !== -1;
+        const checks = [
+          { cls: '.bank-sign-status', fileKey: 'sign_file', active: hasCek || (!hasCek && !hasOnline) },
+          { cls: '.bank-online-maker', fileKey: 'maker_file', active: hasOnline || (!hasCek && !hasOnline) },
+          { cls: '.bank-online-checker', fileKey: 'checker_file', active: hasOnline || (!hasCek && !hasOnline) }
+        ];
+        checks.forEach(function(c) {
+          if (!c.active) return;
+          const el = card.querySelector(c.cls);
+          if (!emailIsXMark(el ? el.value : '')) return;
+          const list = normFileList((card._docFiles || {})[c.fileKey]);
+          if (list.length > 0) {
+            list.forEach(function(m) {
+              pushPlan({
+                key: 'file:' + (m.id || m.url || m.name),
+                name: m.name || 'Dokumen',
+                mimeType: m.mimeType || 'application/pdf',
+                source: 'drive',
+                fileId: m.id || '',
+                fileUrl: m.url || '',
+                fallbackKind: 'bank'
+              });
+            });
+          } else {
+            bankNeedsFallback = true;
+          }
+        });
+      });
+      if (!semak2027Active && window.__legacyBankData && emailIsXMark(window.__legacyBankData.sign_status)) {
+        bankNeedsFallback = true;
+      }
+      if (bankNeedsFallback) addFallback('bank');
+    }
+
+    // 2) Borang Pengesahan Kendiri X
+    if (vis.kendiri) {
+      const kendiriEl = document.getElementById('doc_kendiri_status');
+      if (kendiriEl && emailIsXMark(kendiriEl.value)) {
+        if (!addFilesFor('doc_kendiri_file', 'kendiri')) addFallback('kendiri');
+      }
+    }
+
+    // 3) Dokumen statik & KWSP yang X dan kelihatan
+    const staticVisMap = {
+      ssm_status: 'ssm',
+      doc_carta_status: 'carta',
+      doc_peta_status: 'peta',
+      doc_gambar_status: 'gambar',
+      doc_sewa_status: 'premis',
+      doc_kendiri_status: 'kendiri',
+      kwsp_s1: 'kwsp',
+      kwsp_s2: 'kwsp',
+      kwsp_s3: 'kwsp'
+    };
+    DOC_UPLOAD_DEFS.forEach(function(def) {
+      if (def.statusId === 'doc_kendiri_status') return;
+      const visKey = staticVisMap[def.statusId];
+      if (!visKey || !vis[visKey]) return;
+      const el = document.getElementById(def.statusId);
+      if (!el || !emailIsXMark(el.value)) return;
+      addFilesFor(def.fileKey, null);
+    });
+
+    // 4) Fail dimuat naik bagi medan personel yang X dan kelihatan
+    document.querySelectorAll('#personnelList .person-card').forEach(function(card) {
+      const isCompany = !!(card.querySelector('.is-company')?.checked);
+      const pv = getPersonDocVisibilityFromCard(card);
+      const fieldDefs = isCompany
+        ? [{ cls: '.status-comp', fileKey: 'comp_file', visible: !!vis.ssm }]
+        : [
+            { cls: '.status-ic', fileKey: 'ic_file', visible: pv.ic },
+            { cls: '.status-sb', fileKey: 'sb_file', visible: pv.sb },
+            { cls: '.status-epf', fileKey: 'epf_file', visible: pv.epf }
+          ];
+      fieldDefs.forEach(function(fd) {
+        if (!fd.visible) return;
+        const el = card.querySelector(fd.cls);
+        if (!el || !emailIsXMark(el.value)) return;
+        normFileList((card._docFiles || {})[fd.fileKey]).forEach(function(m) {
+          pushPlan({
+            key: 'file:' + (m.id || m.url || m.name),
+            name: m.name || 'Dokumen',
+            mimeType: m.mimeType || 'application/pdf',
+            source: 'drive',
+            fileId: m.id || '',
+            fileUrl: m.url || '',
+            fallbackKind: null
+          });
+        });
+      });
+    });
+
+    return plan;
+  }
+
   function emailGenBankNeedsAttachment() {
-    return emailGenBankXList().length > 0;
+    return emailGenAttachmentPlan().length > 0;
+  }
+
+  function emailGenAttachmentListText(plan) {
+    return (plan || []).map(function(a, idx) {
+      return '[PDF ' + (idx + 1) + '] ' + escapeHtml(a.name || 'Lampiran');
+    }).join(', ');
   }
 
   // Bina senarai ayat (<li> HTML) daripada medan yang ditanda X sahaja
   function buildEmailAyatItems() {
     const items = [];
+    const vis = getCurrentSemak2027Visibility();
 
     // --- Personel (IC / SB / EPF) — kad bukan Syarikat; kad Syarikat dikumpul berasingan ---
     const persons = [];
@@ -23685,12 +24301,12 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       const icEl = card.querySelector('.status-ic');
       const sbEl = card.querySelector('.status-sb');
       const epfEl = card.querySelector('.status-epf');
-      const extraRoleOnly = personIsExtraRoleOnly(card);
+      const pv = getPersonDocVisibilityFromCard(card);
       persons.push({
         name: escapeHtml(rawName || '(NAMA TIDAK DIISI)'),
-        ic: extraRoleOnly ? false : emailIsXMark(icEl ? icEl.value : ''),
-        sb: extraRoleOnly ? false : emailIsXMark(sbEl ? sbEl.value : ''),
-        epf: emailIsXMark(epfEl ? epfEl.value : '')
+        ic: pv.ic && emailIsXMark(icEl ? icEl.value : ''),
+        sb: pv.sb && emailIsXMark(sbEl ? sbEl.value : ''),
+        epf: pv.epf && emailIsXMark(epfEl ? epfEl.value : '')
       });
     });
 
@@ -23731,6 +24347,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     let companyDocCoversApplicant = false;
 
     companyCards.forEach(function(card) {
+      if (!vis.ssm) return;
       const statusEl = card.querySelector('.status-comp');
       if (!emailIsXMark(statusEl ? statusEl.value : '')) return;
       const typeEl = card.querySelector('.comp-doc-type');
@@ -23758,15 +24375,17 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       items.push('Sila sertakan ' + emailBlueText(def.phrase) + ' bagi syarikat ' + emailBlackText(emailJoinNames(names)));
     });
 
-    // --- Dokumen (susunan ikut contoh: Carta → Sewa → Gambar → Peta → SSM) ---
+    // --- Dokumen (hanya medan yang kelihatan mengikut peraturan Semakan 2027) ---
     const docDefs = [
-      { id: 'doc_carta_status', phrase: 'Carta organisasi syarikat yang terkini' },
-      { id: 'doc_sewa_status', phrase: 'Dokumen pemilikan/ Perjanjian sewa premis yang dimeterai setem' },
-      { id: 'doc_gambar_status', phrase: 'Gambar ruang dalaman dan hadapan beserta papan tanda kekal premis.' },
-      { id: 'doc_peta_status', phrase: 'Peta lakaran lokasi premis bukan daripada Google Maps' },
-      { id: 'ssm_status', phrase: 'e-info SSM cetakan bertarikh 3 bulan terkini' }
+      { id: 'doc_kendiri_status', visKey: 'kendiri', phrase: 'Borang Pengesahan Kendiri Kontraktor Bagi Permohonan Sijil Taraf Bumiputera' },
+      { id: 'doc_carta_status', visKey: 'carta', phrase: 'Carta organisasi syarikat yang terkini' },
+      { id: 'doc_sewa_status', visKey: 'premis', phrase: 'Dokumen Premis (pengesahan alamat operasi syarikat)' },
+      { id: 'doc_gambar_status', visKey: 'gambar', phrase: 'Gambar ruang dalaman dan hadapan beserta papan tanda kekal premis.' },
+      { id: 'doc_peta_status', visKey: 'peta', phrase: 'Peta lakaran lokasi premis bukan daripada Google Maps' },
+      { id: 'ssm_status', visKey: 'ssm', phrase: 'e-info SSM cetakan bertarikh 3 bulan terkini' }
     ];
     docDefs.forEach(function(d) {
+      if (!vis[d.visKey]) return;
       // Elak ayat SSM generik berulang jika kad syarikat yang sama sudah
       // menghasilkan ayat SSM/BCPLC khusus dengan nama syarikat.
       if (d.id === 'ssm_status' && companyDocCoversApplicant) return;
@@ -23794,7 +24413,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     });
 
     // --- KWSP 3 bulan (satu ayat jika mana-mana bulan ditanda X) ---
-    const kwspAdaX = ['kwsp_s1', 'kwsp_s2', 'kwsp_s3'].some(function(id) {
+    const kwspAdaX = !!vis.kwsp && ['kwsp_s1', 'kwsp_s2', 'kwsp_s3'].some(function(id) {
       const el = document.getElementById(id);
       return el && emailIsXMark(el.value);
     });
@@ -24001,16 +24620,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     return '(JENIS PERMOHONAN)';
   }
 
-  // Tarikh format surat: "30 September 2026" daripada nilai input date (YYYY-MM-DD)
+  // Tarikh format surat: DD-MM-YYYY daripada nilai input date (YYYY-MM-DD)
   function emailGenFormatTarikh(iso) {
     if (!iso) return '';
-    const d = new Date(iso + 'T00:00:00');
-    if (isNaN(d.getTime())) return iso;
-    try {
-      return d.toLocaleDateString('ms-MY', { day: 'numeric', month: 'long', year: 'numeric' });
-    } catch (e) {
-      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-    }
+    return formatDateDisplay(iso) || iso;
   }
 
   // Nombor telefon Malaysia: tambah "0" di depan jika hilang
@@ -24130,15 +24743,21 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     ].join('');
   }
 
-  // Papar maklumat lampiran PDF bank dalam modal emel (jika bahagian bank X)
+  // Papar senarai lampiran PDF dalam modal emel (hanya item X yang kelihatan)
   function refreshEmailGenAttachmentInfo() {
     const info = document.getElementById('emailGenAttachmentInfo');
     if (!info) return;
-    const needsAtt = emailGenBankNeedsAttachment();
-    info.style.display = needsAtt ? 'flex' : 'none';
-    info.innerHTML = needsAtt
-      ? '<i class="fa-solid fa-paperclip fa-ico"></i> Lampiran: <strong>[PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME + '</strong> (disertakan automatik dalam draf Gmail)'
-      : '';
+    const plan = emailGenAttachmentPlan();
+    info.style.display = plan.length ? 'flex' : 'none';
+    info.style.flexWrap = 'wrap';
+    if (!plan.length) {
+      info.innerHTML = '';
+      return;
+    }
+    const parts = plan.map(function(a, idx) {
+      return '<strong>[PDF ' + (idx + 1) + '] ' + escapeHtml(a.name || 'Lampiran') + '</strong>';
+    });
+    info.innerHTML = '<i class="fa-solid fa-paperclip fa-ico"></i> Lampiran: ' + parts.join(', ') + ' (disertakan automatik dalam draf Gmail)';
   }
 
   // Jana semula pratonton emel penuh + kemas kini keadaan butang Salin
@@ -24421,13 +25040,108 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   }
 
   let emailBankTemplateB64Cache = null;
+  let emailKendiriTemplateB64Cache = null;
+  const emailUploadedFileB64Cache = {};
+  async function emailGenFetchTemplateBase64(url, label, cacheSetter) {
+    const resp = await fetch(url, { cache: 'force-cache' });
+    if (!resp.ok) throw new Error('Gagal memuatkan templat ' + label + ' (' + resp.status + ')');
+    const bytes = new Uint8Array(await resp.arrayBuffer());
+    return cacheSetter(emailGenBytesToBase64(bytes));
+  }
   async function emailGenFetchBankTemplateBase64() {
     if (emailBankTemplateB64Cache) return emailBankTemplateB64Cache;
-    const resp = await fetch(EMAIL_BANK_TEMPLATE_URL, { cache: 'force-cache' });
-    if (!resp.ok) throw new Error('Gagal memuatkan templat surat pengesahan bank (' + resp.status + ')');
-    const bytes = new Uint8Array(await resp.arrayBuffer());
-    emailBankTemplateB64Cache = emailGenBytesToBase64(bytes);
+    emailBankTemplateB64Cache = await emailGenFetchTemplateBase64(EMAIL_BANK_TEMPLATE_URL, 'surat pengesahan bank', function(v) { return v; });
     return emailBankTemplateB64Cache;
+  }
+  async function emailGenFetchKendiriTemplateBase64() {
+    if (emailKendiriTemplateB64Cache) return emailKendiriTemplateB64Cache;
+    emailKendiriTemplateB64Cache = await emailGenFetchTemplateBase64(EMAIL_KENDIRI_TEMPLATE_URL, 'Borang Pengesahan Kendiri', function(v) { return v; });
+    return emailKendiriTemplateB64Cache;
+  }
+
+  async function emailGenFetchUploadedFileBase64(meta) {
+    const fileId = String(meta && meta.fileId || '').trim();
+    if (!fileId) throw new Error('ID fail Drive tiada.');
+    if (emailUploadedFileB64Cache[fileId]) return emailUploadedFileB64Cache[fileId];
+    const response = await fetchWithRetry(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'getBorangDocFileData',
+        fileId: fileId,
+        email: currentUser ? currentUser.email : ''
+      })
+    }, 2, 1000);
+    if (!response.ok) throw new Error('HTTP error! status: ' + response.status);
+    const result = await response.json();
+    if (!result || !result.success || !result.base64) {
+      throw new Error((result && (result.error || result.message)) || 'Gagal memuatkan fail Drive.');
+    }
+    const resolved = {
+      base64: result.base64,
+      name: result.name || meta.name || 'Dokumen',
+      mimeType: result.mimeType || meta.mimeType || 'application/pdf'
+    };
+    emailUploadedFileB64Cache[fileId] = resolved;
+    return resolved;
+  }
+
+  async function emailGenResolveAttachments(plan) {
+    const list = Array.isArray(plan) ? plan : emailGenAttachmentPlan();
+    const out = [];
+    const addedFallback = {};
+    for (let i = 0; i < list.length; i++) {
+      const att = list[i];
+      try {
+        let base64 = '';
+        let name = att.name || 'Lampiran';
+        let mimeType = att.mimeType || 'application/pdf';
+        if (att.source === 'fallback') {
+          if (att.fallbackKind === 'kendiri') base64 = await emailGenFetchKendiriTemplateBase64();
+          else base64 = await emailGenFetchBankTemplateBase64();
+        } else {
+          const fetched = await emailGenFetchUploadedFileBase64(att);
+          base64 = fetched.base64;
+          name = fetched.name || name;
+          mimeType = fetched.mimeType || mimeType;
+        }
+        if (!base64) throw new Error('Kandungan lampiran kosong.');
+        out.push({ name: name, mimeType: mimeType, base64: base64 });
+      } catch (err) {
+        console.warn('Gagal menyediakan lampiran', att && att.name, err);
+        const fk = att && att.fallbackKind;
+        if (fk && !addedFallback[fk]) {
+          try {
+            const fb = fk === 'kendiri'
+              ? { name: EMAIL_KENDIRI_TEMPLATE_NAME, base64: await emailGenFetchKendiriTemplateBase64() }
+              : { name: EMAIL_BANK_TEMPLATE_NAME, base64: await emailGenFetchBankTemplateBase64() };
+            addedFallback[fk] = true;
+            out.push({ name: fb.name, mimeType: 'application/pdf', base64: fb.base64 });
+          } catch (e2) {
+            console.warn('Gagal memuatkan templat fallback', e2);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function emailGenDownloadAttachmentTemplates(plan) {
+    const seen = {};
+    (Array.isArray(plan) ? plan : emailGenAttachmentPlan()).forEach(function(att) {
+      if (!att || att.source !== 'fallback' || !att.templateUrl) return;
+      if (seen[att.key]) return;
+      seen[att.key] = true;
+      try {
+        const a = document.createElement('a');
+        a.href = att.templateUrl;
+        a.download = att.name || 'lampiran.pdf';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } catch (e) {}
+    });
   }
 
   function emailGenDownloadBankTemplate() {
@@ -24470,15 +25184,19 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     lines.push('');
     lines.push(emailGenWrapBase64(emailGenUtf8Base64(o.html || '')));
     lines.push('--' + boundaryAlt + '--');
-    if (o.attachmentBase64) {
-      const safeName = String(o.attachmentName || 'lampiran.pdf').replace(/["\r\n]/g, '');
+    const attachments = Array.isArray(o.attachments)
+      ? o.attachments.filter(function(a) { return a && a.base64; })
+      : (o.attachmentBase64 ? [{ name: o.attachmentName, base64: o.attachmentBase64, mimeType: 'application/pdf' }] : []);
+    attachments.forEach(function(att) {
+      const safeName = String(att.name || 'lampiran.pdf').replace(/["\r\n]/g, '');
+      const mimeType = String(att.mimeType || 'application/pdf').replace(/[\r\n;]/g, '');
       lines.push('--' + boundaryMixed);
-      lines.push('Content-Type: application/pdf; name="' + safeName + '"');
+      lines.push('Content-Type: ' + mimeType + '; name="' + safeName + '"');
       lines.push('Content-Disposition: attachment; filename="' + safeName + '"');
       lines.push('Content-Transfer-Encoding: base64');
       lines.push('');
-      lines.push(emailGenWrapBase64(o.attachmentBase64));
-    }
+      lines.push(emailGenWrapBase64(att.base64));
+    });
     lines.push('--' + boundaryMixed + '--');
     return lines.join('\r\n');
   }
@@ -24637,7 +25355,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
   async function openGmailComposeFallback(kepada, reason, preOpenedWin) {
     const isMobile = isMobileMailBrowser();
     const previewEl = document.getElementById('emailGenPreview');
-    const needsAtt = emailGenBankNeedsAttachment();
+    const attPlan = emailGenAttachmentPlan();
+    const needsAtt = attPlan.length > 0;
     const copied = await emailWriteRichToClipboard(isMobile);
 
     // Telefon: mailto: buka app Gmail dengan penerima + subjek.
@@ -24651,7 +25370,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         );
         if (!proceed) return;
       }
-      if (needsAtt) emailGenDownloadBankTemplate();
+      if (needsAtt) emailGenDownloadAttachmentTemplates(attPlan);
       const mailtoUrl = buildGmailMailtoUrl(kepada, emailGenSubjectPlain());
       try {
         window.location.href = mailtoUrl;
@@ -24672,10 +25391,16 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     if (!win) {
       try { win = window.open(url, '_blank'); } catch (e) { win = null; }
     }
-    if (needsAtt) emailGenDownloadBankTemplate();
+    if (needsAtt) emailGenDownloadAttachmentTemplates(attPlan);
 
     const reasonHtml = reason ? '<br><br><span style="color:#b45309;">Punca: ' + escapeHtml(String(reason)) + '</span>' : '';
-    const attNote = needsAtt ? '<br><br>Lampiran <strong>[PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME + '</strong> telah dimuat turun ke peranti anda — seret/pilih fail itu sebagai lampiran dalam Gmail.' : '';
+    const hasFallbackAtt = attPlan.some(function(a) { return a.source === 'fallback'; });
+    const hasDriveAtt = attPlan.some(function(a) { return a.source === 'drive'; });
+    const attNote = needsAtt
+      ? '<br><br>Lampiran: <strong>' + emailGenAttachmentListText(attPlan) + '</strong>' +
+        (hasFallbackAtt ? ' — templat lampiran telah dimuat turun ke peranti anda; seret/pilih fail itu sebagai lampiran dalam Gmail.' : '') +
+        (hasDriveAtt ? ' — fail Drive yang dimuat naik perlu ditambah sebagai lampiran daripada folder Drive.' : '')
+      : '';
     if (!win) {
       if (copied) {
         await CustomAppModal.alert('Popup disekat oleh pelayar.' + reasonHtml + '<br><br>Emel berwarna sudah <strong>disalin</strong> — buka Gmail anda sendiri, isi penerima/subjek, kemudian tekan <strong>Ctrl+V</strong>.' + attNote, 'Popup Disekat', 'warning');
@@ -24736,7 +25461,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
     const htmlBody = '<div>' + (previewEl ? previewEl.innerHTML : '') + '</div>';
     const plainBody = previewEl ? emailPreviewPlainText(previewEl) : '';
     const subject = emailGenSubjectPlain();
-    const needsAtt = emailGenBankNeedsAttachment();
+    const attPlan = emailGenAttachmentPlan();
+    const needsAtt = attPlan.length > 0;
     const originalBtnHtml = gmailBtn ? gmailBtn.innerHTML : '<i class="fa-brands fa-google fa-ico"></i>Buka Gmail';
 
     try {
@@ -24753,10 +25479,10 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
       const tokenAndAtt = await Promise.all([
         emailGenGetGmailAccessToken(),
-        needsAtt ? emailGenFetchBankTemplateBase64() : Promise.resolve('')
+        needsAtt ? emailGenResolveAttachments(attPlan) : Promise.resolve([])
       ]);
       const accessToken = tokenAndAtt[0];
-      const attachmentBase64 = tokenAndAtt[1];
+      const attachments = tokenAndAtt[1] || [];
 
       if (gmailBtn) {
         gmailBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin fa-ico"></i>Mencipta Draf...';
@@ -24777,11 +25503,15 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
         subject: subject,
         html: htmlBody,
         plainText: plainBody,
-        attachmentBase64: attachmentBase64,
-        attachmentName: EMAIL_BANK_TEMPLATE_NAME
+        attachments: attachments
       });
       const createdDraft = await emailGenCreateGmailDraft(emailGenToBase64Url(raw), accessToken);
       const draftUrl = buildGmailDraftUrl(createdDraft);
+      const attachmentSummary = attachments.length
+        ? 'lampiran ' + attachments.map(function(a, idx) {
+            return '[PDF ' + (idx + 1) + '] ' + escapeHtml(a.name || 'Lampiran');
+          }).join(', ')
+        : 'kandungan';
 
       setEmailGenGmailStatus('', '');
       let draftWin = null;
@@ -24789,7 +25519,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
       if (draftWin) {
         await CustomAppModal.alert(
           'Draf Gmail telah dicipta dengan <strong>format penuh (termasuk tandatangan) &amp; ' +
-          (needsAtt ? 'lampiran [PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME : 'kandungan') +
+          attachmentSummary +
           '</strong> — emel <strong>belum dihantar</strong>.<br><br>Compose draf dibuka di Gmail untuk anda semak dan tekan <strong>Send</strong>.',
           'Buka Gmail',
           'success'
@@ -24799,7 +25529,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           title: 'Draf Gmail Sedia',
           type: 'success',
           message: 'Draf Gmail telah dicipta dengan <strong>format penuh (termasuk tandatangan) &amp; ' +
-            (needsAtt ? 'lampiran [PDF 1] ' + EMAIL_BANK_TEMPLATE_NAME : 'kandungan') +
+            attachmentSummary +
             '</strong> — emel <strong>belum dihantar</strong>.<br><br>Tab Gmail tidak dapat dibuka secara automatik (popup disekat oleh pelayar). Klik <strong>Buka Draf Gmail</strong> di bawah, atau buka Gmail → <strong>Draf (Drafts)</strong>.',
           actions: [
             {
@@ -25355,6 +26085,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               });
           });
           const oldActiveItem = pelulusActiveItem;
+          const prevSemak2027Active = semak2027Active;
 
           // RESET PENTING: Kosongkan borang dahulu supaya tiada data syarikat lain bocor ke cetakan
           resetCheckerForm();
@@ -25374,6 +26105,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               const radio = document.querySelector(`input[name="jenisApp"][value="${parsedData.jenisApp}"]`);
               if (radio) radio.checked = true;
           }
+          const isSemak2027RecordPrint = !!(parsedData.semak2027 && typeof parsedData.semak2027 === 'object');
+          semak2027Active = isSemak2027RecordPrint;
+          if (isSemak2027RecordPrint) applySemak2027MetaToDom(parsedData.semak2027);
           const personnelListEl = document.getElementById('personnelList');
           if (personnelListEl) {
               personnelListEl.innerHTML = '';
@@ -25384,6 +26118,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               window.__legacyBankData = (!parsedData.banks || !parsedData.banks.length) && (parsedData.bank_date_input || parsedData.bank_sign_input || parsedData.bank_status_input) ? { bank: '', account: '', bank_date: parsedData.bank_date_input, mode: ['CEK'], sign_syarat: parsedData.bank_sign_input, sign_status: parsedData.bank_status_input, online_maker: '', online_checker: '' } : null;
           }
           
+          setButtonGroupValue('doc_kendiri_cop', parsedData.doc_kendiri_cop || '');
+          refreshSemak2027UI({ skipDocRefresh: true });
           pelulusActiveItem = item;
           const elKeputusan = document.getElementById('pelulus_keputusan');
           if(elKeputusan) elKeputusan.value = item.kelulusan || '';
@@ -25403,6 +26139,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
           // --- 4. RESTORE: KEMBALIKAN BORANG KEPADA KEADAAN ASAL ---
           pelulusActiveItem = oldActiveItem;
+          semak2027Active = prevSemak2027Active;
           Object.keys(backupValues).forEach(id => {
               const el = document.getElementById(id);
               if (el && el.type !== 'file') {
@@ -25417,6 +26154,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   if (typeof backupBanksData !== 'undefined') restoreBankCards(backupBanksData);
               else addPerson();
           }
+          setButtonGroupValue('doc_kendiri_cop', document.getElementById('doc_kendiri_cop')?.value || '');
+          try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
           // Kembalikan warna tick (jika ada)
           document.querySelectorAll('.status-input').forEach(input => {
               if (input.value === '✓') { input.style.backgroundColor = '#dcfce7'; input.style.color = '#166534'; } 
@@ -25606,6 +26345,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               });
           });
           const oldActiveItem = pelulusActiveItem;
+          const prevSemak2027Active = semak2027Active;
 
           // RESET PENTING: Kosongkan borang dahulu supaya tiada data syarikat lain bocor ke cetakan
           resetCheckerForm();
@@ -25625,6 +26365,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               const radio = document.querySelector(`input[name="jenisApp"][value="${parsedData.jenisApp}"]`);
               if (radio) radio.checked = true;
           }
+          const isSemak2027RecordPrint = !!(parsedData.semak2027 && typeof parsedData.semak2027 === 'object');
+          semak2027Active = isSemak2027RecordPrint;
+          if (isSemak2027RecordPrint) applySemak2027MetaToDom(parsedData.semak2027);
           const personnelListEl = document.getElementById('personnelList');
           if (personnelListEl) {
               personnelListEl.innerHTML = '';
@@ -25635,6 +26378,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               window.__legacyBankData = (!parsedData.banks || !parsedData.banks.length) && (parsedData.bank_date_input || parsedData.bank_sign_input || parsedData.bank_status_input) ? { bank: '', account: '', bank_date: parsedData.bank_date_input, mode: ['CEK'], sign_syarat: parsedData.bank_sign_input, sign_status: parsedData.bank_status_input, online_maker: '', online_checker: '' } : null;
           }
           
+          setButtonGroupValue('doc_kendiri_cop', parsedData.doc_kendiri_cop || '');
+          refreshSemak2027UI({ skipDocRefresh: true });
           pelulusActiveItem = item;
           
           // Set maklumat Keputusan & Nama Pelulus
@@ -25678,6 +26423,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
           // --- 5. RESTORE: KEMBALIKAN BORANG KEPADA KEADAAN ASAL SECARA SEMBUNYI ---
           setTimeout(() => {
               pelulusActiveItem = oldActiveItem;
+              semak2027Active = prevSemak2027Active;
               Object.keys(backupValues).forEach(id => {
                   const el = document.getElementById(id);
                   if (el && el.type !== 'file') {
@@ -25692,6 +26438,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   if (typeof backupBanksData !== 'undefined') restoreBankCards(backupBanksData);
                   else addPerson();
               }
+              setButtonGroupValue('doc_kendiri_cop', document.getElementById('doc_kendiri_cop')?.value || '');
+              try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
               // Kembalikan warna tick (jika ada)
               document.querySelectorAll('.status-input').forEach(input => {
                   if (input.value === '✓') { input.style.backgroundColor = '#dcfce7'; input.style.color = '#166534'; } 
@@ -25737,6 +26485,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               });
           });
           const oldActiveItem = pelulusActiveItem;
+          const prevSemak2027Active = semak2027Active;
 
           // RESET PENTING: Kosongkan borang dahulu supaya tiada data syarikat lain bocor ke preview
           resetCheckerForm();
@@ -25756,6 +26505,9 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               const radio = document.querySelector(`input[name="jenisApp"][value="${parsedData.jenisApp}"]`);
               if (radio) radio.checked = true;
           }
+          const isSemak2027RecordPrint = !!(parsedData.semak2027 && typeof parsedData.semak2027 === 'object');
+          semak2027Active = isSemak2027RecordPrint;
+          if (isSemak2027RecordPrint) applySemak2027MetaToDom(parsedData.semak2027);
           const personnelListEl = document.getElementById('personnelList');
           if (personnelListEl) {
               personnelListEl.innerHTML = '';
@@ -25766,6 +26518,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
               window.__legacyBankData = (!parsedData.banks || !parsedData.banks.length) && (parsedData.bank_date_input || parsedData.bank_sign_input || parsedData.bank_status_input) ? { bank: '', account: '', bank_date: parsedData.bank_date_input, mode: ['CEK'], sign_syarat: parsedData.bank_sign_input, sign_status: parsedData.bank_status_input, online_maker: '', online_checker: '' } : null;
           }
           
+          setButtonGroupValue('doc_kendiri_cop', parsedData.doc_kendiri_cop || '');
+          refreshSemak2027UI({ skipDocRefresh: true });
           pelulusActiveItem = item;
           
           // Set maklumat Keputusan & Nama Pelulus
@@ -25800,6 +26554,7 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
 
           // --- 4. RESTORE: KEMBALIKAN BORANG KEPADA KEADAAN ASAL ---
           pelulusActiveItem = oldActiveItem;
+          semak2027Active = prevSemak2027Active;
           Object.keys(backupValues).forEach(id => {
               const el = document.getElementById(id);
               if (el && el.type !== 'file') {
@@ -25814,6 +26569,8 @@ Sila semak semula permohonan dan hantar semula SIASAT di sistem STB.`;
                   if (typeof backupBanksData !== 'undefined') restoreBankCards(backupBanksData);
               else addPerson();
           }
+          setButtonGroupValue('doc_kendiri_cop', document.getElementById('doc_kendiri_cop')?.value || '');
+          try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
           // Kembalikan warna tick (jika ada)
           document.querySelectorAll('.status-input').forEach(input => {
               if (input.value === '✓') { input.style.backgroundColor = '#dcfce7'; input.style.color = '#166534'; } 
@@ -26128,7 +26885,7 @@ function inboxDateTimeMs(value) {
   return isNaN(d.getTime()) ? 0 : d.getTime();
 }
 
-// Tarikh paparan: DD/MM/YYYY, tambah HH:mm jika data ada masa.
+// Tarikh paparan: DD-MM-YYYY, tambah HH:mm jika data ada masa.
 function inboxDateFmt(iso) {
   if (!iso) return '';
   const s = String(iso).trim();
@@ -26136,7 +26893,7 @@ function inboxDateFmt(iso) {
   if (!ms) return s;
   const d = new Date(ms);
   const pad = n => String(n).padStart(2, '0');
-  const out = pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+  const out = pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + '-' + d.getFullYear();
   const hasTime = /[T ]\d{1,2}:\d{2}/.test(s);
   return hasTime ? out + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : out;
 }
@@ -27992,7 +28749,7 @@ function initAdminUserManagement() {
   const btnCompactActiveRows = document.getElementById('btnCompactActiveRows');
   if (btnCompactActiveRows) btnCompactActiveRows.addEventListener('click', handleCompactActiveRows);
 
-  // V7.11.0: Butang setup 2027 dibuang — tab tahun dicipta automatik oleh enjin arkib.
+  // V7.11.0: Butang setup 2027 dibuang - tab tahun dicipta automatik oleh enjin arkib.
   const btnCleanupMonthlyTabs = document.getElementById('btnCleanupMonthlyTabs');
   if (btnCleanupMonthlyTabs) btnCleanupMonthlyTabs.addEventListener('click', handleCleanupMonthlyTabsClick);
   
@@ -28000,6 +28757,11 @@ function initAdminUserManagement() {
   loadUsers();
 }
 
+// V7.15.0: Selaraskan keterlihatan awal Semakan 2027 & slot dokumen.
+try { initButtonGroups(); } catch (e) {}
+try { refreshSemak2027UI({ skipDocRefresh: true }); } catch (e) {}
+setTimeout(function() { try { refreshDocSlots(); } catch (e) {} }, 120);
+
 }); // <--- PENUTUP UTAMA UNTUK DOMContentLoaded
 
-console.log("STB System V7.10.1 - Web App JS loaded successfully (formula tarikh harian dipulihkan)");
+console.log("STB System V7.15.0 - Web App JS loaded successfully (Borang Semakan 2027)");

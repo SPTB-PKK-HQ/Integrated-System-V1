@@ -2930,6 +2930,22 @@
         .btn-delete-sm { background: #ef4444; }
 
         .conditional-input { display: none; width: 100%; margin-top: 5px; border: 2px solid #f59e0b !important; background-color: #fffbeb !important; }
+
+        /* V7.15.0: Kawalan syarat & Borang Pengesahan Kendiri (Senarai Semak 2027) */
+        .semak2027-cond-box { margin-top: 10px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; display: flex; flex-direction: column; gap: 8px; }
+        .semak2027-cond-title { font-weight: 700; font-size: 0.88rem; color: #334155; }
+        .semak2027-cond-label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 0.84rem; color: #475569; }
+        .semak2027-subtypes { display: flex; flex-wrap: wrap; gap: 8px; }
+        .semak2027-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff; color: #334155; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+        .semak2027-chip input,
+        .semak2027-check input { width: auto; margin: 0; }
+        .semak2027-chip:has(input:checked) { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+        .semak2027-check { display: flex; align-items: center; gap: 8px; margin: 0; color: #334155; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+        .semak2027-kendiri-box { margin-top: 10px; margin-bottom: 4px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; }
+        .semak2027-kendiri-title { margin-bottom: 8px; color: #1e293b; font-size: 0.92rem; font-weight: 700; }
+        .doc-chip-stack { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+        .doc-chip-compact .doc-chip-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .doc-chip-thin { margin-top: 0 !important; }
         .app-item.blue-bg { background-color: #e0f2fe !important; border-left: 4px solid #0ea5e9 !important; }
         .app-item .spkk-row-alert { display: inline-block; margin-top: 5px; padding: 4px 8px; font-size: 0.75rem; font-weight: 800; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-left: 4px solid #dc2626; border-radius: 6px; line-height: 1.35; white-space: normal; max-width: 100%; box-sizing: border-box; }
         .btn-view-approved { background: #22c55e !important; }
@@ -5373,6 +5389,16 @@ input[type="month"].flatpickr-input::-webkit-calendar-picker-indicator { display
   html[data-theme="dark"] .dashboard-grade-empty-icon { background: rgba(212, 160, 23, 0.18); color: #fbbf24; }
   html[data-theme="dark"] .dashboard-grade-empty p { color: #e5cf95; }
   html[data-theme="dark"] .dashboard-panel.is-empty::after { color: #94a3b8; }
+
+  /* V7.15.0: Kawalan syarat & Borang Pengesahan Kendiri dalam mod gelap */
+  html[data-theme="dark"] .semak2027-cond-box,
+  html[data-theme="dark"] .semak2027-kendiri-box { background: #16213a; border-color: #334155; }
+  html[data-theme="dark"] .semak2027-cond-title,
+  html[data-theme="dark"] .semak2027-kendiri-title { color: #e2e8f0; }
+  html[data-theme="dark"] .semak2027-cond-label,
+  html[data-theme="dark"] .semak2027-check { color: #cbd5e1; }
+  html[data-theme="dark"] .semak2027-chip { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+  html[data-theme="dark"] .semak2027-chip:has(input:checked) { background: #10263d; border-color: #3b82f6; color: #93c5fd; }
 
   /* V7.13.0: Baris konsultasi tetap dalam mod gelap */
   html[data-theme="dark"] .konsultansi-fixed-row {

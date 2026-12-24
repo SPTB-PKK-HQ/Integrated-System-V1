@@ -1838,7 +1838,7 @@ function doPost(e) {
     // 4. Senarai tindakan yang TIDAK perlukan lock (API Luar yang lama)
     const noLockActions = [
       'searchYoutube', 'cetak_dan_simpan_pdf', 'refreshData',
-      'listDriveFiles', 'getSuratArahanDocs', 'pkaGetPengesyorContact',
+      'listDriveFiles', 'getBorangDocFileData', 'getSuratArahanDocs', 'pkaGetPengesyorContact',
       'askSuratArahan', 'listSuratArahanFaq', 'deleteSuratArahanQa',
       'getSuratArahanStatus', 'getSuratArahanFileData',
       'saveSuratArahanDocText', 'ocrSuratArahanPages',
@@ -1922,6 +1922,18 @@ function doPost(e) {
     // V6.7.0: Handler untuk listDriveFiles (papar fail dalam folder)
     if (data.action === 'listDriveFiles') {
       return handleListDriveFiles(data);
+    }
+
+    // V7.15.0: Baca kandungan fail Drive untuk lampiran email (dokumen X yang dimuat naik)
+    if (data.action === 'getBorangDocFileData') {
+      if (!data.email) {
+        return createJSONOutput({ success: false, error: "Email diperlukan." });
+      }
+      const accessCheckFile = verifyUserAccess(data.email, [ROLE_PENGESYOR, ROLE_ADMIN]);
+      if (!accessCheckFile.isAuthorized) {
+        return createJSONOutput({ success: false, error: accessCheckFile.error });
+      }
+      return handleGetBorangDocFileData(data);
     }
 
     if (data.action === 'getSuratArahanDocs') {
@@ -6263,6 +6275,50 @@ function invalidateDataCache() {
   const props = PropertiesService.getScriptProperties();
   const ver = (parseInt(props.getProperty(APP_DATA_VERSION_KEY) || '0') + 1).toString();
   props.setProperty(APP_DATA_VERSION_KEY, ver);
+}
+
+function handleGetBorangDocFileData(data) {
+  try {
+    const fileId = String(data.fileId || '').trim();
+    if (!fileId) return createJSONOutput({ success: false, error: 'fileId diperlukan.' });
+    let file;
+    try {
+      file = DriveApp.getFileById(fileId);
+    } catch (e) {
+      return createJSONOutput({ success: false, error: 'Fail tidak dijumpai atau tidak dapat diakses.' });
+    }
+    let allowed = isFileAllowed_(fileId);
+    if (!allowed) {
+      try {
+        const parents = file.getParents();
+        while (parents.hasNext()) {
+          if (isFolderAllowedForRead_(parents.next().getId())) { allowed = true; break; }
+        }
+      } catch (eParents) {}
+    }
+    if (!allowed) {
+      return createJSONOutput({ success: false, error: 'Akses Ditolak: fail bukan dalam folder STB yang dibenarkan.' });
+    }
+    const mimeType = String(file.getMimeType() || 'application/octet-stream');
+    if (mimeType.indexOf('application/vnd.google-apps.') === 0) {
+      return createJSONOutput({ success: false, error: 'Fail jenis Google Workspace tidak disokong untuk lampiran email.' });
+    }
+    const size = Number(file.getSize() || 0);
+    if (size > 8 * 1024 * 1024) {
+      return createJSONOutput({ success: false, error: 'Fail terlalu besar untuk lampiran email (had 8MB).' });
+    }
+    const blob = file.getBlob();
+    return createJSONOutput({
+      success: true,
+      fileId: fileId,
+      name: file.getName(),
+      mimeType: mimeType,
+      size: size,
+      base64: Utilities.base64Encode(blob.getBytes())
+    });
+  } catch (error) {
+    return createJSONOutput({ success: false, error: 'Gagal membaca fail Drive: ' + error.toString() });
+  }
 }
 
 function handleCreateDriveFolderAction(data) {

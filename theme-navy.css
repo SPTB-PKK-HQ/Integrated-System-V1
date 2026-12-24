@@ -932,6 +932,35 @@ body.theme-navy .pautan-required input {
     border-color: #f0c36a !important;
 }
 
+/* V7.15.0: Kawalan syarat & Borang Pengesahan Kendiri */
+body.theme-navy .semak2027-cond-box,
+body.theme-navy .semak2027-kendiri-box {
+    background: var(--nv-surface-2);
+    border-color: var(--nv-border);
+}
+
+body.theme-navy .semak2027-cond-title,
+body.theme-navy .semak2027-kendiri-title {
+    color: var(--nv-heading);
+}
+
+body.theme-navy .semak2027-cond-label,
+body.theme-navy .semak2027-check {
+    color: var(--nv-text-2);
+}
+
+body.theme-navy .semak2027-chip {
+    background: var(--nv-surface);
+    border-color: var(--nv-border-strong);
+    color: var(--nv-text-2);
+}
+
+body.theme-navy .semak2027-chip:has(input:checked) {
+    background: var(--nv-surface-2);
+    border-color: var(--nv-royal-600);
+    color: var(--nv-heading);
+}
+
 body.theme-navy .person-card {
     background: var(--nv-surface-2);
     border: 1px solid var(--nv-border);
